@@ -4,6 +4,18 @@
 @import "../../portal-sidebar.css";
 @import "../../auth-page.css";
 
+@source "../../student/src/components/course-details-view.tsx";
+@source "../../student/src/components/course-study-interface.tsx";
+@source "../../student/src/components/course-page-skeletons.tsx";
+@source "../../student/src/components/course-thumb.tsx";
+@source "../../student/src/components/course-forums-interface.tsx";
+@source "../../student/src/components/forum-discussion-interface.tsx";
+@source "../../student/src/components/student-page-skeleton.tsx";
+@source "../../student/src/components/learning-dashboard.tsx";
+@source "../../student/src/components/audio-player.tsx";
+@source "../../student/src/components/pdf-viewer.tsx";
+@source "../../student/src/components/ppt-viewer.tsx";
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
@@ -231,6 +243,34 @@
 }
 
 .dark .tutor-page-skeleton .skeleton::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
+}
+
+.student-forum-page-skeleton {
+  margin: 0;
+  padding: 0;
+}
+
+.student-chat-page-skeleton .skeleton {
+  position: relative;
+  overflow: hidden;
+  background: #e5e7eb;
+}
+
+.student-chat-page-skeleton .skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.62), transparent);
+  animation: tutor-skeleton-shimmer 1.8s infinite;
+}
+
+.dark .student-chat-page-skeleton .skeleton {
+  background: #2a332e;
+}
+
+.dark .student-chat-page-skeleton .skeleton::after {
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
 }
 

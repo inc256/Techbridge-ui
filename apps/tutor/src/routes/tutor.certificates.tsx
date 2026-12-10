@@ -153,7 +153,7 @@ function TutorCertificates() {
     setIssueStudentId("");
     setShowIssue(true);
     try {
-      const records = await getTutorStudents();
+      const records = await getTutorStudents(courses.map((course) => course.id));
       const options = records.flatMap((record: unknown) => {
         const enrollment = asRecord(record);
         const userRecord = asRecord(enrollment.user);

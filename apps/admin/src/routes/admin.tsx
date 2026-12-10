@@ -9,20 +9,12 @@ import {
   Award,
   BarChart3,
   LifeBuoy,
-  FileEdit,
   Settings,
   Shield,
   History,
-  Briefcase,
-  Bell,
-  HelpCircle,
-  FileText,
-  UserCheck,
-  ClipboardList,
   Sparkles,
   Megaphone,
   TrendingUp,
-  MessageCircle,
   Layout,
   Key,
   Activity,
@@ -68,17 +60,15 @@ const NAV_SECTIONS = [
   {
     label: "Main",
     items: [
-      { label: "Dashboard", to: "/admin/dashboard", icon: <LayoutDashboard className="h-4 w-4" /> }
+      { label: "Dashboard", to: "/admin/dashboard", icon: <LayoutDashboard className="h-4 w-4" /> },
+      { label: "My Learning", to: "/admin/learning", icon: <BookMarked className="h-4 w-4" /> },
     ]
   },
   {
     label: "Content",
     items: [
       { label: "Courses", to: "/admin/courses", icon: <BookOpen className="h-4 w-4" /> },
-      { label: "Lessons", to: "/admin/lessons", icon: <FileText className="h-4 w-4" /> },
-      { label: "Quizzes", to: "/admin/quizzes", icon: <HelpCircle className="h-4 w-4" /> },
       { label: "Categories", to: "/admin/categories", icon: <Layers className="h-4 w-4" /> },
-      { label: "Blog", to: "/admin/blog", icon: <FileEdit className="h-4 w-4" /> },
     ]
   },
   {
@@ -86,16 +76,12 @@ const NAV_SECTIONS = [
     items: [
       { label: "Students", to: "/admin/students", icon: <GraduationCap className="h-4 w-4" /> },
       { label: "Tutors", to: "/admin/tutors", icon: <Users className="h-4 w-4" /> },
-      { label: "Enrollments", to: "/admin/enrollments", icon: <UserCheck className="h-4 w-4" /> },
       { label: "Certificates", to: "/admin/certificates", icon: <Award className="h-4 w-4" /> },
     ]
   },
   {
     label: "Platform",
     items: [
-      { label: "Jobs", to: "/admin/jobs", icon: <Briefcase className="h-4 w-4" /> },
-      { label: "Notifications", to: "/admin/notifications", icon: <Bell className="h-4 w-4" /> },
-      { label: "Support", to: "/admin/support", icon: <MessageCircle className="h-4 w-4" /> },
       { label: "Reports", to: "/admin/reports", icon: <BarChart3 className="h-4 w-4" /> },
     ]
   },

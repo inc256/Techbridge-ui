@@ -167,10 +167,14 @@ export type Course = {
 
 export type CourseInstructor = {
   id: string;
+  full_name?: string;
+  name?: string;
   first_name?: string;
   second_name?: string;
   headline?: string;
   bio?: string;
+  country?: string;
+  socials?: Record<string, unknown>;
   avatar?: string | null;
   avatar_url?: string | null;
   profile_picture?: string | null;

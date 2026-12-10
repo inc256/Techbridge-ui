@@ -1,9 +1,27 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
-import { 
-  Plus, Edit2, Trash2, RefreshCw, X, Briefcase, MapPin, ExternalLink,
-  Building2, Calendar, Clock, CheckCircle, AlertCircle, Filter,
-  Search, Award, Users, TrendingUp, Eye, Link2, Mail
+import {
+  Plus,
+  Edit2,
+  Trash2,
+  RefreshCw,
+  X,
+  Briefcase,
+  MapPin,
+  ExternalLink,
+  Building2,
+  Calendar,
+  Clock,
+  CheckCircle,
+  AlertCircle,
+  Filter,
+  Search,
+  Award,
+  Users,
+  TrendingUp,
+  Eye,
+  Link2,
+  Mail,
 } from "lucide-react";
 import { useEffect, useState, useCallback } from "react";
 // Import the authenticated apiRequest from lib/api
@@ -22,7 +40,7 @@ interface Job {
   description: string;
   requirements?: string;
   location?: string;
-  job_type: 'full_time' | 'part_time' | 'contract' | 'internship' | 'remote';
+  job_type: "full_time" | "part_time" | "contract" | "internship" | "remote";
   apply_url?: string;
   apply_email?: string;
   is_active: boolean;
@@ -42,7 +60,7 @@ interface JobForm {
   description: string;
   requirements: string;
   location: string;
-  job_type: 'full_time' | 'part_time' | 'contract' | 'internship' | 'remote';
+  job_type: "full_time" | "part_time" | "contract" | "internship" | "remote";
   apply_url: string;
   apply_email: string;
   is_active: boolean;
@@ -51,31 +69,33 @@ interface JobForm {
 
 // ===================== API FUNCTIONS =====================
 
-async function getJobs(params: { page_size?: number } = {}): Promise<{ results: Job[]; count: number }> {
+async function getJobs(
+  params: { page_size?: number } = {},
+): Promise<{ results: Job[]; count: number }> {
   const query = new URLSearchParams();
-  if (params.page_size) query.append('page_size', String(params.page_size));
-  const url = `/features/jobs/${query.toString() ? `?${query.toString()}` : ''}`;
+  if (params.page_size) query.append("page_size", String(params.page_size));
+  const url = `/features/jobs/${query.toString() ? `?${query.toString()}` : ""}`;
   const data = await apiRequest<any>(url);
   return data;
 }
 
 async function createJob(data: JobForm): Promise<Job> {
-  return apiRequest<Job>('/features/jobs/', {
-    method: 'POST',
-    body: JSON.stringify(data)
+  return apiRequest<Job>("/features/jobs/", {
+    method: "POST",
+    body: JSON.stringify(data),
   });
 }
 
 async function updateJob(id: string, data: Partial<JobForm>): Promise<Job> {
   return apiRequest<Job>(`/features/jobs/${id}/`, {
-    method: 'PATCH',
-    body: JSON.stringify(data)
+    method: "PATCH",
+    body: JSON.stringify(data),
   });
 }
 
 async function deleteJob(id: string): Promise<void> {
   return apiRequest<void>(`/features/jobs/${id}/`, {
-    method: 'DELETE'
+    method: "DELETE",
   });
 }
 
@@ -90,15 +110,19 @@ interface ModalProps {
 
 function Modal({ title, onClose, children }: ModalProps) {
   return (
-    <div 
+    <div
       className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-2 sm:p-4"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="bg-white dark:bg-gray-800 rounded-t-2xl sm:rounded-2xl w-full max-w-3xl max-h-[95vh] sm:max-h-[90vh] overflow-y-auto shadow-2xl transform transition-all duration-300 scale-100 mt-auto sm:mt-0">
         <div className="flex items-center justify-between p-4 sm:p-5 border-b border-gray-200 dark:border-gray-700 sticky top-0 bg-white dark:bg-gray-800 z-10 rounded-t-2xl">
-          <h2 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-white">{title}</h2>
-          <button 
-            onClick={onClose} 
+          <h2 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-white">
+            {title}
+          </h2>
+          <button
+            onClick={onClose}
             className="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
           >
             <X size={20} />
@@ -120,7 +144,14 @@ interface StatCardProps {
   subtext?: string;
 }
 
-function StatCard({ icon: Icon, value, label, color = "blue", iconColor = "blue", subtext }: StatCardProps) {
+function StatCard({
+  icon: Icon,
+  value,
+  label,
+  color = "blue",
+  iconColor = "blue",
+  subtext,
+}: StatCardProps) {
   return (
     <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-3 sm:p-4 shadow-sm hover:shadow-md transition-shadow">
       <div className="flex items-center gap-2 sm:gap-3">
@@ -130,7 +161,9 @@ function StatCard({ icon: Icon, value, label, color = "blue", iconColor = "blue"
         <div className="min-w-0">
           <p className="text-lg sm:text-2xl font-bold text-gray-900 dark:text-white">{value}</p>
           <p className="text-[10px] sm:text-xs text-gray-500 dark:text-gray-400">{label}</p>
-          {subtext && <p className="text-[8px] sm:text-[10px] text-gray-400 dark:text-gray-500">{subtext}</p>}
+          {subtext && (
+            <p className="text-[8px] sm:text-[10px] text-gray-400 dark:text-gray-500">{subtext}</p>
+          )}
         </div>
       </div>
     </div>
@@ -148,21 +181,43 @@ interface JobCardProps {
 function JobCard({ job, onEdit, onDelete, onToggleActive }: JobCardProps) {
   const getTypeColor = (type: string) => {
     const map: Record<string, { bg: string; text: string; dot: string }> = {
-      'full_time': { bg: 'bg-blue-100 dark:bg-blue-900/30', text: 'text-blue-700 dark:text-blue-400', dot: 'bg-blue-500' },
-      'part_time': { bg: 'bg-green-100 dark:bg-green-900/30', text: 'text-green-700 dark:text-green-400', dot: 'bg-green-500' },
-      'contract': { bg: 'bg-yellow-100 dark:bg-yellow-900/30', text: 'text-yellow-700 dark:text-yellow-400', dot: 'bg-yellow-500' },
-      'internship': { bg: 'bg-purple-100 dark:bg-purple-900/30', text: 'text-purple-700 dark:text-purple-400', dot: 'bg-purple-500' },
-      'remote': { bg: 'bg-cyan-100 dark:bg-cyan-900/30', text: 'text-cyan-700 dark:text-cyan-400', dot: 'bg-cyan-500' },
+      full_time: {
+        bg: "bg-blue-100 dark:bg-blue-900/30",
+        text: "text-blue-700 dark:text-blue-400",
+        dot: "bg-blue-500",
+      },
+      part_time: {
+        bg: "bg-green-100 dark:bg-green-900/30",
+        text: "text-green-700 dark:text-green-400",
+        dot: "bg-green-500",
+      },
+      contract: {
+        bg: "bg-yellow-100 dark:bg-yellow-900/30",
+        text: "text-yellow-700 dark:text-yellow-400",
+        dot: "bg-yellow-500",
+      },
+      internship: {
+        bg: "bg-purple-100 dark:bg-purple-900/30",
+        text: "text-purple-700 dark:text-purple-400",
+        dot: "bg-purple-500",
+      },
+      remote: {
+        bg: "bg-cyan-100 dark:bg-cyan-900/30",
+        text: "text-cyan-700 dark:text-cyan-400",
+        dot: "bg-cyan-500",
+      },
     };
-    return map[type] || map['full_time'];
+    return map[type] || map["full_time"];
   };
 
   const typeColors = getTypeColor(job.job_type);
-  const formattedDate = job.created_at ? new Date(job.created_at).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric'
-  }) : '—';
+  const formattedDate = job.created_at
+    ? new Date(job.created_at).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })
+    : "—";
 
   return (
     <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 sm:p-5 shadow-sm hover:shadow-md hover:border-blue-200 dark:hover:border-blue-800 transition-all duration-200 flex flex-col">
@@ -199,9 +254,11 @@ function JobCard({ job, onEdit, onDelete, onToggleActive }: JobCardProps) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2 mt-2">
-        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] sm:text-xs font-medium ${typeColors.bg} ${typeColors.text}`}>
+        <span
+          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] sm:text-xs font-medium ${typeColors.bg} ${typeColors.text}`}
+        >
           <span className={`w-1.5 h-1.5 rounded-full ${typeColors.dot}`} />
-          {job.job_type?.replace('_', ' ') || 'Full time'}
+          {job.job_type?.replace("_", " ") || "Full time"}
         </span>
         {job.location && (
           <span className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1">
@@ -223,9 +280,9 @@ function JobCard({ job, onEdit, onDelete, onToggleActive }: JobCardProps) {
 
       <div className="flex flex-wrap items-center gap-3 mt-2">
         {job.apply_url && (
-          <a 
-            href={job.apply_url} 
-            target="_blank" 
+          <a
+            href={job.apply_url}
+            target="_blank"
             rel="noreferrer"
             className="text-xs text-blue-600 dark:text-blue-400 flex items-center gap-1 hover:underline"
           >
@@ -246,11 +303,11 @@ function JobCard({ job, onEdit, onDelete, onToggleActive }: JobCardProps) {
           onClick={() => onToggleActive(job)}
           className={`flex-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
             job.is_active
-              ? 'border border-yellow-200 dark:border-yellow-800 text-yellow-700 dark:text-yellow-400 hover:bg-yellow-50 dark:hover:bg-yellow-900/20'
-              : 'bg-green-600 hover:bg-green-700 dark:bg-green-500 dark:hover:bg-green-600 text-white'
+              ? "border border-yellow-200 dark:border-yellow-800 text-yellow-700 dark:text-yellow-400 hover:bg-yellow-50 dark:hover:bg-yellow-900/20"
+              : "bg-green-600 hover:bg-green-700 dark:bg-green-500 dark:hover:bg-green-600 text-white"
           }`}
         >
-          {job.is_active ? 'Deactivate' : 'Activate'}
+          {job.is_active ? "Deactivate" : "Activate"}
         </button>
         <button
           onClick={() => onEdit(job)}
@@ -278,23 +335,23 @@ function AdminJobs() {
   const [total, setTotal] = useState(0);
   const [busy, setBusy] = useState(true);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [modal, setModal] = useState<'form' | null>(null);
+  const [modal, setModal] = useState<"form" | null>(null);
   const [form, setForm] = useState<JobForm>({
-    title: '',
-    company_name: '',
-    description: '',
-    requirements: '',
-    location: '',
-    job_type: 'full_time',
-    apply_url: '',
-    apply_email: '',
+    title: "",
+    company_name: "",
+    description: "",
+    requirements: "",
+    location: "",
+    job_type: "full_time",
+    apply_url: "",
+    apply_email: "",
     is_active: true,
-    is_featured: false
+    is_featured: false,
   });
   const [editId, setEditId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<"all" | "active" | "inactive">("all");
 
   const showToast = (msg: string, ok: boolean = true) => {
     setToast({ msg, ok });
@@ -304,13 +361,13 @@ function AdminJobs() {
   const loadJobs = useCallback(() => {
     setBusy(true);
     getJobs({ page_size: 50 })
-      .then(data => {
+      .then((data) => {
         setJobs(data?.results || []);
         setTotal(data?.count || 0);
       })
       .catch((err: any) => {
-        console.error('Error loading jobs:', err);
-        showToast(err.message || 'Failed to load jobs', false);
+        console.error("Error loading jobs:", err);
+        showToast(err.message || "Failed to load jobs", false);
       })
       .finally(() => setBusy(false));
   }, []);
@@ -321,56 +378,56 @@ function AdminJobs() {
 
   const openAddModal = () => {
     setForm({
-      title: '',
-      company_name: '',
-      description: '',
-      requirements: '',
-      location: '',
-      job_type: 'full_time',
-      apply_url: '',
-      apply_email: '',
+      title: "",
+      company_name: "",
+      description: "",
+      requirements: "",
+      location: "",
+      job_type: "full_time",
+      apply_url: "",
+      apply_email: "",
       is_active: true,
-      is_featured: false
+      is_featured: false,
     });
     setEditId(null);
-    setModal('form');
+    setModal("form");
   };
 
   const openEditModal = (job: Job) => {
     setForm({
-      title: job.title || '',
-      company_name: job.company_name || '',
-      description: job.description || '',
-      requirements: job.requirements || '',
-      location: job.location || '',
-      job_type: job.job_type || 'full_time',
-      apply_url: job.apply_url || '',
-      apply_email: job.apply_email || '',
+      title: job.title || "",
+      company_name: job.company_name || "",
+      description: job.description || "",
+      requirements: job.requirements || "",
+      location: job.location || "",
+      job_type: job.job_type || "full_time",
+      apply_url: job.apply_url || "",
+      apply_email: job.apply_email || "",
       is_active: job.is_active !== undefined ? job.is_active : true,
-      is_featured: job.is_featured || false
+      is_featured: job.is_featured || false,
     });
     setEditId(job.id);
-    setModal('form');
+    setModal("form");
   };
 
   const saveJob = async () => {
     if (!form.title.trim() || !form.company_name.trim()) {
-      showToast('Title and company name are required', false);
+      showToast("Title and company name are required", false);
       return;
     }
     setSaving(true);
     try {
       if (editId) {
         await updateJob(editId, form);
-        showToast('Job updated successfully! ✅');
+        showToast("Job updated successfully! ✅");
       } else {
         await createJob(form);
-        showToast('Job posted successfully! 🎉');
+        showToast("Job posted successfully! 🎉");
       }
       setModal(null);
       loadJobs();
     } catch (ex: any) {
-      showToast(ex.message || 'Failed to save job', false);
+      showToast(ex.message || "Failed to save job", false);
     } finally {
       setSaving(false);
     }
@@ -380,54 +437,59 @@ function AdminJobs() {
     if (!window.confirm(`Delete "${job.title}" at ${job.company_name}?`)) return;
     try {
       await deleteJob(job.id);
-      showToast('Job deleted successfully!');
+      showToast("Job deleted successfully!");
       loadJobs();
     } catch (ex: any) {
-      showToast(ex.message || 'Failed to delete job', false);
+      showToast(ex.message || "Failed to delete job", false);
     }
   };
 
   const toggleActive = async (job: Job) => {
     try {
       await updateJob(job.id, { is_active: !job.is_active });
-      showToast(`Job ${job.is_active ? 'deactivated' : 'activated'} successfully!`);
+      showToast(`Job ${job.is_active ? "deactivated" : "activated"} successfully!`);
       loadJobs();
     } catch (ex: any) {
-      showToast(ex.message || 'Failed to update status', false);
+      showToast(ex.message || "Failed to update status", false);
     }
   };
 
-  const handleChange = (key: keyof JobForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    const value = e.target.type === 'checkbox' ? (e.target as HTMLInputElement).checked : e.target.value;
-    setForm(prev => ({ ...prev, [key]: value }));
-  };
+  const handleChange =
+    (key: keyof JobForm) =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+      const value =
+        e.target.type === "checkbox" ? (e.target as HTMLInputElement).checked : e.target.value;
+      setForm((prev) => ({ ...prev, [key]: value }));
+    };
 
   // Filter jobs by search and status
-  const filteredJobs = jobs.filter(job => {
-    const matchesSearch = job.title.toLowerCase().includes(search.toLowerCase()) ||
-                          job.company_name.toLowerCase().includes(search.toLowerCase()) ||
-                          (job.description && job.description.toLowerCase().includes(search.toLowerCase()));
-    const matchesFilter = filter === 'all' || 
-                         (filter === 'active' && job.is_active) ||
-                         (filter === 'inactive' && !job.is_active);
+  const filteredJobs = jobs.filter((job) => {
+    const matchesSearch =
+      job.title.toLowerCase().includes(search.toLowerCase()) ||
+      job.company_name.toLowerCase().includes(search.toLowerCase()) ||
+      (job.description && job.description.toLowerCase().includes(search.toLowerCase()));
+    const matchesFilter =
+      filter === "all" ||
+      (filter === "active" && job.is_active) ||
+      (filter === "inactive" && !job.is_active);
     return matchesSearch && matchesFilter;
   });
 
   // Calculate stats
   const totalJobs = jobs.length;
-  const activeJobs = jobs.filter(j => j.is_active).length;
-  const featuredJobs = jobs.filter(j => j.is_featured).length;
+  const activeJobs = jobs.filter((j) => j.is_active).length;
+  const featuredJobs = jobs.filter((j) => j.is_featured).length;
   const jobTypes = jobs.reduce((acc: Record<string, number>, j) => {
     acc[j.job_type] = (acc[j.job_type] || 0) + 1;
     return acc;
   }, {});
 
-  const mostCommonType = Object.entries(jobTypes).sort((a, b) => b[1] - a[1])[0]?.[0] || '—';
+  const mostCommonType = Object.entries(jobTypes).sort((a, b) => b[1] - a[1])[0]?.[0] || "—";
 
   if (busy) {
     return (
       <div className="flex justify-center items-center min-h-[400px]">
-        <PageSkeleton rows={5} />
+        <PageSkeleton rows={5} columns={5} summaryCards={4} />
       </div>
     );
   }
@@ -436,11 +498,13 @@ function AdminJobs() {
     <div className="space-y-4 sm:space-y-6 md:space-y-8 px-3 sm:px-4 md:px-6 lg:px-8 max-w-7xl mx-auto pb-20 sm:pb-0">
       {/* Toast Notification */}
       {toast && (
-        <div className={`
+        <div
+          className={`
           fixed top-4 sm:top-6 left-4 right-4 sm:left-auto sm:right-6 z-50 px-3 sm:px-4 py-2.5 sm:py-3 rounded-xl text-white text-xs sm:text-sm font-medium shadow-lg
-          ${toast.ok ? 'bg-green-500' : 'bg-red-500'}
+          ${toast.ok ? "bg-green-500" : "bg-red-500"}
           animate-slide-in
-        `}>
+        `}
+        >
           <div className="flex items-center gap-2">
             <span className="flex-1">{toast.msg}</span>
             <button onClick={() => setToast(null)} className="text-white/80 hover:text-white">
@@ -465,14 +529,14 @@ function AdminJobs() {
           </p>
         </div>
         <div className="flex gap-2 sm:gap-3">
-          <button 
+          <button
             onClick={loadJobs}
             className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
           >
-            <RefreshCw className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${busy ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${busy ? "animate-spin" : ""}`} />
             <span className="hidden xs:inline">Refresh</span>
           </button>
-          <button 
+          <button
             onClick={openAddModal}
             className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white text-xs sm:text-sm font-medium transition-colors shadow-sm hover:shadow-md"
           >
@@ -484,10 +548,35 @@ function AdminJobs() {
 
       {/* Stats Row */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 md:gap-4">
-        <StatCard icon={Briefcase} value={totalJobs} label="Total Jobs" color="blue" iconColor="blue" />
-        <StatCard icon={CheckCircle} value={activeJobs} label="Active" color="green" iconColor="green" />
-        <StatCard icon={Award} value={featuredJobs} label="Featured" color="yellow" iconColor="yellow" />
-        <StatCard icon={TrendingUp} value={mostCommonType.replace('_', ' ')} label="Most Common Type" color="purple" iconColor="purple" subtext="Job type" />
+        <StatCard
+          icon={Briefcase}
+          value={totalJobs}
+          label="Total Jobs"
+          color="blue"
+          iconColor="blue"
+        />
+        <StatCard
+          icon={CheckCircle}
+          value={activeJobs}
+          label="Active"
+          color="green"
+          iconColor="green"
+        />
+        <StatCard
+          icon={Award}
+          value={featuredJobs}
+          label="Featured"
+          color="yellow"
+          iconColor="yellow"
+        />
+        <StatCard
+          icon={TrendingUp}
+          value={mostCommonType.replace("_", " ")}
+          label="Most Common Type"
+          color="purple"
+          iconColor="purple"
+          subtext="Job type"
+        />
       </div>
 
       {/* Search and Filters */}
@@ -504,7 +593,7 @@ function AdminJobs() {
             />
             {search && (
               <button
-                onClick={() => setSearch('')}
+                onClick={() => setSearch("")}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
               >
                 <X size={14} />
@@ -512,14 +601,14 @@ function AdminJobs() {
             )}
           </div>
           <div className="flex gap-1.5 sm:gap-2 flex-wrap w-full sm:w-auto">
-            {(['all', 'active', 'inactive'] as const).map((f) => (
+            {(["all", "active", "inactive"] as const).map((f) => (
               <button
                 key={f}
                 onClick={() => setFilter(f)}
                 className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-[10px] sm:text-xs font-medium transition-colors flex-1 sm:flex-none ${
                   filter === f
-                    ? 'bg-blue-600 text-white dark:bg-blue-500 shadow-sm'
-                    : 'border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'
+                    ? "bg-blue-600 text-white dark:bg-blue-500 shadow-sm"
+                    : "border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
                 }`}
               >
                 {f.charAt(0).toUpperCase() + f.slice(1)}
@@ -538,10 +627,12 @@ function AdminJobs() {
                 <Briefcase className="h-8 w-8 text-gray-400 dark:text-gray-500" />
               </div>
               <p className="text-sm font-medium text-gray-600 dark:text-gray-400">
-                {search ? 'No jobs match your search' : 'No jobs posted yet'}
+                {search ? "No jobs match your search" : "No jobs posted yet"}
               </p>
               <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
-                {search ? 'Try a different search term' : 'Click "Post Job" to create your first job listing'}
+                {search
+                  ? "Try a different search term"
+                  : 'Click "Post Job" to create your first job listing'}
               </p>
             </div>
           </div>
@@ -559,8 +650,8 @@ function AdminJobs() {
       </div>
 
       {/* Add/Edit Modal */}
-      {modal === 'form' && (
-        <Modal title={editId ? 'Edit Job' : 'Post New Job'} onClose={() => setModal(null)}>
+      {modal === "form" && (
+        <Modal title={editId ? "Edit Job" : "Post New Job"} onClose={() => setModal(null)}>
           <div className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
@@ -568,7 +659,7 @@ function AdminJobs() {
               </label>
               <input
                 value={form.title}
-                onChange={handleChange('title')}
+                onChange={handleChange("title")}
                 placeholder="e.g. Network Engineer"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
               />
@@ -579,29 +670,35 @@ function AdminJobs() {
               </label>
               <input
                 value={form.company_name}
-                onChange={handleChange('company_name')}
+                onChange={handleChange("company_name")}
                 placeholder="e.g. MTN Uganda"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
               />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Job Type</label>
+                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                  Job Type
+                </label>
                 <select
                   value={form.job_type}
-                  onChange={handleChange('job_type')}
+                  onChange={handleChange("job_type")}
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
                 >
-                  {['full_time', 'part_time', 'contract', 'internship', 'remote'].map(t => (
-                    <option key={t} value={t}>{t.replace('_', ' ').toUpperCase()}</option>
+                  {["full_time", "part_time", "contract", "internship", "remote"].map((t) => (
+                    <option key={t} value={t}>
+                      {t.replace("_", " ").toUpperCase()}
+                    </option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Location</label>
+                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                  Location
+                </label>
                 <input
                   value={form.location}
-                  onChange={handleChange('location')}
+                  onChange={handleChange("location")}
                   placeholder="Kampala, Uganda"
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
                 />
@@ -613,17 +710,19 @@ function AdminJobs() {
               </label>
               <textarea
                 value={form.description}
-                onChange={handleChange('description')}
+                onChange={handleChange("description")}
                 rows={3}
                 placeholder="Job description..."
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all resize-none"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Requirements</label>
+              <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                Requirements
+              </label>
               <textarea
                 value={form.requirements}
-                onChange={handleChange('requirements')}
+                onChange={handleChange("requirements")}
                 rows={2}
                 placeholder="Skills and qualifications required..."
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all resize-none"
@@ -631,20 +730,24 @@ function AdminJobs() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Apply URL</label>
+                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                  Apply URL
+                </label>
                 <input
                   value={form.apply_url}
-                  onChange={handleChange('apply_url')}
+                  onChange={handleChange("apply_url")}
                   placeholder="https://apply.example.com"
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Apply Email</label>
+                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                  Apply Email
+                </label>
                 <input
                   type="email"
                   value={form.apply_email}
-                  onChange={handleChange('apply_email')}
+                  onChange={handleChange("apply_email")}
                   placeholder="hr@company.com"
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
                 />
@@ -655,7 +758,7 @@ function AdminJobs() {
                 <input
                   type="checkbox"
                   checked={form.is_active}
-                  onChange={handleChange('is_active')}
+                  onChange={handleChange("is_active")}
                   className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                 />
                 Active
@@ -664,7 +767,7 @@ function AdminJobs() {
                 <input
                   type="checkbox"
                   checked={form.is_featured}
-                  onChange={handleChange('is_featured')}
+                  onChange={handleChange("is_featured")}
                   className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                 />
                 Featured
@@ -682,11 +785,11 @@ function AdminJobs() {
                 disabled={saving}
                 className={`px-5 py-2 rounded-lg text-sm font-semibold text-white transition-all ${
                   saving
-                    ? 'bg-gray-400 cursor-not-allowed'
-                    : 'bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 shadow-sm hover:shadow-md'
+                    ? "bg-gray-400 cursor-not-allowed"
+                    : "bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 shadow-sm hover:shadow-md"
                 }`}
               >
-                {saving ? 'Saving...' : (editId ? 'Update Job' : 'Post Job')}
+                {saving ? "Saving..." : editId ? "Update Job" : "Post Job"}
               </button>
             </div>
           </div>

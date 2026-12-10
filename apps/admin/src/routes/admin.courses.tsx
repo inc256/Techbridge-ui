@@ -1,6 +1,16 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
-import { Check, MoreHorizontal, Plus, Search, Edit2, RefreshCw, X, BookOpen, DollarSign } from "lucide-react";
+import {
+  Check,
+  MoreHorizontal,
+  Plus,
+  Search,
+  Edit2,
+  RefreshCw,
+  X,
+  BookOpen,
+  DollarSign,
+} from "lucide-react";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { apiRequest as sharedApiRequest, getCategories } from "@/lib/api";
 import { CourseThumb } from "@/components/course-thumb";
@@ -24,8 +34,8 @@ interface Course {
   instructor: string;
   category: string;
   category_id: string;
-  level: 'General' | 'Fundamental' | 'Intermediate' | 'Advanced';
-  status: 'draft' | 'published' | 'cancelled';
+  level: "General" | "Fundamental" | "Intermediate" | "Advanced";
+  status: "draft" | "published" | "cancelled";
   price: string | number;
   currency: string | null;
   summary: string;
@@ -34,38 +44,42 @@ interface Course {
   updated_at: string;
 }
 
-function normalizeCourseLevel(value: unknown): Course['level'] {
-  const level = String(value || '').toLowerCase();
-  if (level === 'general') return 'General';
-  if (level === 'intermediate') return 'Intermediate';
-  if (level === 'advanced') return 'Advanced';
-  return 'Fundamental';
+function normalizeCourseLevel(value: unknown): Course["level"] {
+  const level = String(value || "").toLowerCase();
+  if (level === "general") return "General";
+  if (level === "intermediate") return "Intermediate";
+  if (level === "advanced") return "Advanced";
+  return "Fundamental";
 }
 
-function normalizeCourseStatus(value: unknown): Course['status'] {
-  const status = String(value || '').toLowerCase();
-  if (status === 'published') return 'published';
-  if (status === 'cancelled') return 'cancelled';
-  return 'draft';
+function normalizeCourseStatus(value: unknown): Course["status"] {
+  const status = String(value || "").toLowerCase();
+  if (status === "published") return "published";
+  if (status === "cancelled") return "cancelled";
+  return "draft";
 }
 
 function mapApiCourse(course: any, categories: Category[]): Course {
-  const categoryId = course.category_id || course.category?.id || '';
+  const categoryId = course.category_id || course.category?.id || "";
   return {
-    id: course.id || '',
-    slug: course.slug || '',
-    title: course.title || 'Untitled',
-    instructor: course.instructor?.full_name || course.instructor_name || '—',
+    id: course.id || "",
+    slug: course.slug || "",
+    title: course.title || "Untitled",
+    instructor: course.instructor?.full_name || course.instructor_name || "—",
     category_id: categoryId,
-    category: course.category?.name || course.category_name || categories.find(category => category.id === categoryId)?.name || 'General',
+    category:
+      course.category?.name ||
+      course.category_name ||
+      categories.find((category) => category.id === categoryId)?.name ||
+      "General",
     level: normalizeCourseLevel(course.level),
     status: normalizeCourseStatus(course.status),
     currency: course.currency || null,
     price: Number(course.price || 0),
-    summary: course.summary || '',
-    description: course.description || '',
-    created_at: course.created_at || '',
-    updated_at: course.updated_at || '',
+    summary: course.summary || "",
+    description: course.description || "",
+    created_at: course.created_at || "",
+    updated_at: course.updated_at || "",
   };
 }
 
@@ -79,8 +93,8 @@ interface CourseForm {
   slug: string;
   summary: string;
   description: string;
-  level: 'General' | 'Fundamental' | 'Intermediate' | 'Advanced';
-  status: 'Draft' | 'Published' | 'Cancelled';
+  level: "General" | "Fundamental" | "Intermediate" | "Advanced";
+  status: "Draft" | "Published" | "Cancelled";
   price: string;
   currency: string;
   category_id: string;
@@ -93,22 +107,15 @@ async function apiRequest<T = any>(path: string, options: RequestInit = {}): Pro
 }
 
 async function getFullCourses(): Promise<Course[]> {
-  const data = await apiRequest<any>('/courses/');
-  const list = Array.isArray(data) ? data : data?.results ?? [];
+  const data = await apiRequest<any>("/courses/");
+  const list = Array.isArray(data) ? data : (data?.results ?? []);
   return list;
-}
-
-async function createCourse(data: Record<string, unknown>): Promise<Record<string, unknown> & { course?: Record<string, unknown> }> {
-  return apiRequest<Record<string, unknown> & { course?: Record<string, unknown> }>('/courses/', {
-    method: 'POST',
-    body: JSON.stringify(data)
-  });
 }
 
 async function updateCourse(id: string, data: Record<string, unknown>): Promise<Course> {
   return apiRequest<Course>(`/courses/${id}/`, {
-    method: 'PATCH',
-    body: JSON.stringify(data)
+    method: "PATCH",
+    body: JSON.stringify(data),
   });
 }
 
@@ -123,15 +130,19 @@ interface ModalProps {
 
 function Modal({ title, onClose, children }: ModalProps) {
   return (
-    <div 
+    <div
       className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-2 sm:p-4"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="bg-white dark:bg-gray-800 rounded-t-2xl sm:rounded-2xl w-full max-w-2xl max-h-[95vh] sm:max-h-[90vh] overflow-y-auto shadow-2xl transform transition-all duration-300 scale-100 mt-auto sm:mt-0">
         <div className="flex items-center justify-between p-4 sm:p-5 border-b border-gray-200 dark:border-gray-700 sticky top-0 bg-white dark:bg-gray-800 z-10 rounded-t-2xl">
-          <h2 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-white">{title}</h2>
-          <button 
-            onClick={onClose} 
+          <h2 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-white">
+            {title}
+          </h2>
+          <button
+            onClick={onClose}
             className="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
           >
             <X size={20} />
@@ -153,7 +164,14 @@ interface StatCardProps {
   subtext?: string;
 }
 
-function StatCard({ icon: Icon, value, label, color = "blue", iconColor = "blue", subtext }: StatCardProps) {
+function StatCard({
+  icon: Icon,
+  value,
+  label,
+  color = "blue",
+  iconColor = "blue",
+  subtext,
+}: StatCardProps) {
   return (
     <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-sm hover:shadow-md transition-shadow">
       <div className="flex items-center gap-3">
@@ -178,23 +196,23 @@ function AdminCourses() {
   const [cats, setCats] = useState<Category[]>([]);
   const [busy, setBusy] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState("");
   const [toast, setToast] = useState<Toast | null>(null);
-  const [modal, setModal] = useState<'add' | 'edit' | null>(null);
+  const [modal, setModal] = useState<"edit" | null>(null);
   const [active, setActive] = useState<Course | null>(null);
   const [saving, setSaving] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState<CourseForm>({
-    title: '',
-    slug: '',
-    summary: '',
-    description: '',
-    level: 'Fundamental',
-    status: 'Draft',
-    price: '0',
-    currency: '',
-    category_id: ''
+    title: "",
+    slug: "",
+    summary: "",
+    description: "",
+    level: "Fundamental",
+    status: "Draft",
+    price: "0",
+    currency: "",
+    category_id: "",
   });
 
   const showToast = (msg: string, ok: boolean = true) => {
@@ -205,18 +223,19 @@ function AdminCourses() {
   const loadData = useCallback(() => {
     setBusy(true);
     setLoadError(null);
-    Promise.all([
-      getFullCourses(),
-      getCategories(),
-    ]).then(([coursesData, categoriesData]) => {
-      const enrichedCourses = (coursesData || []).map((course: any) => mapApiCourse(course, categoriesData));
-      setCourses(enrichedCourses);
-      setTotal(enrichedCourses.length);
-      setCats(categoriesData || []);
-    }).catch((err) => {
-      console.error('Load error:', err);
-      setLoadError(err instanceof Error ? err.message : 'Failed to load courses');
-    })
+    Promise.all([getFullCourses(), getCategories()])
+      .then(([coursesData, categoriesData]) => {
+        const enrichedCourses = (coursesData || []).map((course: any) =>
+          mapApiCourse(course, categoriesData),
+        );
+        setCourses(enrichedCourses);
+        setTotal(enrichedCourses.length);
+        setCats(categoriesData || []);
+      })
+      .catch((err) => {
+        console.error("Load error:", err);
+        setLoadError(err instanceof Error ? err.message : "Failed to load courses");
+      })
       .finally(() => setBusy(false));
   }, []);
 
@@ -231,87 +250,68 @@ function AdminCourses() {
         setOpenDropdown(null);
       }
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
-
-  const openAddModal = () => {
-    setForm({
-      title: '',
-      slug: '',
-      summary: '',
-      description: '',
-      level: 'Fundamental',
-      status: 'Draft',
-      price: '0',
-      currency: '',
-      category_id: ''
-    });
-    setActive(null);
-    setModal('add');
-  };
 
   const openEditModal = (course: Course) => {
     setActive(course);
     setForm({
-      title: course.title || '',
-      slug: course.slug || '',
-      summary: course.summary || '',
-      description: course.description || '',
-      level: course.level || 'Fundamental',
-      status: course.status === 'published' ? 'Published' : course.status === 'cancelled' ? 'Cancelled' : 'Draft',
-      price: course.price?.toString() || '0',
-      currency: course.currency || '',
-      category_id: course.category_id || ''
+      title: course.title || "",
+      slug: course.slug || "",
+      summary: course.summary || "",
+      description: course.description || "",
+      level: course.level || "Fundamental",
+      status:
+        course.status === "published"
+          ? "Published"
+          : course.status === "cancelled"
+            ? "Cancelled"
+            : "Draft",
+      price: course.price?.toString() || "0",
+      currency: course.currency || "",
+      category_id: course.category_id || "",
     });
-    setModal('edit');
+    setModal("edit");
     setOpenDropdown(null);
   };
 
   const saveCourse = async () => {
     if (!form.title.trim() || !form.summary.trim() || !form.description.trim()) {
-      showToast('Title, summary, and description are required', false);
+      showToast("Title, summary, and description are required", false);
       return;
     }
     if (!Number.isInteger(Number(form.price)) || Number(form.price) < 0) {
-      showToast('Price must be a non-negative whole number', false);
+      showToast("Price must be a non-negative whole number", false);
       return;
     }
     setSaving(true);
     try {
       const payload = {
         title: form.title,
-        slug: form.slug || form.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+        slug:
+          form.slug ||
+          form.title
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-|-$/g, ""),
         summary: form.summary,
         description: form.description,
         level: form.level,
-        price: Math.max(0, Math.trunc(Number(form.price || '0'))),
+        price: Math.max(0, Math.trunc(Number(form.price || "0"))),
         currency: form.currency || null,
         status: form.status,
-        category_id: form.category_id || null
+        category_id: form.category_id || null,
       };
 
-      if (modal === 'add') {
-        const response = await createCourse(payload);
-        const created = response?.course ?? response;
-        if (created?.id) {
-          const mappedCourse = mapApiCourse(created, cats);
-          setCourses(current => [mappedCourse, ...current.filter(course => course.id !== mappedCourse.id)]);
-        } else {
-          loadData();
-        }
-        showToast(form.status === 'Draft'
-          ? 'Draft created. Drafts are not returned by the course list API.'
-          : 'Course created successfully!');
-      } else if (active) {
-        await updateCourse(active.id, payload);
-        showToast('Course updated successfully! ✅');
-        loadData();
-      }
+      if (!active) throw new Error("Select a course before saving changes.");
+      await updateCourse(active.id, payload);
+      showToast("Course updated successfully! ✅");
+      loadData();
       setModal(null);
     } catch (ex: any) {
-      console.error('Save error:', ex);
-      showToast(ex.message || 'Failed to save course', false);
+      console.error("Save error:", ex);
+      showToast(ex.message || "Failed to save course", false);
     } finally {
       setSaving(false);
     }
@@ -319,27 +319,27 @@ function AdminCourses() {
 
   const handleAction = async (action: string, course: Course) => {
     setOpenDropdown(null);
-    
-    switch(action) {
-      case 'edit':
+
+    switch (action) {
+      case "edit":
         openEditModal(course);
         return;
-      case 'publish':
+      case "publish":
         try {
-          await updateCourse(course.id, { status: 'Published' });
+          await updateCourse(course.id, { status: "Published" });
           showToast(`"${course.title}" published! 🚀`);
           loadData();
         } catch (err) {
-          showToast('Failed to publish course', false);
+          showToast("Failed to publish course", false);
         }
         return;
-      case 'archive':
+      case "archive":
         try {
-          await updateCourse(course.id, { status: 'Cancelled' });
+          await updateCourse(course.id, { status: "Cancelled" });
           showToast(`"${course.title}" cancelled`);
           loadData();
         } catch (err) {
-          showToast('Failed to archive course', false);
+          showToast("Failed to archive course", false);
         }
         return;
       default:
@@ -353,51 +353,68 @@ function AdminCourses() {
     setOpenDropdown(openDropdown === courseId ? null : courseId);
   };
 
-  const handleChange = (key: keyof CourseForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    const value = e.target.type === 'checkbox' ? (e.target as HTMLInputElement).checked : e.target.value;
-    setForm(p => ({ ...p, [key]: value }));
-  };
+  const handleChange =
+    (key: keyof CourseForm) =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+      const value =
+        e.target.type === "checkbox" ? (e.target as HTMLInputElement).checked : e.target.value;
+      setForm((p) => ({ ...p, [key]: value }));
+    };
 
   const getStatusColor = (status: string) => {
     const statusMap: Record<string, { bg: string; text: string; dot: string }> = {
-      'published': { bg: 'bg-green-100 dark:bg-green-900/30', text: 'text-green-700 dark:text-green-400', dot: 'bg-green-500' },
-      'draft': { bg: 'bg-yellow-100 dark:bg-yellow-900/30', text: 'text-yellow-700 dark:text-yellow-400', dot: 'bg-yellow-500' },
-      'cancelled': { bg: 'bg-gray-100 dark:bg-gray-700', text: 'text-gray-700 dark:text-gray-400', dot: 'bg-gray-500' },
+      published: {
+        bg: "bg-green-100 dark:bg-green-900/30",
+        text: "text-green-700 dark:text-green-400",
+        dot: "bg-green-500",
+      },
+      draft: {
+        bg: "bg-yellow-100 dark:bg-yellow-900/30",
+        text: "text-yellow-700 dark:text-yellow-400",
+        dot: "bg-yellow-500",
+      },
+      cancelled: {
+        bg: "bg-gray-100 dark:bg-gray-700",
+        text: "text-gray-700 dark:text-gray-400",
+        dot: "bg-gray-500",
+      },
     };
-    return statusMap[status] || statusMap['draft'];
+    return statusMap[status] || statusMap["draft"];
   };
 
   const getStatusLabel = (status: string) => {
     const map: Record<string, string> = {
-      'published': 'Published',
-      'draft': 'Draft',
-      'cancelled': 'Cancelled',
+      published: "Published",
+      draft: "Draft",
+      cancelled: "Cancelled",
     };
-    return map[status] || status || 'Draft';
+    return map[status] || status || "Draft";
   };
 
   const getLevelLabel = (level: string) => {
-    return level || 'Fundamental';
+    return level || "Fundamental";
   };
 
   // Calculate stats
   const totalCourses = courses.length;
-  const publishedCourses = courses.filter(c => c.status === 'published').length;
-  const paidCourses = courses.filter(c => Number(c.price) > 0).length;
+  const publishedCourses = courses.filter((c) => c.status === "published").length;
+  const paidCourses = courses.filter((c) => Number(c.price) > 0).length;
   const freeCourses = totalCourses - paidCourses;
 
-  const searchedCourses = courses.filter(c => {
+  const searchedCourses = courses.filter((c) => {
     if (!search) return true;
     const term = search.toLowerCase();
-    return (c.title || '').toLowerCase().includes(term) ||
-           (c.instructor || '').toLowerCase().includes(term) ||
-           (c.category || '').toLowerCase().includes(term);
+    return (
+      (c.title || "").toLowerCase().includes(term) ||
+      (c.instructor || "").toLowerCase().includes(term) ||
+      (c.category || "").toLowerCase().includes(term)
+    );
   });
 
   if (busy) {
     return (
       <div className="flex justify-center items-center min-h-[400px]">
-        <PageSkeleton rows={5} />
+        <PageSkeleton rows={5} columns={6} summaryCards={4} />
       </div>
     );
   }
@@ -406,11 +423,13 @@ function AdminCourses() {
     <div className="space-y-4 sm:space-y-6 md:space-y-8 px-3 sm:px-4 md:px-6 lg:px-8 max-w-7xl mx-auto pb-20 sm:pb-0">
       {/* Toast Notification */}
       {toast && (
-        <div className={`
+        <div
+          className={`
           fixed top-4 sm:top-6 left-4 right-4 sm:left-auto sm:right-6 z-50 px-3 sm:px-4 py-2.5 sm:py-3 rounded-xl text-white text-xs sm:text-sm font-medium shadow-lg
-          ${toast.ok ? 'bg-green-500' : 'bg-red-500'}
+          ${toast.ok ? "bg-green-500" : "bg-red-500"}
           animate-slide-in
-        `}>
+        `}
+        >
           <div className="flex items-center gap-2">
             <span className="flex-1">{toast.msg}</span>
             <button onClick={() => setToast(null)} className="text-white/80 hover:text-white">
@@ -421,7 +440,10 @@ function AdminCourses() {
       )}
 
       {loadError && (
-        <div role="alert" className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          role="alert"
+          className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300 sm:flex-row sm:items-center sm:justify-between"
+        >
           <span>{loadError}</span>
           <button
             type="button"
@@ -429,7 +451,7 @@ function AdminCourses() {
             disabled={busy}
             className="inline-flex items-center gap-2 self-start rounded-lg border border-red-300 px-3 py-1.5 font-medium hover:bg-red-100 disabled:opacity-60 dark:border-red-700 dark:hover:bg-red-900/40 sm:self-auto"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} />
             Retry
           </button>
         </div>
@@ -446,26 +468,45 @@ function AdminCourses() {
             </span>
           </h1>
           <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-0.5 sm:mt-1">
-            Manage course details, publishing, and pricing. The API list includes published courses only.
+            Manage course details, publishing, and pricing. The API list includes published courses
+            only.
           </p>
         </div>
         <div className="flex gap-2 sm:gap-3 w-full xs:w-auto">
-          <button 
-            onClick={openAddModal}
+          <Link
+            to="/admin/course-builder"
             className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white text-xs sm:text-sm font-medium transition-colors shadow-sm hover:shadow-md flex-1 xs:flex-none"
           >
             <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             <span>New Course</span>
-          </button>
+          </Link>
         </div>
       </div>
 
       {/* Stats Row */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-        <StatCard icon={BookOpen} value={publishedCourses} label="Published Courses" color="blue" iconColor="blue" />
-        <StatCard icon={DollarSign} value={paidCourses} label="Paid" color="purple" iconColor="purple" />
+        <StatCard
+          icon={BookOpen}
+          value={publishedCourses}
+          label="Published Courses"
+          color="blue"
+          iconColor="blue"
+        />
+        <StatCard
+          icon={DollarSign}
+          value={paidCourses}
+          label="Paid"
+          color="purple"
+          iconColor="purple"
+        />
         <StatCard icon={BookOpen} value={freeCourses} label="Free" color="teal" iconColor="teal" />
-        <StatCard icon={BookOpen} value={cats.length} label="Categories" color="green" iconColor="green" />
+        <StatCard
+          icon={BookOpen}
+          value={cats.length}
+          label="Categories"
+          color="green"
+          iconColor="green"
+        />
       </div>
 
       {/* Search and Filters */}
@@ -482,7 +523,7 @@ function AdminCourses() {
             />
             {search && (
               <button
-                onClick={() => setSearch('')}
+                onClick={() => setSearch("")}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
               >
                 <X size={14} />
@@ -528,10 +569,12 @@ function AdminCourses() {
                     <div className="flex flex-col items-center justify-center">
                       <BookOpen className="h-10 w-10 text-gray-300 dark:text-gray-600 mx-auto mb-3" />
                       <p className="text-sm text-gray-500 dark:text-gray-400">
-                        {search ? 'No courses match your search' : 'No courses found'}
+                        {search ? "No courses match your search" : "No courses found"}
                       </p>
                       <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
-                        {search ? 'Try a different search term' : 'Click "New Course" to create one'}
+                        {search
+                          ? "Try a different search term"
+                          : 'Click "New Course" to create one'}
                       </p>
                     </div>
                   </td>
@@ -539,13 +582,20 @@ function AdminCourses() {
               ) : (
                 searchedCourses.map((course) => {
                   const statusColors = getStatusColor(course.status);
-                  
+
                   return (
-                    <tr key={course.id} className="border-b border-gray-100 dark:border-gray-700/50 last:border-0 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors duration-150 group">
+                    <tr
+                      key={course.id}
+                      className="border-b border-gray-100 dark:border-gray-700/50 last:border-0 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors duration-150 group"
+                    >
                       <td className="py-3 px-3 sm:py-4 sm:px-4">
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg shrink-0 overflow-hidden">
-                            <CourseThumb variant="network" color="#dcebe4" className="h-full w-full rounded-lg" />
+                            <CourseThumb
+                              variant="network"
+                              color="#dcebe4"
+                              className="h-full w-full rounded-lg"
+                            />
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
@@ -554,14 +604,14 @@ function AdminCourses() {
                               </p>
                             </div>
                             <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
-                              {course.category || 'General'}
+                              {course.category || "General"}
                             </p>
                           </div>
                         </div>
                       </td>
                       <td className="py-3 px-3 sm:py-4 sm:px-4 hidden md:table-cell">
                         <span className="text-sm text-gray-600 dark:text-gray-300">
-                          {course.instructor || '—'}
+                          {course.instructor || "—"}
                         </span>
                       </td>
                       <td className="py-3 px-3 sm:py-4 sm:px-4 hidden sm:table-cell">
@@ -570,23 +620,29 @@ function AdminCourses() {
                         </span>
                       </td>
                       <td className="py-3 px-3 sm:py-4 sm:px-4">
-                        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] sm:text-xs font-medium ${statusColors.bg} ${statusColors.text}`}>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] sm:text-xs font-medium ${statusColors.bg} ${statusColors.text}`}
+                        >
                           <span className={`w-1.5 h-1.5 rounded-full ${statusColors.dot}`} />
                           {getStatusLabel(course.status)}
                         </span>
                       </td>
                       <td className="py-3 px-3 sm:py-4 sm:px-4 hidden sm:table-cell">
-                        <span className={`text-sm font-semibold ${
-                          Number(course.price) <= 0
-                            ? 'text-green-600 dark:text-green-400' 
-                            : 'text-gray-700 dark:text-gray-300'
-                        }`}>
-                          {Number(course.price) <= 0 ? 'FREE' : `${course.currency || ''} ${Number(course.price || 0).toLocaleString()}`.trim()}
+                        <span
+                          className={`text-sm font-semibold ${
+                            Number(course.price) <= 0
+                              ? "text-green-600 dark:text-green-400"
+                              : "text-gray-700 dark:text-gray-300"
+                          }`}
+                        >
+                          {Number(course.price) <= 0
+                            ? "FREE"
+                            : `${course.currency || ""} ${Number(course.price || 0).toLocaleString()}`.trim()}
                         </span>
                       </td>
                       <td className="py-3 px-3 sm:py-4 sm:px-4">
                         <div className="relative" ref={dropdownRef}>
-                          <button 
+                          <button
                             onClick={(e) => toggleDropdown(e, course.id)}
                             className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
                           >
@@ -594,23 +650,23 @@ function AdminCourses() {
                           </button>
                           {openDropdown === course.id && (
                             <div className="absolute right-0 mt-1 w-48 bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-gray-200 dark:border-gray-700 py-1 z-50 min-w-[160px]">
-                              <button 
-                                onClick={() => handleAction('edit', course)}
+                              <button
+                                onClick={() => handleAction("edit", course)}
                                 className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors text-left"
                               >
                                 <Edit2 className="h-4 w-4" /> Edit
                               </button>
-                              {course.status !== 'published' && course.status !== 'cancelled' && (
-                                <button 
-                                  onClick={() => handleAction('publish', course)}
+                              {course.status !== "published" && course.status !== "cancelled" && (
+                                <button
+                                  onClick={() => handleAction("publish", course)}
                                   className="w-full flex items-center gap-2 px-4 py-2 text-sm text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/20 transition-colors text-left"
                                 >
                                   <Check className="h-4 w-4" /> Publish
                                 </button>
                               )}
-                              {course.status !== 'cancelled' && (
-                                <button 
-                                  onClick={() => handleAction('archive', course)}
+                              {course.status !== "cancelled" && (
+                                <button
+                                  onClick={() => handleAction("archive", course)}
                                   className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors text-left"
                                 >
                                   <X className="h-4 w-4" /> Cancel
@@ -627,13 +683,18 @@ function AdminCourses() {
             </tbody>
           </table>
         </div>
-        
+
         {/* Footer with count */}
         {searchedCourses.length > 0 && (
           <div className="px-3 sm:px-4 py-2 sm:py-3 border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-700/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <p className="text-[10px] sm:text-xs text-gray-500 dark:text-gray-400">
-              Showing <span className="font-medium text-gray-700 dark:text-gray-300">{searchedCourses.length}</span> of{' '}
-              <span className="font-medium text-gray-700 dark:text-gray-300">{courses.length}</span> courses
+              Showing{" "}
+              <span className="font-medium text-gray-700 dark:text-gray-300">
+                {searchedCourses.length}
+              </span>{" "}
+              of{" "}
+              <span className="font-medium text-gray-700 dark:text-gray-300">{courses.length}</span>{" "}
+              courses
             </p>
             <div className="flex items-center gap-3 text-[10px] sm:text-xs text-gray-400 dark:text-gray-500">
               <span className="flex items-center gap-1">
@@ -654,126 +715,154 @@ function AdminCourses() {
       </div>
 
       {/* Add/Edit Modal */}
-      {(modal === 'add' || modal === 'edit') && (
-        <Modal title={modal === 'add' ? 'Create New Course' : 'Edit Course'} onClose={() => setModal(null)}>
+      {modal === "edit" && (
+        <Modal title="Edit Course" onClose={() => setModal(null)}>
           <div className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
                 Course Title <span className="text-red-500">*</span>
               </label>
-              <input 
-                value={form.title} 
-                onChange={handleChange('title')} 
+              <input
+                value={form.title}
+                onChange={handleChange("title")}
                 placeholder="e.g. Networking Essentials"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Slug (URL)</label>
-              <input 
-                value={form.slug} 
-                onChange={handleChange('slug')} 
+              <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                Slug (URL)
+              </label>
+              <input
+                value={form.slug}
+                onChange={handleChange("slug")}
                 placeholder="auto-generated from title"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Summary <span className="text-red-500">*</span></label>
+              <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                Summary <span className="text-red-500">*</span>
+              </label>
               <textarea
                 value={form.summary}
-                onChange={handleChange('summary')}
+                onChange={handleChange("summary")}
                 rows={2}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all resize-none"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Description <span className="text-red-500">*</span></label>
-              <textarea 
-                value={form.description} 
-                onChange={handleChange('description')} 
+              <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                Description <span className="text-red-500">*</span>
+              </label>
+              <textarea
+                value={form.description}
+                onChange={handleChange("description")}
                 rows={3}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all resize-none"
               />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Level</label>
-                <select 
-                  value={form.level} 
-                  onChange={handleChange('level')} 
+                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                  Level
+                </label>
+                <select
+                  value={form.level}
+                  onChange={handleChange("level")}
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
                 >
-                  {['General', 'Fundamental', 'Intermediate', 'Advanced'].map(l => (
-                    <option key={l} value={l}>{l}</option>
+                  {["General", "Fundamental", "Intermediate", "Advanced"].map((l) => (
+                    <option key={l} value={l}>
+                      {l}
+                    </option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Status</label>
-                <select 
-                  value={form.status} 
-                  onChange={handleChange('status')} 
+                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                  Status
+                </label>
+                <select
+                  value={form.status}
+                  onChange={handleChange("status")}
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
                 >
-                  {['Draft', 'Published', 'Cancelled'].map(s => (
-                    <option key={s} value={s}>{s}</option>
+                  {["Draft", "Published", "Cancelled"].map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Price</label>
-                <input 
-                  type="number" 
+                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                  Price
+                </label>
+                <input
+                  type="number"
                   min="0"
                   step="1"
-                  value={form.price} 
-                  onChange={handleChange('price')} 
+                  value={form.price}
+                  onChange={handleChange("price")}
                   placeholder="0"
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Currency</label>
+                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                  Currency
+                </label>
                 <select
                   value={form.currency}
-                  onChange={handleChange('currency')}
+                  onChange={handleChange("currency")}
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
                 >
                   <option value="">— No currency —</option>
-                  {['UGX', 'USD', 'GHS', 'KES', 'TZS', 'RWF', 'BIF', 'ETB', 'NGN', 'ZAR'].map(currency => (
-                    <option key={currency} value={currency}>{currency}</option>
-                  ))}
+                  {["UGX", "USD", "GHS", "KES", "TZS", "RWF", "BIF", "ETB", "NGN", "ZAR"].map(
+                    (currency) => (
+                      <option key={currency} value={currency}>
+                        {currency}
+                      </option>
+                    ),
+                  )}
                 </select>
               </div>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Category</label>
-              <select 
-                value={form.category_id || ''}
-                onChange={handleChange('category_id')}
+              <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                Category
+              </label>
+              <select
+                value={form.category_id || ""}
+                onChange={handleChange("category_id")}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
               >
                 <option value="">— No category —</option>
-                {cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                {cats.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
               </select>
             </div>
             <div className="flex gap-3 pt-2 justify-end">
-              <button 
-                onClick={() => setModal(null)} 
+              <button
+                onClick={() => setModal(null)}
                 className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
               >
                 Cancel
               </button>
-              <button 
-                onClick={saveCourse} 
+              <button
+                onClick={saveCourse}
                 disabled={saving}
                 className={`px-5 py-2 rounded-lg text-sm font-semibold text-white transition-all ${
-                  saving 
-                    ? 'bg-gray-400 cursor-not-allowed' 
-                    : 'bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 shadow-sm hover:shadow-md'
+                  saving
+                    ? "bg-gray-400 cursor-not-allowed"
+                    : "bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 shadow-sm hover:shadow-md"
                 }`}
               >
-                {saving ? 'Saving...' : (modal === 'add' ? 'Create Course' : 'Save Changes')}
+                {saving ? "Saving..." : "Save Changes"}
               </button>
             </div>
           </div>

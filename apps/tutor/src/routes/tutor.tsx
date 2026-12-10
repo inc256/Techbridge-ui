@@ -1,6 +1,14 @@
 // apps/tutor/src/routes/tutor.tsx
 import { createFileRoute, useRouterState } from "@tanstack/react-router";
-import { LayoutDashboard, PlusSquare, Users, Award, Settings } from "lucide-react";
+import {
+  Award,
+  BookOpen,
+  LayoutDashboard,
+  MessageCircle,
+  PlusSquare,
+  Settings,
+  Users,
+} from "lucide-react";
 import { PortalShell } from "@/components/portal-shell";
 import { TutorAuthPage } from "@/components/tutor-auth-page";
 
@@ -10,6 +18,7 @@ const NAV_SECTIONS = [
     dividerAfter: true,
     items: [
       { label: "Dashboard", to: "/tutor/dashboard", icon: <LayoutDashboard className="h-4 w-4" /> },
+      { label: "My Learning", to: "/tutor/learning", icon: <BookOpen className="h-4 w-4" /> },
     ],
   },
   {
@@ -27,6 +36,12 @@ const NAV_SECTIONS = [
         icon: <Users className="h-4 w-4" />,
         dividerAfter: true,
       },
+    ],
+  },
+  {
+    label: "",
+    items: [
+      { label: "Forum", to: "/tutor/forum", icon: <MessageCircle className="h-4 w-4" /> },
     ],
   },
   {

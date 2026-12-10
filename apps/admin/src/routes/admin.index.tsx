@@ -1,143 +1,277 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { Users, GraduationCap, BookOpen, Award, ArrowUpRight, ArrowDownRight } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useCallback, useEffect, useState } from "react";
+import {
+  Activity,
+  Award,
+  BookOpen,
+  GraduationCap,
+  MessageCircle,
+  RefreshCw,
+  Star,
+  Users,
+  Zap,
+} from "lucide-react";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { getAdminLmsAnalytics, type AdminLmsAnalytics } from "@/lib/api";
 
 export const Route = createFileRoute("/admin/")({
-  component: AdminDashboardPreview,
+  component: AdminDashboard,
 });
 
-export function AdminDashboardPreview() {
+const activitySeries = [
+  { key: "new_users", label: "New users", color: "bg-primary" },
+  { key: "new_enrollments", label: "Enrollments", color: "bg-blue-500" },
+  { key: "quiz_attempts", label: "Quiz attempts", color: "bg-amber-500" },
+  { key: "certificates_issued", label: "Certificates", color: "bg-violet-500" },
+] as const;
+
+function formatNumber(value: number) {
+  return new Intl.NumberFormat().format(value);
+}
+
+function formatMonth(value: string) {
+  const date = new Date(`${value}-01T00:00:00`);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString(undefined, { month: "short" });
+}
+
+function MetricCard({
+  icon: Icon,
+  label,
+  value,
+  detail,
+}: {
+  icon: typeof Users;
+  label: string;
+  value: string;
+  detail?: string;
+}) {
   return (
-    <div className="space-y-8">
-      <div>
-        <p className="text-sm text-muted-foreground">Preview dashboard · sample data only</p>
-        <h2 className="mt-1 text-[28px] font-semibold tracking-tight">Good afternoon, Elena.</h2>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          { i: GraduationCap, l: "Total learners", v: "248,304", d: "+4.2%", up: true },
-          { i: Users, l: "Active tutors", v: "1,240", d: "+18", up: true },
-          { i: BookOpen, l: "Published courses", v: "482", d: "+9", up: true },
-          { i: Award, l: "Certificates issued", v: "38,204", d: "-1.1%", up: false },
-        ].map((s) => (
-          <div key={s.l} className="card-surface p-5">
-            <div className="flex items-center justify-between">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><s.i className="h-5 w-5" /></div>
-              <span className={`inline-flex items-center gap-0.5 text-xs font-semibold ${s.up ? "text-success" : "text-destructive"}`}>
-                {s.up ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}{s.d}
-              </span>
-            </div>
-            <div className="mt-4 text-[28px] font-semibold tracking-tight">{s.v}</div>
-            <div className="text-xs text-muted-foreground">{s.l}</div>
-          </div>
-        ))}
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
-        <div className="card-surface p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-[16px] font-semibold">Platform growth</h3>
-              <p className="text-xs text-muted-foreground">New enrollments over time</p>
-            </div>
-            <div className="flex gap-1 rounded-[10px] border border-border p-1 text-xs">
-              {["7d", "30d", "90d", "1y"].map((r, i) => (
-                <button key={r} disabled className={`cursor-not-allowed rounded-md px-2.5 py-1 opacity-70 ${i === 1 ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}>{r}</button>
-              ))}
-            </div>
-          </div>
-          <AreaChart />
+    <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+      <div className="flex items-start justify-between gap-3">
+        <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
+          <Icon className="h-5 w-5" aria-hidden="true" />
         </div>
-
-        <div className="card-surface p-6">
-          <h3 className="text-[16px] font-semibold">Top categories</h3>
-          <ul className="mt-5 space-y-4">
-            {[
-              { t: "Networking", v: 32, s: "78,420" },
-              { t: "Software Engineering", v: 28, s: "68,140" },
-              { t: "Cybersecurity", v: 22, s: "54,802" },
-              { t: "Artificial Intelligence", v: 18, s: "46,942" },
-            ].map((r) => (
-              <li key={r.t}>
-                <div className="mb-1.5 flex items-center justify-between text-xs">
-                  <span className="font-medium">{r.t}</span>
-                  <span className="text-muted-foreground">{r.s} learners</span>
-                </div>
-                <div className="h-2 overflow-hidden rounded-full bg-secondary">
-                  <div className="h-full rounded-full bg-primary" style={{ width: `${r.v * 3}%` }} />
-                </div>
-              </li>
-            ))}
-          </ul>
+        <div className="text-right">
+          <div className="text-2xl font-semibold tracking-tight">{value}</div>
+          <div className="text-xs text-muted-foreground">{label}</div>
         </div>
       </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="card-surface p-6">
-          <h3 className="text-[16px] font-semibold">Pending approvals</h3>
-          <ul className="mt-4 divide-y divide-border">
-            {[
-              { t: "Course: Advanced Kubernetes", by: "Sofia Marín", type: "Course" },
-              { t: "Tutor application: Dr. Ethan Cole", by: "Applied 2h ago", type: "Tutor" },
-              { t: "Course: Bug Bounty Fundamentals", by: "David Mensah", type: "Course" },
-              { t: "Category: Data Engineering", by: "Elena Rossi", type: "Category" },
-            ].map((p) => (
-              <li key={p.t} className="flex items-center justify-between py-3.5">
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-medium">{p.t}</div>
-                  <div className="text-xs text-muted-foreground">{p.by}</div>
-                </div>
-                <div className="flex gap-2">
-                  <button disabled title="Preview only" className="cursor-not-allowed rounded-lg border border-border px-3 py-1.5 text-xs font-medium opacity-60">Review</button>
-                  <button disabled title="Preview only" className="cursor-not-allowed rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground opacity-60">Approve</button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="card-surface p-6">
-          <h3 className="text-[16px] font-semibold">Recent activity</h3>
-          <ul className="mt-4 space-y-4">
-            {[
-              { t: "New course published · Cloud Architect Certification", by: "Sofia Marín · 12m ago" },
-              { t: "5,204 lessons watched in the last hour", by: "System · 1h ago" },
-              { t: "Tutor verified · Amara Okafor", by: "Elena Rossi · 2h ago" },
-              { t: "Homepage banner updated", by: "CMS · Yesterday" },
-              { t: "482 certificates issued today", by: "System · Today" },
-            ].map((a) => (
-              <li key={a.t} className="flex gap-3">
-                <div className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" />
-                <div>
-                  <div className="text-sm">{a.t}</div>
-                  <div className="text-xs text-muted-foreground">{a.by}</div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
+      {detail && <p className="mt-4 text-xs text-muted-foreground">{detail}</p>}
     </div>
   );
 }
 
-function AreaChart() {
-  const data = [120, 180, 150, 220, 280, 260, 340, 380, 360, 420, 480, 460, 540, 620, 580, 700, 760, 820];
-  const max = Math.max(...data);
-  const points = data.map((v, i) => `${(i / (data.length - 1)) * 100},${100 - (v / max) * 100}`).join(" ");
-  const area = `0,100 ${points} 100,100`;
+export function AdminDashboard() {
+  const [data, setData] = useState<AdminLmsAnalytics | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadAnalytics = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setData(await getAdminLmsAnalytics());
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load platform analytics.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAnalytics();
+  }, [loadAnalytics]);
+
+  if (loading) return <PageSkeleton variant="dashboard" />;
+
+  if (error || !data) {
+    return (
+      <div className="rounded-2xl border border-destructive/30 bg-card p-6">
+        <h2 className="font-semibold">Platform analytics unavailable</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {error ?? "The API did not return platform analytics."}
+        </p>
+        <button
+          type="button"
+          onClick={() => void loadAnalytics()}
+          className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+        >
+          <RefreshCw className="h-4 w-4" aria-hidden="true" />
+          Try again
+        </button>
+      </div>
+    );
+  }
+
+  const { statistics, analytics } = data;
+  const maximumActivity = Math.max(
+    1,
+    ...analytics.monthly_activity.flatMap((month) => activitySeries.map(({ key }) => month[key])),
+  );
+
   return (
-    <div className="mt-6">
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-64 w-full">
-        <defs>
-          <linearGradient id="g2" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="#1F6E5C" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="#1F6E5C" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <polygon fill="url(#g2)" points={area} />
-        <polyline fill="none" stroke="#1F6E5C" strokeWidth="0.6" points={points} vectorEffect="non-scaling-stroke" />
-      </svg>
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-sm text-muted-foreground">Platform overview</p>
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight">Admin dashboard</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Aggregate learning, community, and platform activity.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to="/admin/learning"
+            className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium transition hover:bg-secondary"
+          >
+            <GraduationCap className="h-4 w-4" aria-hidden="true" />
+            My learning
+          </Link>
+          <button
+            type="button"
+            onClick={() => void loadAnalytics()}
+            className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary/90"
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            Refresh
+          </button>
+        </div>
+      </header>
+
+      <section aria-label="Platform totals" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          icon={Users}
+          label="Total users"
+          value={formatNumber(statistics.users.total)}
+          detail={`${formatNumber(statistics.users.students)} students · ${formatNumber(statistics.users.tutors)} tutors · ${formatNumber(statistics.users.admins)} admins`}
+        />
+        <MetricCard
+          icon={BookOpen}
+          label="Courses"
+          value={formatNumber(statistics.courses.total)}
+          detail={`${formatNumber(statistics.courses.published)} published · ${formatNumber(statistics.courses.draft)} drafts · ${formatNumber(statistics.courses.cancelled)} cancelled`}
+        />
+        <MetricCard
+          icon={Activity}
+          label="Active enrollments"
+          value={formatNumber(statistics.enrollments.active)}
+          detail={`${formatNumber(statistics.enrollments.completed)} completed of ${formatNumber(statistics.enrollments.total)} total`}
+        />
+        <MetricCard
+          icon={Award}
+          label="Certificates issued"
+          value={formatNumber(statistics.certificates_issued)}
+        />
+      </section>
+
+      <section
+        aria-label="Learning and community totals"
+        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+      >
+        <MetricCard
+          icon={GraduationCap}
+          label="Lessons completed"
+          value={formatNumber(statistics.lessons_completed)}
+        />
+        <MetricCard
+          icon={Activity}
+          label="Quiz pass rate"
+          value={`${statistics.quiz_pass_rate_percent}%`}
+          detail={`${formatNumber(statistics.quizzes_passed)} passed · ${formatNumber(statistics.quiz_attempts)} attempts`}
+        />
+        <MetricCard icon={Zap} label="XP awarded" value={formatNumber(statistics.xp_awarded)} />
+        <MetricCard
+          icon={Star}
+          label="Course ratings"
+          value={`${statistics.course_ratings.average.toFixed(2)} / 5`}
+          detail={`${formatNumber(statistics.course_ratings.total)} ratings`}
+        />
+      </section>
+
+      <section className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(260px,1fr)]">
+        <div className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <div>
+            <h2 className="font-semibold">Monthly activity</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              New users, enrollments, quiz attempts, and certificates for the last 12 months.
+            </p>
+          </div>
+          <div
+            role="img"
+            aria-label="Monthly activity chart"
+            className="mt-6 grid h-48 grid-cols-12 items-end gap-1 sm:gap-2"
+          >
+            {analytics.monthly_activity.map((month) => (
+              <div key={month.month} className="flex h-full min-w-0 flex-col justify-end">
+                <div className="flex h-full items-end justify-center gap-px border-b border-border">
+                  {activitySeries.map(({ key, label, color }) => {
+                    const value = month[key];
+                    return (
+                      <div
+                        key={key}
+                        title={`${label}: ${formatNumber(value)}`}
+                        className={`w-1/4 rounded-t-sm ${color}`}
+                        style={{
+                          height: value ? `${Math.max(3, (value / maximumActivity) * 100)}%` : 0,
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+                <span className="mt-2 truncate text-center text-[10px] text-muted-foreground">
+                  {formatMonth(month.month)}
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2">
+            {activitySeries.map(({ key, label, color }) => (
+              <span
+                key={key}
+                className="inline-flex items-center gap-2 text-xs text-muted-foreground"
+              >
+                <span className={`h-2.5 w-2.5 rounded-sm ${color}`} aria-hidden="true" />
+                {label}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <h2 className="font-semibold">Community activity</h2>
+          <p className="mt-1 text-xs text-muted-foreground">Platform-wide totals</p>
+          <div className="mt-5 space-y-4">
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-secondary/60 p-4">
+              <span className="inline-flex items-center gap-2 text-sm">
+                <MessageCircle className="h-4 w-4 text-primary" aria-hidden="true" />
+                Discussions
+              </span>
+              <strong>{formatNumber(statistics.discussions)}</strong>
+            </div>
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-secondary/60 p-4">
+              <span className="inline-flex items-center gap-2 text-sm">
+                <MessageCircle className="h-4 w-4 text-primary" aria-hidden="true" />
+                Forum posts
+              </span>
+              <strong>{formatNumber(statistics.forum_posts)}</strong>
+            </div>
+            <div className="rounded-xl border border-border p-4 text-sm">
+              <div className="font-medium">Learning as an admin</div>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                Enroll in published courses and follow the learner study experience.
+              </p>
+              <Link
+                to="/admin/learning"
+                className="mt-3 inline-flex text-xs font-semibold text-primary hover:underline"
+              >
+                Browse courses
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

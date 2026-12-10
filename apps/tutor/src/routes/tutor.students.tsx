@@ -172,8 +172,12 @@ function TutorStudents() {
       };
     }
 
-    Promise.all([getPublishedTutorCourses(user.id), getTutorStudents()])
-      .then(([publishedCourses, enrollments]) => {
+    getPublishedTutorCourses(user.id)
+      .then(async (publishedCourses) => ({
+        publishedCourses,
+        enrollments: await getTutorStudents(publishedCourses.map((course) => course.id)),
+      }))
+      .then(({ publishedCourses, enrollments }) => {
         if (!active) return;
         const courseTitles = new Map<string, string>(
           publishedCourses.map((course) => [course.id, course.title]),

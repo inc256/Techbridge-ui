@@ -32,7 +32,7 @@ export type Course = {
   progress?: number;
 };
 
-type ApiCourse = Course & { raw: Record<string, unknown> };
+export type ApiCourse = Course & { raw: Record<string, unknown> };
 
 export type CourseCategory = {
   id: string;
@@ -53,6 +53,102 @@ export type WeeklyPlanWeek = {
   focus: string;
   tasks: WeeklyPlanTask[];
 };
+
+export type TutorLearningEnrollment = {
+  id: string;
+  courseId: string;
+  courseTitle: string;
+  courseSlug: string;
+  status: string;
+  startsAt: string;
+  expiresAt: string;
+};
+
+export type TutorLearningQuiz = {
+  id: string;
+  objectives: string;
+  questions: Array<{
+    id: string;
+    question: string;
+    answers: string[];
+  }>;
+};
+
+export type TutorForumDiscussion = {
+  id: string;
+  title: string;
+  forum_id?: string;
+  created_by?: string;
+  created_at?: string;
+  updated_at?: string;
+  profile_image?: string | null;
+  raw?: unknown;
+};
+
+export type TutorForumPost = {
+  id: string;
+  discussion_id?: string;
+  user_id?: string;
+  body: string;
+  parent_id?: string | null;
+  created_at?: string;
+  raw?: unknown;
+};
+
+export type ForumDiscussion = TutorForumDiscussion;
+export type ForumPost = TutorForumPost;
+
+export type TutorCourseForum = {
+  id: string;
+  course_id?: string;
+  raw?: unknown;
+};
+
+export type TutorCourseInstructor = {
+  id: string;
+  full_name?: string;
+  name?: string;
+  first_name?: string;
+  second_name?: string;
+  headline?: string;
+  bio?: string;
+  country?: string;
+  socials?: Record<string, unknown>;
+  avatar?: string | null;
+  avatar_url?: string | null;
+  profile_picture?: string | null;
+};
+
+export type TutorCourseRatingSummary = {
+  avg_rating: number;
+  total_reviews: number;
+  my_rating: number | null;
+  my_note: string | null;
+  can_rate: boolean;
+  notes: Array<{
+    rating: number;
+    note: string;
+    created_at: string;
+  }>;
+};
+
+type ApiRecord = Record<string, unknown>;
+
+function asApiRecord(value: unknown): ApiRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as ApiRecord)
+    : {};
+}
+
+function getApiRecords(payload: unknown, ...collectionKeys: string[]): ApiRecord[] {
+  if (Array.isArray(payload)) return payload.map(asApiRecord);
+  const response = asApiRecord(payload);
+  for (const key of collectionKeys) {
+    const records = response[key];
+    if (Array.isArray(records)) return records.map(asApiRecord);
+  }
+  return [];
+}
 
 export type TutorProfile = {
   id: string;
@@ -643,6 +739,173 @@ export async function getTutorCourses(): Promise<ApiCourse[]> {
   return normalizeCourses(await apiRequest<any>(`/courses/?status=${statuses}`));
 }
 
+export async function getTutorCourseInstructor(
+  courseId: string,
+): Promise<TutorCourseInstructor> {
+  const payload = await apiRequest<{ instructor?: TutorCourseInstructor }>(
+    `/courses/${encodeURIComponent(courseId)}/instructor/`,
+  );
+  if (!payload.instructor) {
+    throw new Error("The API did not return instructor details for this course.");
+  }
+  const instructor = payload.instructor;
+  return {
+    ...instructor,
+    avatar: instructor.avatar ?? instructor.avatar_url ?? instructor.profile_picture ?? null,
+  };
+}
+
+export async function getTutorCourseRating(courseId: string): Promise<TutorCourseRatingSummary> {
+  const response = asApiRecord(
+    await apiRequest<unknown>(`/courses/${encodeURIComponent(courseId)}/`),
+  );
+  const course = asApiRecord(response.course ?? response);
+  const notes = Array.isArray(course.rating_notes)
+    ? course.rating_notes.map((value) => {
+        const note = asApiRecord(value);
+        return {
+          rating: Number(note.rating ?? 0),
+          note: String(note.note ?? ""),
+          created_at: String(note.created_at ?? ""),
+        };
+      })
+    : [];
+  return {
+    avg_rating: Number(course.avg_rating ?? course.rating ?? 0),
+    total_reviews: Number(course.total_reviews ?? course.reviews ?? 0),
+    my_rating: null,
+    my_note: null,
+    can_rate: false,
+    notes,
+  };
+}
+
+export async function submitTutorCourseRating(
+  _courseId: string,
+  _rating: number,
+  _note?: string,
+): Promise<TutorCourseRatingSummary> {
+  throw new Error("Course ratings can only be submitted by students.");
+}
+
+export async function getTutorLearningEnrollments(): Promise<TutorLearningEnrollment[]> {
+  const tutorId = String(readSession()?.user?.id ?? "").trim();
+  if (!tutorId) throw new Error("Sign in to load your learning courses.");
+
+  const payload = await apiRequest<unknown>("/enrollments/");
+  const records = getApiRecords(payload, "results");
+  return records
+    .filter((record) => {
+      const user = asApiRecord(record.user);
+      return String(record.user_id ?? user.id ?? "") === tutorId;
+    })
+    .map((record) => {
+      const course = asApiRecord(record.course);
+      return {
+        id: String(record.id ?? ""),
+        courseId: String(record.course_id ?? course.id ?? ""),
+        courseTitle: String(course.title ?? record.course_title ?? ""),
+        courseSlug: String(course.slug ?? record.course_slug ?? ""),
+        status: String(record.status ?? "Active"),
+        startsAt: String(record.starts_at ?? record.enrolled_at ?? ""),
+        expiresAt: String(record.expires_at ?? ""),
+      };
+    })
+    .filter((enrollment) => Boolean(enrollment.courseId));
+}
+
+export async function getTutorLearningProgressByCourse(): Promise<Record<string, number>> {
+  const response = asApiRecord(await apiRequest<unknown>("/analytics/student/"));
+  const analytics = asApiRecord(response.analytics ?? response);
+  const records = getApiRecords(analytics.course_progress);
+  return Object.fromEntries(
+    records.flatMap((record) => {
+      const courseId = String(
+        record.course_id ?? asApiRecord(record.course).id ?? "",
+      ).trim();
+      if (!courseId) return [];
+      const progress = Number(record.completion_percent);
+      return [[courseId, Number.isFinite(progress) ? Math.min(100, Math.max(0, progress)) : 0]];
+    }),
+  );
+}
+
+export async function enrollAsTutorLearner(courseId: string) {
+  return apiRequest<unknown>("/enrollments/", {
+    method: "POST",
+    body: JSON.stringify({ course_id: courseId }),
+  });
+}
+
+export async function getTutorLessonProgress(): Promise<string[]> {
+  const payload = await apiRequest<unknown>("/lesson-progress/");
+  const records = getApiRecords(payload, "results", "progress");
+  return records
+    .filter((record) => Boolean(record.completed_at ?? record.completed))
+    .map((record) => String(record.lesson_id ?? asApiRecord(record.lesson).id ?? ""))
+    .filter(Boolean);
+}
+
+export async function completeTutorLearnerLesson(lessonId: string) {
+  return apiRequest<unknown>(`/lessons/${encodeURIComponent(lessonId)}/complete/`, {
+    method: "POST",
+  });
+}
+
+export async function getTutorLessonQuizzes(lessonId: string) {
+  const payload = await apiRequest<unknown>(`/lessons/${encodeURIComponent(lessonId)}/quizzes/`);
+  return getApiRecords(payload, "results", "quizzes")
+    .map((quiz) => ({
+      id: String(quiz.id ?? ""),
+      objectives: String(quiz.objectives ?? ""),
+    }))
+    .filter((quiz) => Boolean(quiz.id));
+}
+
+export async function getTutorLearningQuiz(quizId: string): Promise<TutorLearningQuiz> {
+  const [quizPayload, questionsPayload] = await Promise.all([
+    apiRequest<unknown>(`/quizzes/${encodeURIComponent(quizId)}/`),
+    apiRequest<unknown>(`/quizzes/${encodeURIComponent(quizId)}/questions/`),
+  ]);
+  const quizResponse = asApiRecord(quizPayload);
+  const quiz = asApiRecord(quizResponse.quiz ?? quizResponse);
+  const questions = getApiRecords(questionsPayload, "results", "questions");
+  return {
+    id: String(quiz.id ?? quizId),
+    objectives: String(quiz.objectives ?? ""),
+    questions: questions
+      .map((question) => ({
+        id: String(question.id ?? ""),
+        question: String(question.question ?? ""),
+        answers: Array.isArray(question.answers)
+          ? question.answers.map((answer) => String(answer))
+          : [],
+      }))
+      .filter((question) => Boolean(question.id && question.question && question.answers.length)),
+  };
+}
+
+export async function submitTutorLearningQuiz(quizId: string, answers: Record<string, unknown>) {
+  return apiRequest<unknown>(`/quizzes/${encodeURIComponent(quizId)}/attempts/`, {
+    method: "POST",
+    body: JSON.stringify({ answers }),
+  });
+}
+
+export async function getTutorModuleResourceUrl(moduleId: string, path: string): Promise<string> {
+  const payload = await apiRequest<{ signed_url?: string }>(
+    `/modules/${encodeURIComponent(moduleId)}/resources/signed-url/`,
+    {
+      method: "POST",
+      body: JSON.stringify({ path }),
+    },
+  );
+  if (!payload?.signed_url) {
+    throw new Error("The API did not return a signed learning resource URL.");
+  }
+  return payload.signed_url;
+}
+
 export async function getPublishedTutorCourses(tutorId: string) {
   const normalizedTutorId = tutorId.trim();
   if (!normalizedTutorId) throw new Error("A tutor ID is required to load tutor courses.");
@@ -939,13 +1202,20 @@ export async function getMyCertificates() {
   ) as any[];
 }
 
-export async function getTutorStudents() {
-  const payload = await apiRequest<any>("/tutor/students/");
-  return (
-    Array.isArray(payload)
-      ? payload
-      : (payload?.results ?? payload?.enrollments ?? payload?.students ?? payload?.data ?? [])
-  ) as any[];
+export async function getTutorStudents(courseIds: string[]) {
+  const allowedCourseIds = new Set(courseIds.map((id) => id.trim()).filter(Boolean));
+  if (allowedCourseIds.size === 0) return [];
+
+  const tutorId = String(readSession()?.user?.id ?? "");
+  const payload = await apiRequest<unknown>("/enrollments/");
+  const records = getApiRecords(payload, "results", "enrollments", "students", "data");
+  return records.filter((record) => {
+    const course = asApiRecord(record.course ?? record.course_detail ?? record.course_data);
+    const courseId = String(record.course_id ?? course.id ?? record.enrolled_course_id ?? "");
+    const user = asApiRecord(record.user ?? record.student ?? record.learner);
+    const userId = String(record.user_id ?? record.student_id ?? user.id ?? "");
+    return allowedCourseIds.has(courseId) && userId !== tutorId;
+  });
 }
 
 export async function issueCertificate(data: { user_id: string; course_id: string }) {
@@ -1022,21 +1292,135 @@ export async function getNotifications() {
 export async function getCourseForum(courseId: string) {
   try {
     const payload = await apiRequest<any>(`/courses/${encodeURIComponent(courseId)}/forum/`);
-    return payload?.forum ?? payload;
-  } catch {
-    return null;
+    const forum = payload?.forum ?? payload;
+    const id = String(forum?.id ?? forum?.forum_id ?? "");
+    if (!id) return null;
+    return {
+      id,
+      course_id: forum?.course_id ? String(forum.course_id) : courseId,
+      raw: forum,
+    } satisfies TutorCourseForum;
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      "status" in error &&
+      error.status === 404
+    ) {
+      return null;
+    }
+    throw error;
   }
 }
 
-export async function getForumDiscussions(forumId: string) {
-  try {
-    const payload = await apiRequest<any>(`/forums/${encodeURIComponent(forumId)}/discussions/`);
-    return (
-      Array.isArray(payload) ? payload : (payload?.results ?? payload?.discussions ?? [])
-    ) as any[];
-  } catch {
-    return [];
-  }
+export async function createCourseForum(courseId: string): Promise<TutorCourseForum> {
+  const payload = await apiRequest<any>(`/courses/${encodeURIComponent(courseId)}/forum/`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+  const forum = payload?.forum ?? payload;
+  const id = String(forum?.id ?? forum?.forum_id ?? "");
+  if (!id) throw new Error("The API did not return the created course forum.");
+  return {
+    id,
+    course_id: forum?.course_id ? String(forum.course_id) : courseId,
+    raw: forum,
+  };
+}
+
+export async function getForumDiscussions(forumId: string): Promise<TutorForumDiscussion[]> {
+  const payload = await apiRequest<any>(`/forums/${encodeURIComponent(forumId)}/discussions/`);
+  const list = Array.isArray(payload) ? payload : (payload?.results ?? payload?.discussions ?? []);
+  if (!Array.isArray(list)) throw new Error("The API did not return course forum discussions.");
+  return list.map((item: any) => ({
+    id: String(item?.id ?? ""),
+    title: String(item?.title ?? "Discussion"),
+    forum_id: item?.forum_id ? String(item.forum_id) : undefined,
+    created_by: item?.created_by ? String(item.created_by?.id ?? item.created_by) : undefined,
+    created_at: item?.created_at,
+    updated_at: item?.updated_at,
+    profile_image: item?.profile_image ?? null,
+    raw: item,
+  }));
+}
+
+export async function createForumDiscussion(forumId: string, title: string) {
+  return apiRequest<any>(`/forums/${encodeURIComponent(forumId)}/discussions/`, {
+    method: "POST",
+    body: JSON.stringify({ title }),
+  });
+}
+
+export async function getForumDiscussion(discussionId: string): Promise<TutorForumDiscussion> {
+  const payload = await apiRequest<any>(`/discussions/${encodeURIComponent(discussionId)}/`);
+  const item = payload?.discussion ?? payload;
+  const id = String(item?.id ?? "");
+  if (!id) throw new Error("The API did not return this discussion.");
+  return {
+    id,
+    title: String(item?.title ?? "Discussion"),
+    forum_id: item?.forum_id
+      ? String(item.forum_id)
+      : item?.forum?.id
+        ? String(item.forum.id)
+        : undefined,
+    created_by: item?.created_by ? String(item.created_by?.id ?? item.created_by) : undefined,
+    created_at: item?.created_at,
+    updated_at: item?.updated_at,
+    profile_image: item?.profile_image ?? null,
+    raw: item,
+  };
+}
+
+export async function getDiscussionPosts(discussionId: string): Promise<TutorForumPost[]> {
+  const payload = await apiRequest<any>(`/discussions/${encodeURIComponent(discussionId)}/posts/`);
+  const list = Array.isArray(payload) ? payload : (payload?.results ?? payload?.posts ?? []);
+  if (!Array.isArray(list)) throw new Error("The API did not return discussion posts.");
+  return list.map((item: any) => ({
+    id: String(item?.id ?? ""),
+    discussion_id: item?.discussion_id ? String(item.discussion_id) : undefined,
+    user_id: item?.user_id
+      ? String(item.user_id?.id ?? item.user_id)
+      : item?.user?.id
+        ? String(item.user.id)
+        : undefined,
+    body: String(item?.body ?? item?.content ?? ""),
+    parent_id: item?.parent_id ? String(item.parent_id) : null,
+    created_at: item?.created_at,
+    raw: item,
+  }));
+}
+
+export async function createDiscussionPost(discussionId: string, body: string, parentId?: string) {
+  return apiRequest<any>(`/discussions/${encodeURIComponent(discussionId)}/posts/`, {
+    method: "POST",
+    body: JSON.stringify(parentId ? { body, parent_id: parentId } : { body }),
+  });
+}
+
+export async function updateForumDiscussion(discussionId: string, title: string) {
+  return apiRequest<any>(`/discussions/${encodeURIComponent(discussionId)}/`, {
+    method: "PATCH",
+    body: JSON.stringify({ title }),
+  });
+}
+
+export async function deleteForumDiscussion(discussionId: string) {
+  return apiRequest<any>(`/discussions/${encodeURIComponent(discussionId)}/`, {
+    method: "DELETE",
+  });
+}
+
+export async function updateDiscussionPost(postId: string, body: string) {
+  return apiRequest<any>(`/posts/${encodeURIComponent(postId)}/`, {
+    method: "PATCH",
+    body: JSON.stringify({ body }),
+  });
+}
+
+export async function deleteDiscussionPost(postId: string) {
+  return apiRequest<any>(`/posts/${encodeURIComponent(postId)}/`, {
+    method: "DELETE",
+  });
 }
 
 export async function getAIProviders() {

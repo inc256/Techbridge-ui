@@ -8,7 +8,16 @@ import {
 } from "lucide-react";
 import { useState, useEffect, useCallback } from "react";
 // Import the authenticated apiRequest from lib/api
-import { apiRequest, getCurrentUser, updateProfileAvatar, uploadProfileImage } from "@/lib/api";
+import {
+  apiRequest,
+  getAdminXpSettings,
+  getCurrentUser,
+  updateAdminXpSettings,
+  updateProfileAvatar,
+  uploadProfileImage,
+  type AdminXpAction,
+  type AdminXpSetting,
+} from "@/lib/api";
 import { ThemeSettings } from "@/components/theme-provider";
 
 export const Route = createFileRoute("/admin/settings")({
@@ -84,6 +93,47 @@ interface PlatformConfig {
 interface Toast {
   msg: string;
   ok: boolean;
+}
+
+const xpActions: Array<{ id: AdminXpAction; label: string; description: string }> = [
+  {
+    id: "lesson_completion",
+    label: "Lesson completion",
+    description: "Awarded when a learner completes a lesson for the first time.",
+  },
+  {
+    id: "course_completion",
+    label: "Course completion",
+    description: "Awarded once when a learner completes a course.",
+  },
+  {
+    id: "discussion_post",
+    label: "Forum post or reply",
+    description: "Awarded for each new forum post or reply.",
+  },
+  {
+    id: "lesson_comment",
+    label: "Lesson comment",
+    description: "Awarded for each new lesson comment.",
+  },
+];
+
+function xpSettingsToForm(results: AdminXpSetting[]): Record<AdminXpAction, string> {
+  const form: Record<AdminXpAction, string> = {
+    lesson_completion: "",
+    course_completion: "",
+    discussion_post: "",
+    lesson_comment: "",
+  };
+  for (const result of results) {
+    if (Object.prototype.hasOwnProperty.call(form, result.action)) {
+      form[result.action] = String(result.points);
+    }
+  }
+  if (Object.values(form).some((value) => value === "")) {
+    throw new Error("The API did not return all four XP reward settings.");
+  }
+  return form;
 }
 
 // ===================== COMPONENTS =====================
@@ -200,6 +250,16 @@ function AdminSettings() {
   const [saving, setSaving] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [xpForm, setXpForm] = useState<Record<AdminXpAction, string>>({
+    lesson_completion: "",
+    course_completion: "",
+    discussion_post: "",
+    lesson_comment: "",
+  });
+  const [xpLoading, setXpLoading] = useState(false);
+  const [xpLoaded, setXpLoaded] = useState(false);
+  const [xpSaving, setXpSaving] = useState(false);
+  const [xpError, setXpError] = useState<string | null>(null);
 
   // Profile form
   const [form, setForm] = useState({ 
@@ -213,6 +273,18 @@ function AdminSettings() {
     twitter: '',
     avatar: '',
   });
+  const profileName =
+    `${form.first_name || user?.first_name || ""} ${form.last_name || user?.last_name || ""}`.trim() ||
+    user?.full_name ||
+    user?.username ||
+    "Admin";
+  const profileInitials =
+    profileName
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0] ?? "")
+      .join("")
+      .toUpperCase() || "A";
   const [pw, setPw] = useState({ old_password: '', new_password: '', confirm: '' });
 
   // Settings form
@@ -252,7 +324,7 @@ function AdminSettings() {
   }, []);
 
   useEffect(() => {
-    if (tab !== 'profile' && tab !== 'security' && !config) {
+    if (tab !== 'profile' && tab !== 'security' && tab !== 'xp' && !config) {
       loadConfig();
     }
   }, [tab]);
@@ -266,6 +338,55 @@ function AdminSettings() {
       })
       .catch(() => showToast('Could not load platform configuration', false))
       .finally(() => setCfgBusy(false));
+  };
+
+  const loadXpSettings = useCallback(async () => {
+    setXpLoading(true);
+    setXpError(null);
+    try {
+      const response = await getAdminXpSettings();
+      setXpForm(xpSettingsToForm(response.results));
+      setXpLoaded(true);
+    } catch (cause) {
+      setXpError(cause instanceof Error ? cause.message : "Could not load XP reward settings.");
+    } finally {
+      setXpLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (tab === "xp" && !xpLoaded && !xpLoading && !xpError) {
+      void loadXpSettings();
+    }
+  }, [tab, xpError, xpLoaded, xpLoading, loadXpSettings]);
+
+  const saveXpSettings = async () => {
+    const values = Object.values(xpForm);
+    if (
+      values.some(
+        (value) => !/^\d+$/.test(value) || Number(value) < 0 || Number(value) > 10000,
+      )
+    ) {
+      setXpError("Enter whole-number XP values from 0 to 10,000.");
+      return;
+    }
+
+    setXpSaving(true);
+    setXpError(null);
+    try {
+      const response = await updateAdminXpSettings({
+        lesson_completion: Number(xpForm.lesson_completion),
+        course_completion: Number(xpForm.course_completion),
+        discussion_post: Number(xpForm.discussion_post),
+        lesson_comment: Number(xpForm.lesson_comment),
+      });
+      setXpForm(xpSettingsToForm(response.results));
+      showToast("XP reward settings saved. Changes apply to future awards.");
+    } catch (cause) {
+      setXpError(cause instanceof Error ? cause.message : "Could not save XP reward settings.");
+    } finally {
+      setXpSaving(false);
+    }
   };
 
   const saveProfile = async (e: React.FormEvent) => {
@@ -393,6 +514,7 @@ function AdminSettings() {
     { id: 'payments', label: 'Payments', icon: CreditCard },
     { id: 'ai', label: 'AI Providers', icon: Bot },
     { id: 'api', label: 'API & CORS', icon: Shield },
+    { id: 'xp', label: 'XP Rewards', icon: Zap },
   ];
 
   // Toast
@@ -475,140 +597,201 @@ function AdminSettings() {
 
           {/* ── PROFILE ─────────────────────────────────────────── */}
           {tab === 'profile' && (
-            <div className="space-y-4 sm:space-y-6">
-              <h2 className="text-xl font-bold text-gray-900 dark:text-white">My Profile</h2>
-              
-              <Section title="Personal Information" icon={User}>
-                <div className="flex items-center gap-4 mb-6">
-                  {form.avatar || user?.avatar ? (
-                    <img src={form.avatar || user?.avatar || ""} alt="Your profile" className="w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover shadow-sm" />
-                  ) : (
-                    <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white text-xl sm:text-2xl font-bold shadow-sm">
-                      {(user?.full_name || user?.first_name || '?')[0].toUpperCase()}
+            <div className="space-y-5">
+              <section className="overflow-hidden rounded-2xl border border-gray-200 bg-card shadow-sm dark:border-border">
+                <div className="h-20 bg-[#166534] dark:bg-[#111b16]" aria-hidden="true" />
+                <div className="relative flex min-h-[120px] flex-col items-center px-5 pb-5 pt-1 text-center sm:flex-row sm:items-center sm:justify-between sm:gap-5 sm:px-7 sm:pl-40 sm:text-left">
+                  <div className="relative -mt-14 mb-3 grid h-[104px] w-[104px] shrink-0 place-items-center overflow-hidden rounded-full border-[5px] border-card bg-gradient-to-br from-amber-200 via-orange-100 to-emerald-100 text-3xl font-bold text-[#166534] shadow-md sm:absolute sm:left-[30px] sm:top-[-44px] sm:mb-0 sm:mt-0 sm:h-[120px] sm:w-[120px]">
+                    {form.avatar || user?.avatar ? (
+                      <img
+                        src={form.avatar || user?.avatar || ""}
+                        alt={`${profileName} profile`}
+                        className="absolute inset-0 h-full w-full object-cover"
+                      />
+                    ) : (
+                      profileInitials
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-2xl font-bold text-[#166534] dark:text-emerald-300">
+                      {profileName}
+                    </h2>
+                    <a
+                      href={user?.email ? `mailto:${user.email}` : undefined}
+                      className="mt-1 block truncate text-sm font-semibold text-[#166534] underline dark:text-emerald-300"
+                    >
+                      {user?.email || "Admin account"}
+                    </a>
+                    <div className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm font-medium text-[#166534] dark:text-emerald-300 sm:justify-start">
+                      <span className="capitalize">{user?.role || "Admin"}</span>
+                      {user?.phone && <span>{user.phone}</span>}
                     </div>
-                  )}
-                  <div>
-                    <p className="text-base font-bold text-gray-900 dark:text-white">
-                      {user?.full_name || user?.username}
-                    </p>
-                    <p className="text-sm text-gray-500 dark:text-gray-400">
-                      {user?.email} · <span className="text-green-600 dark:text-green-400 font-semibold capitalize">{user?.role}</span>
-                    </p>
                   </div>
                 </div>
-                <label className="mb-6 flex max-w-md flex-col gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
-                  <span>Profile photo</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    disabled={avatarUploading}
-                    onChange={(event) => {
-                      const input = event.currentTarget;
-                      const file = input.files?.[0];
-                      input.value = '';
-                      if (file) void handleProfileImageUpload(file);
-                    }}
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm font-normal file:mr-3 file:rounded-md file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:font-medium file:text-blue-700 dark:border-gray-600 dark:bg-gray-800"
-                  />
-                </label>
-                {avatarUploading && <p role="status" className="mb-4 text-sm text-blue-600">Uploading profile photo...</p>}
-                
-                <form onSubmit={saveProfile} className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">First Name</label>
-                      <input 
-                        value={form.first_name} 
-                        onChange={handleFormChange('first_name')} 
-                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" 
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Last Name</label>
-                      <input 
-                        value={form.last_name} 
-                        onChange={handleFormChange('last_name')} 
-                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" 
-                      />
-                    </div>
-                  </div>
-                  
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Headline / Role</label>
-                    <input 
-                      value={form.headline} 
-                      onChange={handleFormChange('headline')} 
-                      placeholder="e.g. Platform Administrator" 
-                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" 
+              </section>
+
+              <div className="grid items-start gap-5 min-[1200px]:grid-cols-[1.8fr_1fr]">
+                <Section title="Personal Information" icon={User}>
+                  <label className="mb-6 flex max-w-md flex-col gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                    <span>Profile photo</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={avatarUploading}
+                      onChange={(event) => {
+                        const input = event.currentTarget;
+                        const file = input.files?.[0];
+                        input.value = '';
+                        if (file) void handleProfileImageUpload(file);
+                      }}
+                      className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm font-normal file:mr-3 file:rounded-md file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:font-medium file:text-blue-700 dark:border-gray-600 dark:bg-gray-800"
                     />
-                  </div>
-                  
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Bio</label>
-                    <textarea 
-                      value={form.bio} 
-                      onChange={handleFormChange('bio')} 
-                      rows={3} 
-                      placeholder="Brief description of your role…" 
-                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all resize-none" 
+                  </label>
+                  {avatarUploading && (
+                    <p role="status" className="mb-4 text-sm text-primary">
+                      Uploading profile photo...
+                    </p>
+                  )}
+
+                  <form onSubmit={saveProfile} className="space-y-4">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                          First Name
+                        </label>
+                        <input
+                          value={form.first_name}
+                          onChange={handleFormChange('first_name')}
+                          className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                          Last Name
+                        </label>
+                        <input
+                          value={form.last_name}
+                          onChange={handleFormChange('last_name')}
+                          className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        Headline / Role
+                      </label>
+                      <input
+                        value={form.headline}
+                        onChange={handleFormChange('headline')}
+                        placeholder="e.g. Platform Administrator"
+                        className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        Bio
+                      </label>
+                      <textarea
+                        value={form.bio}
+                        onChange={handleFormChange('bio')}
+                        rows={3}
+                        placeholder="Brief description of your role..."
+                        className="w-full resize-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                          Phone
+                        </label>
+                        <input
+                          value={form.phone}
+                          onChange={handleFormChange('phone')}
+                          placeholder="+256 7XX XXX XXX"
+                          className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                          Website
+                        </label>
+                        <input
+                          value={form.website}
+                          onChange={handleFormChange('website')}
+                          placeholder="https://..."
+                          className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                          LinkedIn
+                        </label>
+                        <input
+                          value={form.linkedin}
+                          onChange={handleFormChange('linkedin')}
+                          placeholder="linkedin.com/in/..."
+                          className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                          Twitter/X
+                        </label>
+                        <input
+                          value={form.twitter}
+                          onChange={handleFormChange('twitter')}
+                          placeholder="@username"
+                          className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={saving || avatarUploading}
+                        className={`rounded-lg px-5 py-2 text-sm font-semibold text-white transition-all ${
+                          saving
+                            ? 'cursor-not-allowed bg-gray-400'
+                            : 'bg-primary shadow-sm hover:bg-primary/90 hover:shadow-md'
+                        }`}
+                      >
+                        {saving ? 'Saving...' : 'Save Profile'}
+                      </button>
+                    </div>
+                  </form>
+                </Section>
+
+                <aside>
+                  <Section title="Account Status" icon={Shield}>
+                    <ConfigRow label="Account Type" value={user?.role || "Admin"} />
+                    <ConfigRow
+                      label="Email Verified"
+                      value={user?.is_email_verified ? "Verified" : "Not verified"}
+                      ok={Boolean(user?.is_email_verified)}
                     />
-                  </div>
-                  
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Phone</label>
-                      <input 
-                        value={form.phone} 
-                        onChange={handleFormChange('phone')} 
-                        placeholder="+256 7XX XXX XXX" 
-                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" 
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Website</label>
-                      <input 
-                        value={form.website} 
-                        onChange={handleFormChange('website')} 
-                        placeholder="https://…" 
-                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" 
-                      />
-                    </div>
-                  </div>
-                  
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">LinkedIn</label>
-                      <input 
-                        value={form.linkedin} 
-                        onChange={handleFormChange('linkedin')} 
-                        placeholder="linkedin.com/in/…" 
-                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" 
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Twitter/X</label>
-                      <input 
-                        value={form.twitter} 
-                        onChange={handleFormChange('twitter')} 
-                        placeholder="@username" 
-                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all" 
-                      />
-                    </div>
-                  </div>
-                  
-                  <div className="flex justify-end">
-                    <button 
-                      type="submit" 
-                      disabled={saving || avatarUploading}
-                      className={`px-5 py-2 rounded-lg text-sm font-semibold text-white transition-all ${
-                        saving ? 'bg-gray-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 shadow-sm hover:shadow-md'
-                      }`}
-                    >
-                      {saving ? 'Saving...' : 'Save Profile'}
-                    </button>
-                  </div>
-                </form>
-              </Section>
+                    <ConfigRow
+                      label="Account Verified"
+                      value={user?.is_verified ? "Verified" : "Pending"}
+                      ok={Boolean(user?.is_verified)}
+                    />
+                    <ConfigRow
+                      label="Last Updated"
+                      value={
+                        user?.updated_at
+                          ? new Date(user.updated_at).toLocaleDateString()
+                          : "—"
+                      }
+                    />
+                  </Section>
+                </aside>
+              </div>
             </div>
           )}
 
@@ -1020,6 +1203,96 @@ function AdminSettings() {
                   </Section>
                 </>
               ) : null}
+            </div>
+          )}
+
+          {tab === 'xp' && (
+            <div className="space-y-4 sm:space-y-6">
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white">XP Rewards</h2>
+              <Section title="Learning activity rewards" icon={Zap}>
+                <p className="mb-5 text-sm text-gray-500 dark:text-gray-400">
+                  Set XP awarded for learning and community activity. A value of zero disables
+                  that reward. Changes apply to future awards and do not alter XP already earned.
+                </p>
+                {xpError && (
+                  <p
+                    role="alert"
+                    className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
+                  >
+                    {xpError}
+                  </p>
+                )}
+                {xpLoading && !xpLoaded ? (
+                  <div className="flex justify-center py-10" role="status">
+                    <div className="h-8 w-8 animate-spin rounded-full border-3 border-gray-200 border-t-blue-600 dark:border-gray-700" />
+                    <span className="sr-only">Loading XP reward settings</span>
+                  </div>
+                ) : !xpLoaded ? (
+                  <button
+                    type="button"
+                    onClick={() => void loadXpSettings()}
+                    className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
+                  >
+                    Try again
+                  </button>
+                ) : (
+                  <form
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void saveXpSettings();
+                    }}
+                    className="space-y-4"
+                  >
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      {xpActions.map((action) => (
+                        <label
+                          key={action.id}
+                          htmlFor={`admin-xp-${action.id}`}
+                          className="rounded-xl border border-gray-200 p-4 dark:border-gray-700"
+                        >
+                          <span className="block text-sm font-semibold text-gray-900 dark:text-white">
+                            {action.label}
+                          </span>
+                          <span className="mt-1 block text-xs text-gray-500 dark:text-gray-400">
+                            {action.description}
+                          </span>
+                          <span className="mt-3 flex items-center gap-2">
+                            <input
+                              id={`admin-xp-${action.id}`}
+                              type="number"
+                              min={0}
+                              max={10000}
+                              step={1}
+                              required
+                              value={xpForm[action.id]}
+                              disabled={xpSaving}
+                              onChange={(event) => {
+                                setXpError(null);
+                                setXpForm((current) => ({
+                                  ...current,
+                                  [action.id]: event.target.value,
+                                }));
+                              }}
+                              className="w-28 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+                            />
+                            <span className="text-sm text-gray-500 dark:text-gray-400">XP</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={xpSaving}
+                        className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <Save className="h-4 w-4" aria-hidden="true" />
+                        {xpSaving ? 'Saving…' : 'Save XP rewards'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </Section>
             </div>
           )}
 

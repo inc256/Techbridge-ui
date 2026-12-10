@@ -19,10 +19,12 @@ import { Route as AdminCategoriesRouteImport } from './routes/admin.categories'
 import { Route as AdminCertificatesRouteImport } from './routes/admin.certificates'
 import { Route as AdminCmsRouteImport } from './routes/admin.cms'
 import { Route as AdminContentRouteImport } from './routes/admin.content'
+import { Route as AdminCourseBuilderRouteImport } from './routes/admin.course-builder'
 import { Route as AdminCoursesRouteImport } from './routes/admin.courses'
 import { Route as AdminDashboardRouteImport } from './routes/admin.dashboard'
 import { Route as AdminEnrollmentsRouteImport } from './routes/admin.enrollments'
 import { Route as AdminJobsRouteImport } from './routes/admin.jobs'
+import { Route as AdminLearningRouteImport } from './routes/admin.learning'
 import { Route as AdminLessonsRouteImport } from './routes/admin.lessons'
 import { Route as AdminNotificationsRouteImport } from './routes/admin.notifications'
 import { Route as AdminQuizzesRouteImport } from './routes/admin.quizzes'
@@ -32,6 +34,9 @@ import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
 import { Route as AdminStudentsRouteImport } from './routes/admin.students'
 import { Route as AdminSupportRouteImport } from './routes/admin.support'
 import { Route as AdminTutorsRouteImport } from './routes/admin.tutors'
+import { Route as AdminLearningIndexRouteImport } from './routes/admin.learning.index'
+import { Route as AdminLearningSlugRouteImport } from './routes/admin.learning.$slug'
+import { Route as AdminLearningCourseSlugRouteImport } from './routes/admin.learning.course.$slug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -83,6 +88,11 @@ const AdminContentRoute = AdminContentRouteImport.update({
   path: '/content',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminCourseBuilderRoute = AdminCourseBuilderRouteImport.update({
+  id: '/course-builder',
+  path: '/course-builder',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminCoursesRoute = AdminCoursesRouteImport.update({
   id: '/courses',
   path: '/courses',
@@ -101,6 +111,11 @@ const AdminEnrollmentsRoute = AdminEnrollmentsRouteImport.update({
 const AdminJobsRoute = AdminJobsRouteImport.update({
   id: '/jobs',
   path: '/jobs',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminLearningRoute = AdminLearningRouteImport.update({
+  id: '/learning',
+  path: '/learning',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminLessonsRoute = AdminLessonsRouteImport.update({
@@ -148,6 +163,21 @@ const AdminTutorsRoute = AdminTutorsRouteImport.update({
   path: '/tutors',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminLearningIndexRoute = AdminLearningIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminLearningRoute,
+} as any)
+const AdminLearningSlugRoute = AdminLearningSlugRouteImport.update({
+  id: '/$slug',
+  path: '/$slug',
+  getParentRoute: () => AdminLearningRoute,
+} as any)
+const AdminLearningCourseSlugRoute = AdminLearningCourseSlugRouteImport.update({
+  id: '/course/$slug',
+  path: '/course/$slug',
+  getParentRoute: () => AdminLearningRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -159,10 +189,12 @@ export interface FileRoutesByFullPath {
   '/admin/certificates': typeof AdminCertificatesRoute
   '/admin/cms': typeof AdminCmsRoute
   '/admin/content': typeof AdminContentRoute
+  '/admin/course-builder': typeof AdminCourseBuilderRoute
   '/admin/courses': typeof AdminCoursesRoute
   '/admin/dashboard': typeof AdminDashboardRoute
   '/admin/enrollments': typeof AdminEnrollmentsRoute
   '/admin/jobs': typeof AdminJobsRoute
+  '/admin/learning': typeof AdminLearningRouteWithChildren
   '/admin/lessons': typeof AdminLessonsRoute
   '/admin/notifications': typeof AdminNotificationsRoute
   '/admin/quizzes': typeof AdminQuizzesRoute
@@ -173,6 +205,9 @@ export interface FileRoutesByFullPath {
   '/admin/support': typeof AdminSupportRoute
   '/admin/tutors': typeof AdminTutorsRoute
   '/admin/': typeof AdminIndexRoute
+  '/admin/learning/$slug': typeof AdminLearningSlugRoute
+  '/admin/learning/': typeof AdminLearningIndexRoute
+  '/admin/learning/course/$slug': typeof AdminLearningCourseSlugRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -183,6 +218,7 @@ export interface FileRoutesByTo {
   '/admin/certificates': typeof AdminCertificatesRoute
   '/admin/cms': typeof AdminCmsRoute
   '/admin/content': typeof AdminContentRoute
+  '/admin/course-builder': typeof AdminCourseBuilderRoute
   '/admin/courses': typeof AdminCoursesRoute
   '/admin/dashboard': typeof AdminDashboardRoute
   '/admin/enrollments': typeof AdminEnrollmentsRoute
@@ -197,6 +233,9 @@ export interface FileRoutesByTo {
   '/admin/support': typeof AdminSupportRoute
   '/admin/tutors': typeof AdminTutorsRoute
   '/admin': typeof AdminIndexRoute
+  '/admin/learning/$slug': typeof AdminLearningSlugRoute
+  '/admin/learning': typeof AdminLearningIndexRoute
+  '/admin/learning/course/$slug': typeof AdminLearningCourseSlugRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -209,10 +248,12 @@ export interface FileRoutesById {
   '/admin/certificates': typeof AdminCertificatesRoute
   '/admin/cms': typeof AdminCmsRoute
   '/admin/content': typeof AdminContentRoute
+  '/admin/course-builder': typeof AdminCourseBuilderRoute
   '/admin/courses': typeof AdminCoursesRoute
   '/admin/dashboard': typeof AdminDashboardRoute
   '/admin/enrollments': typeof AdminEnrollmentsRoute
   '/admin/jobs': typeof AdminJobsRoute
+  '/admin/learning': typeof AdminLearningRouteWithChildren
   '/admin/lessons': typeof AdminLessonsRoute
   '/admin/notifications': typeof AdminNotificationsRoute
   '/admin/quizzes': typeof AdminQuizzesRoute
@@ -223,6 +264,9 @@ export interface FileRoutesById {
   '/admin/support': typeof AdminSupportRoute
   '/admin/tutors': typeof AdminTutorsRoute
   '/admin/': typeof AdminIndexRoute
+  '/admin/learning/$slug': typeof AdminLearningSlugRoute
+  '/admin/learning/': typeof AdminLearningIndexRoute
+  '/admin/learning/course/$slug': typeof AdminLearningCourseSlugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -236,10 +280,12 @@ export interface FileRouteTypes {
     | '/admin/certificates'
     | '/admin/cms'
     | '/admin/content'
+    | '/admin/course-builder'
     | '/admin/courses'
     | '/admin/dashboard'
     | '/admin/enrollments'
     | '/admin/jobs'
+    | '/admin/learning'
     | '/admin/lessons'
     | '/admin/notifications'
     | '/admin/quizzes'
@@ -250,6 +296,9 @@ export interface FileRouteTypes {
     | '/admin/support'
     | '/admin/tutors'
     | '/admin/'
+    | '/admin/learning/$slug'
+    | '/admin/learning/'
+    | '/admin/learning/course/$slug'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -260,6 +309,7 @@ export interface FileRouteTypes {
     | '/admin/certificates'
     | '/admin/cms'
     | '/admin/content'
+    | '/admin/course-builder'
     | '/admin/courses'
     | '/admin/dashboard'
     | '/admin/enrollments'
@@ -274,6 +324,9 @@ export interface FileRouteTypes {
     | '/admin/support'
     | '/admin/tutors'
     | '/admin'
+    | '/admin/learning/$slug'
+    | '/admin/learning'
+    | '/admin/learning/course/$slug'
   id:
     | '__root__'
     | '/'
@@ -285,10 +338,12 @@ export interface FileRouteTypes {
     | '/admin/certificates'
     | '/admin/cms'
     | '/admin/content'
+    | '/admin/course-builder'
     | '/admin/courses'
     | '/admin/dashboard'
     | '/admin/enrollments'
     | '/admin/jobs'
+    | '/admin/learning'
     | '/admin/lessons'
     | '/admin/notifications'
     | '/admin/quizzes'
@@ -299,6 +354,9 @@ export interface FileRouteTypes {
     | '/admin/support'
     | '/admin/tutors'
     | '/admin/'
+    | '/admin/learning/$slug'
+    | '/admin/learning/'
+    | '/admin/learning/course/$slug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -378,6 +436,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminContentRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/course-builder': {
+      id: '/admin/course-builder'
+      path: '/course-builder'
+      fullPath: '/admin/course-builder'
+      preLoaderRoute: typeof AdminCourseBuilderRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/courses': {
       id: '/admin/courses'
       path: '/courses'
@@ -404,6 +469,13 @@ declare module '@tanstack/react-router' {
       path: '/jobs'
       fullPath: '/admin/jobs'
       preLoaderRoute: typeof AdminJobsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/learning': {
+      id: '/admin/learning'
+      path: '/learning'
+      fullPath: '/admin/learning'
+      preLoaderRoute: typeof AdminLearningRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/lessons': {
@@ -469,8 +541,45 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminTutorsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/learning/': {
+      id: '/admin/learning/'
+      path: '/'
+      fullPath: '/admin/learning/'
+      preLoaderRoute: typeof AdminLearningIndexRouteImport
+      parentRoute: typeof AdminLearningRoute
+    }
+    '/admin/learning/$slug': {
+      id: '/admin/learning/$slug'
+      path: '/$slug'
+      fullPath: '/admin/learning/$slug'
+      preLoaderRoute: typeof AdminLearningSlugRouteImport
+      parentRoute: typeof AdminLearningRoute
+    }
+    '/admin/learning/course/$slug': {
+      id: '/admin/learning/course/$slug'
+      path: '/course/$slug'
+      fullPath: '/admin/learning/course/$slug'
+      preLoaderRoute: typeof AdminLearningCourseSlugRouteImport
+      parentRoute: typeof AdminLearningRoute
+    }
   }
 }
+
+interface AdminLearningRouteChildren {
+  AdminLearningSlugRoute: typeof AdminLearningSlugRoute
+  AdminLearningIndexRoute: typeof AdminLearningIndexRoute
+  AdminLearningCourseSlugRoute: typeof AdminLearningCourseSlugRoute
+}
+
+const AdminLearningRouteChildren: AdminLearningRouteChildren = {
+  AdminLearningSlugRoute: AdminLearningSlugRoute,
+  AdminLearningIndexRoute: AdminLearningIndexRoute,
+  AdminLearningCourseSlugRoute: AdminLearningCourseSlugRoute,
+}
+
+const AdminLearningRouteWithChildren = AdminLearningRoute._addFileChildren(
+  AdminLearningRouteChildren,
+)
 
 interface AdminRouteChildren {
   AdminAuditRoute: typeof AdminAuditRoute
@@ -480,10 +589,12 @@ interface AdminRouteChildren {
   AdminCertificatesRoute: typeof AdminCertificatesRoute
   AdminCmsRoute: typeof AdminCmsRoute
   AdminContentRoute: typeof AdminContentRoute
+  AdminCourseBuilderRoute: typeof AdminCourseBuilderRoute
   AdminCoursesRoute: typeof AdminCoursesRoute
   AdminDashboardRoute: typeof AdminDashboardRoute
   AdminEnrollmentsRoute: typeof AdminEnrollmentsRoute
   AdminJobsRoute: typeof AdminJobsRoute
+  AdminLearningRoute: typeof AdminLearningRouteWithChildren
   AdminLessonsRoute: typeof AdminLessonsRoute
   AdminNotificationsRoute: typeof AdminNotificationsRoute
   AdminQuizzesRoute: typeof AdminQuizzesRoute
@@ -504,10 +615,12 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminCertificatesRoute: AdminCertificatesRoute,
   AdminCmsRoute: AdminCmsRoute,
   AdminContentRoute: AdminContentRoute,
+  AdminCourseBuilderRoute: AdminCourseBuilderRoute,
   AdminCoursesRoute: AdminCoursesRoute,
   AdminDashboardRoute: AdminDashboardRoute,
   AdminEnrollmentsRoute: AdminEnrollmentsRoute,
   AdminJobsRoute: AdminJobsRoute,
+  AdminLearningRoute: AdminLearningRouteWithChildren,
   AdminLessonsRoute: AdminLessonsRoute,
   AdminNotificationsRoute: AdminNotificationsRoute,
   AdminQuizzesRoute: AdminQuizzesRoute,

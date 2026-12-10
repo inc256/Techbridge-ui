@@ -1,0 +1,38 @@
+# Techbridge LMS API
+
+This Django API uses Supabase Auth for identity and Supabase PostgREST for data. It deliberately uses the Supabase anon key plus each caller's bearer token; do not put a Supabase service-role key in the application.
+
+## Setup
+
+1. For a new Supabase project, apply the migrations in `supabase/migrations/` in filename order using the SQL Editor, or run `supabase db push` after linking the CLI. If the initial schema is already installed, apply the remaining migrations only. Do not rerun the initial schema over existing tables.
+2. New Supabase Auth accounts receive the `Student` role by default; signups through the Tutor app receive the `Tutor` role. Admin access remains assigned through a trusted process. Supabase Auth owns passwords; this API never reads or stores `users.password_hash`. Workflow grants and policies are scoped by role, course assignment, or student enrollment.
+3. Install dependencies with `python -m pip install -r requirements.txt`.
+4. Run `run_api.bat`. It creates `.env` from `.env.example` if needed, checks dependencies, and starts the local server. Review `.env` for your Supabase URL and anon/publishable key. Never expose a service-role key.
+
+By default, the API listens on `http://127.0.0.1:8002/` to avoid conflicts with other local services. Set `LMS_API_PORT` in `.env` to override the port. Open the API index at `http://127.0.0.1:8002/` or the styled reference at `http://127.0.0.1:8002/api/docs/`. See [API.md](API.md) for the text reference and smoke tests.
+
+## Deploy to Vercel
+
+This repository is a Django WSGI app. Import it into Vercel with the project root set to this directory (the directory containing `manage.py`). Vercel detects Django from `manage.py` and `WSGI_APPLICATION`, installs `requirements.txt`, runs `collectstatic`, and serves the collected files from the CDN. `.python-version` pins the deployment runtime to Python 3.12.
+
+Before deploying, add these environment variables in the Vercel project settings for Production and Preview:
+
+Vercel imports Django settings during the build to discover the WSGI app, so `DJANGO_SECRET_KEY` must be configured before the first deployment—not only after it succeeds. Generate a private value locally with `python -c "import secrets; print(secrets.token_urlsafe(50))"` and paste it into Vercel Project Settings → Environment Variables. Do not commit the generated value or share it in chat.
+
+| Variable | Value |
+| --- | --- |
+| `DJANGO_SECRET_KEY` | A new, long, random secret; do not reuse the example value. |
+| `DJANGO_DEBUG` | `false` |
+| `DJANGO_ALLOWED_HOSTS` | Optional extra hostnames, comma-separated. Vercel's `VERCEL_URL` and `VERCEL_PROJECT_PRODUCTION_URL` are also allowed automatically. |
+| `SUPABASE_URL` | The URL of the Supabase project used by the frontends. |
+| `SUPABASE_ANON_KEY` | The Supabase anon/publishable key; never use the service-role key. |
+| `CORS_ALLOWED_ORIGINS` | Exact frontend origins, comma-separated, including `https://` and excluding trailing slashes. Include Student, Tutor, and Admin origins as applicable. |
+| `CSRF_TRUSTED_ORIGINS` | Exact trusted origins for Django cookie-based pages such as `/admin/`, comma-separated. |
+
+Set `CORS_ALLOWED_ORIGINS` and `CSRF_TRUSTED_ORIGINS` separately for each deployment environment if Preview frontends use different domains. The API's bearer-token routes do not rely on cookie-based CSRF. Supabase owns LMS data and uploaded files; do not rely on Vercel's local filesystem or SQLite for persistent data.
+
+After deployment, verify `/`, `/api/health/`, and `/api/docs/`, then test authenticated calls from each frontend origin. Run and verify all SQL migrations against the same Supabase project before directing production traffic.
+
+### Upload size note
+
+Vercel Functions limit request bodies to 4.5 MB by default. This is smaller than the API's 5 MB image and 100 MB resource limits, so uploads routed through Django can be rejected by Vercel before the API receives them. For large resources, upload directly from the authenticated frontend to Supabase Storage using narrowly scoped Storage policies or signed upload URLs. Do not raise a server limit to claim support for requests Vercel rejects upstream.

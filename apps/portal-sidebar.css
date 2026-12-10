@@ -334,6 +334,63 @@
   background: #5b2020;
 }
 
+.learning-primary-button,
+.learning-view-button {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  padding: 8px 16px;
+  background: #198754;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 160ms ease;
+}
+
+.learning-primary-button:hover,
+.learning-view-button:hover {
+  background: #157347;
+}
+
+.learning-details-link {
+  color: #198754;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.learning-details-link:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 768px) {
+  .enrolled-course-card {
+    height: auto;
+    flex-direction: column;
+  }
+
+  .enrolled-course-artwork {
+    width: 100%;
+    height: 160px;
+  }
+}
+
+.admin-sidebar .portal-sidebar-logout {
+  justify-content: center;
+  border-color: transparent;
+  background: #b91c1c;
+  color: #fff;
+}
+
+.admin-sidebar .portal-sidebar-logout:hover {
+  border-color: transparent;
+  background: #991b1b;
+}
+
 .portal-logout-menu-item {
   color: #b42318 !important;
 }
@@ -927,3 +984,100 @@
     display: none;
   }
 }
+
+  .portal-sidebar.admin-sidebar,
+  .portal-mobile-sidebar.admin-sidebar {
+    border-color: rgb(255 255 255 / 12%) !important;
+    background: #166534;
+    color: #fff;
+  }
+
+  .admin-sidebar .portal-sidebar-brand-row {
+    border-color: rgb(255 255 255 / 12%);
+  }
+
+  .admin-sidebar .portal-sidebar-toggle,
+  .admin-sidebar .portal-sidebar-close {
+    border-color: rgb(255 255 255 / 18%);
+    background: rgb(0 0 0 / 16%);
+    color: #fff;
+  }
+
+  .admin-sidebar .portal-sidebar-toggle:hover,
+  .admin-sidebar .portal-sidebar-close:hover {
+    border-color: rgb(255 255 255 / 24%);
+    background: rgb(255 255 255 / 10%);
+    color: #fff;
+  }
+
+  .admin-sidebar .portal-sidebar-profile,
+  .admin-sidebar .portal-sidebar-section + .portal-sidebar-section,
+  .admin-sidebar .portal-sidebar-footer {
+    border-color: rgb(255 255 255 / 12%);
+  }
+
+  .admin-sidebar .portal-sidebar-profile-name,
+  .admin-sidebar .portal-sidebar-user-copy > div:first-child {
+    color: #fff !important;
+  }
+
+  .admin-sidebar .portal-sidebar-profile-role,
+  .admin-sidebar .portal-sidebar-user-copy > div:last-child {
+    color: #d1d5db !important;
+  }
+
+  .admin-sidebar .portal-sidebar-section-title {
+    color: #d1d5db;
+  }
+
+  .admin-sidebar .portal-sidebar-link {
+    color: #d1d5db;
+  }
+
+  .admin-sidebar .portal-sidebar-link:hover:not([aria-current="page"]) {
+    background: rgb(255 255 255 / 10%);
+    color: #fff;
+  }
+
+  .admin-sidebar .portal-sidebar-link[aria-current="page"] {
+    background: #22c55e;
+    color: #fff;
+  }
+
+  .admin-sidebar .portal-sidebar-footer {
+    background: #166534;
+  }
+
+  .admin-sidebar .portal-sidebar-user-button:hover {
+    background: rgb(255 255 255 / 10%);
+  }
+
+  .dark .portal-sidebar.admin-sidebar,
+  .dark .portal-mobile-sidebar.admin-sidebar {
+    border-color: #293b30 !important;
+    background: #111b16;
+  }
+
+  .dark .admin-sidebar .portal-sidebar-profile,
+  .dark .admin-sidebar .portal-sidebar-section + .portal-sidebar-section,
+  .dark .admin-sidebar .portal-sidebar-footer {
+    border-color: #293b30;
+  }
+
+  .dark .admin-sidebar .portal-sidebar-toggle,
+  .dark .admin-sidebar .portal-sidebar-close {
+    border-color: #3c5943;
+    background: #1a2820;
+    color: #a7d8ae;
+  }
+
+  .dark .admin-sidebar .portal-sidebar-toggle:hover,
+  .dark .admin-sidebar .portal-sidebar-close:hover {
+    border-color: #477754;
+    background: #203629;
+    color: #c4edcb;
+  }
+
+  .dark .admin-sidebar .portal-sidebar-footer {
+    background: #111b16;
+  }

@@ -117,9 +117,155 @@ export type DailyActivity = {
   active_users?: number;
 };
 
+export type AdminLmsAnalytics = {
+  statistics: {
+    users: { total: number; students: number; tutors: number; admins: number };
+    courses: { total: number; published: number; draft: number; cancelled: number };
+    enrollments: { total: number; active: number; completed: number };
+    lessons_completed: number;
+    quiz_attempts: number;
+    quizzes_passed: number;
+    quiz_pass_rate_percent: number;
+    xp_awarded: number;
+    certificates_issued: number;
+    discussions: number;
+    forum_posts: number;
+    course_ratings: { average: number; total: number };
+  };
+  analytics: {
+    monthly_activity: Array<{
+      month: string;
+      new_users: number;
+      new_enrollments: number;
+      quiz_attempts: number;
+      certificates_issued: number;
+    }>;
+  };
+};
+
+export type AdminAnalyticsPage<T> = {
+  total: number;
+  limit: number;
+  offset: number;
+  results: T[];
+};
+
+export type AdminDirectoryUser = {
+  id: string;
+  first_name: string;
+  second_name: string;
+  email: string | null;
+  role: "Student" | "Tutor" | "Admin";
+  created_at: string;
+  avatar: string | null;
+  bio: string | null;
+};
+
+export type AdminCertificate = {
+  id: string;
+  user_id: string;
+  user_name: string;
+  user_email: string | null;
+  course_id: string;
+  course_title: string;
+  issued_at: string;
+};
+
+export type AdminAtRiskLearner = {
+  enrollment_id: string;
+  user_id: string;
+  learner_name: string;
+  email: string;
+  learner_role: string;
+  course_id: string;
+  course_title: string;
+  instructor_id: string | null;
+  instructor_name: string;
+  instructor_email: string | null;
+  attempt_number: number;
+  risk_reason: "expired" | "expiring_soon" | "inactive" | "low_progress";
+  lessons_completed: number;
+  lessons_total: number;
+  progress_percent: number;
+  last_activity_at: string | null;
+  expires_at: string | null;
+  days_until_expiry: number | null;
+};
+
+export type AdminCourseHealth = {
+  course_id: string;
+  title: string;
+  slug: string;
+  status: string;
+  instructor_id: string | null;
+  instructor_name: string;
+  instructor_email: string | null;
+  lessons_total: number;
+  learners_enrolled: number;
+  active_enrollments: number;
+  completed_enrollments: number;
+  expired_enrollments: number;
+  completion_rate_percent: number;
+  average_progress_percent: number;
+  quiz_attempts: number;
+  quizzes_passed: number;
+  quiz_pass_rate_percent: number;
+  pending_submissions: number;
+  discussions: number;
+  forum_posts: number;
+  average_rating: number;
+  total_ratings: number;
+};
+
+export type AdminPendingWork = {
+  submission_id: string;
+  user_id: string;
+  learner_name: string;
+  learner_email: string;
+  course_id: string;
+  course_title: string;
+  module_id: string;
+  module_title: string;
+  assignment_id: string | null;
+  submitted_at: string;
+  days_waiting: number;
+  priority: "normal" | "due" | "urgent";
+  instructor_id: string | null;
+  instructor_name: string;
+  instructor_email: string | null;
+};
+
+export type AdminXpAction =
+  "lesson_completion" | "course_completion" | "discussion_post" | "lesson_comment";
+
+export type AdminXpSetting = {
+  action: AdminXpAction;
+  points: number;
+};
+
 const API_BASE = getApiBaseUrl();
+const SUPABASE_THUMBNAIL_BUCKET = "Course_Thumbnails";
 const SUPABASE_URL = getSharedSupabaseConfig().url;
 const SUPABASE_ANON_KEY = getSharedSupabaseConfig().anonKey;
+const ADMIN_GET_CACHE_TTL_MS = 15_000;
+const ADMIN_GET_CACHE_MAX_ENTRIES = 50;
+const adminGetCache = new Map<string, { expiresAt: number; value: unknown }>();
+const adminGetRequests = new Map<string, Promise<unknown>>();
+
+function isCacheableAdminGet(path: string) {
+  const endpoint = path.split("?", 1)[0].replace(/\/+$/, "/");
+  return (
+    endpoint === "/courses/" ||
+    endpoint.startsWith("/admin/users/") ||
+    endpoint.startsWith("/admin/certificates/") ||
+    endpoint.startsWith("/analytics/admin/")
+  );
+}
+
+function clearAdminGetCache() {
+  adminGetCache.clear();
+  adminGetRequests.clear();
+}
 
 type SupabaseAuthUser = {
   id: string;
@@ -199,6 +345,7 @@ function readSession() {
 
 function writeSession(session: any | null, keepSignedIn?: boolean) {
   if (typeof window === "undefined") return;
+  clearAdminGetCache();
   if (session) {
     const persist =
       keepSignedIn ??
@@ -295,6 +442,84 @@ export function isAccessTokenExpired(token: string | undefined) {
   }
 }
 
+export async function uploadCourseThumbnail(file: File): Promise<string> {
+  const mimeType = file.type.toLowerCase();
+  const extension = file.name.toLowerCase().split(".").pop() ?? "";
+  const supportedMimeTypes: Record<string, string> = {
+    "image/webp": "image/webp",
+    "image/png": "image/png",
+    "image/jpeg": "image/jpeg",
+    "image/jpg": "image/jpeg",
+    "image/svg+xml": "image/svg+xml",
+  };
+  const supportedExtensions: Record<string, string> = {
+    webp: "image/webp",
+    png: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    svg: "image/svg+xml",
+  };
+  const contentType = supportedMimeTypes[mimeType] ?? supportedExtensions[extension];
+  if (!contentType) {
+    throw new Error("Use a WebP, PNG, JPG, or SVG image for the course thumbnail.");
+  }
+
+  let session = readSession();
+  if (session?.refresh && (!session.access || isAccessTokenExpired(session.access))) {
+    if (!(await refreshToken())) {
+      clearStoredSession();
+      throw new Error("Your admin session has expired. Please sign in again.");
+    }
+    session = readSession();
+  }
+  if (!session?.access || isAccessTokenExpired(session.access)) {
+    if (session?.access || session?.refresh) clearStoredSession();
+    throw new Error("Please sign in again before uploading a thumbnail.");
+  }
+
+  const { url, anonKey } = getSupabaseConfig();
+  const filename =
+    file.name
+      .split(/[\\/]/)
+      .pop()
+      ?.replace(/[^a-zA-Z0-9._-]/g, "-") || "thumbnail";
+  const objectPath = `courses/thumbnails/${crypto.randomUUID()}-${filename}`;
+  const encodedPath = objectPath.split("/").map(encodeURIComponent).join("/");
+  let response: Response;
+  try {
+    response = await fetch(`${url}/storage/v1/object/${SUPABASE_THUMBNAIL_BUCKET}/${encodedPath}`, {
+      method: "POST",
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${session.access}`,
+        "Content-Type": contentType,
+        "Cache-Control": "max-age=3600",
+      },
+      body: file,
+    });
+  } catch (error) {
+    throw new Error(
+      `Could not connect to Supabase Storage: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+
+  if (!response.ok) {
+    let detail = `Storage upload failed (${response.status}).`;
+    if (response.headers.get("content-type")?.toLowerCase().includes("application/json")) {
+      try {
+        const payload = await response.json();
+        detail = payload?.message ?? payload?.error ?? payload?.error_description ?? detail;
+        if (typeof detail !== "string") detail = JSON.stringify(detail);
+      } catch {
+        detail = `Storage upload failed (${response.status}).`;
+      }
+    }
+    throw new Error(`Could not upload thumbnail: ${detail}`);
+  }
+
+  return `${url}/storage/v1/object/public/${SUPABASE_THUMBNAIL_BUCKET}/${encodedPath}`;
+}
+
 function isPublicApiRequest(method: string, path: string) {
   if (method !== "GET") return false;
   const normalizedPath = path.split("?", 1)[0].replace(/\/+$/, "/");
@@ -348,18 +573,14 @@ export async function apiRequest<T>(
   path: string,
   init: RequestInit = {},
   retried = false,
+  skipCache = false,
 ): Promise<T> {
   const headers = new Headers(init.headers);
   const method = (init.method ?? "GET").toUpperCase();
   const isPublicRequest = isPublicApiRequest(method, path);
   let session = readSession();
 
-  if (
-    !isPublicRequest &&
-    session?.access &&
-    isAccessTokenExpired(session.access) &&
-    session.refresh
-  ) {
+  if (session?.access && isAccessTokenExpired(session.access) && session.refresh) {
     await refreshToken();
     session = readSession();
   }
@@ -372,9 +593,39 @@ export async function apiRequest<T>(
     throw authError;
   }
 
-  if (session?.access && !isPublicRequest) headers.set("Authorization", `Bearer ${session.access}`);
+  if (session?.access && !isAccessTokenExpired(session.access)) {
+    headers.set("Authorization", `Bearer ${session.access}`);
+  }
   if (!headers.has("Content-Type") && init.body && typeof init.body === "string")
     headers.set("Content-Type", "application/json");
+
+  if (!skipCache && method === "GET" && isCacheableAdminGet(path)) {
+    const cacheKey = `${session?.access ?? "public"}:${path}`;
+    const cached = adminGetCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return cached.value as T;
+    if (cached) adminGetCache.delete(cacheKey);
+
+    const pending = adminGetRequests.get(cacheKey);
+    if (pending) return pending as Promise<T>;
+
+    const request = apiRequest<T>(path, init, retried, true);
+    adminGetRequests.set(cacheKey, request);
+    try {
+      const value = await request;
+      adminGetCache.set(cacheKey, {
+        expiresAt: Date.now() + ADMIN_GET_CACHE_TTL_MS,
+        value,
+      });
+      while (adminGetCache.size > ADMIN_GET_CACHE_MAX_ENTRIES) {
+        const oldestKey = adminGetCache.keys().next().value;
+        if (oldestKey === undefined) break;
+        adminGetCache.delete(oldestKey);
+      }
+      return value;
+    } finally {
+      adminGetRequests.delete(cacheKey);
+    }
+  }
 
   let response: Response;
   try {
@@ -391,7 +642,7 @@ export async function apiRequest<T>(
     if (response.status === 401 && !retried && !isPublicRequest) {
       const refreshed = await refreshToken();
       if (refreshed) {
-        return apiRequest<T>(path, init, true);
+        return apiRequest<T>(path, init, true, skipCache);
       }
       clearStoredSession();
       const authError = new Error(
@@ -422,6 +673,7 @@ export async function apiRequest<T>(
     });
     throw httpError;
   }
+  if (method !== "GET") clearAdminGetCache();
   if (response.status === 204) return null as T;
   return (await response.json()) as T;
 }
@@ -526,6 +778,109 @@ export async function updateProfileAvatar(avatarUrl: string): Promise<string> {
 export async function getCurrentUserRole(_accessToken?: string): Promise<string | null> {
   const me = await getCurrentUser();
   return typeof me?.role === "string" ? me.role.toLowerCase() : null;
+}
+
+export async function getAdminLmsAnalytics(): Promise<AdminLmsAnalytics> {
+  return apiRequest<AdminLmsAnalytics>("/analytics/admin/");
+}
+
+export async function getAdminUsers(params: {
+  role?: "admin" | "tutor" | "instructor" | "student";
+  search?: string;
+  limit?: number;
+  offset?: number;
+} = {}): Promise<AdminAnalyticsPage<AdminDirectoryUser>> {
+  const query = new URLSearchParams();
+  if (params.role) query.set("role", params.role);
+  if (params.search) query.set("search", params.search);
+  query.set("limit", String(params.limit ?? 50));
+  query.set("offset", String(params.offset ?? 0));
+  return apiRequest<AdminAnalyticsPage<AdminDirectoryUser>>(
+    `/admin/users/?${query.toString()}`,
+  );
+}
+
+export async function getAdminCertificates(params: {
+  limit?: number;
+  offset?: number;
+  certificate_id?: string;
+} = {}): Promise<AdminAnalyticsPage<AdminCertificate>> {
+  const query = new URLSearchParams();
+  query.set("limit", String(params.limit ?? 50));
+  query.set("offset", String(params.offset ?? 0));
+  if (params.certificate_id) query.set("certificate_id", params.certificate_id);
+  return apiRequest<AdminAnalyticsPage<AdminCertificate>>(
+    `/admin/certificates/?${query.toString()}`,
+  );
+}
+
+export async function getAdminAtRiskLearners(
+  limit = 25,
+  offset = 0,
+  inactiveDays = 14,
+): Promise<AdminAnalyticsPage<AdminAtRiskLearner>> {
+  const query = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+    inactive_days: String(inactiveDays),
+  });
+  return apiRequest<AdminAnalyticsPage<AdminAtRiskLearner>>(
+    `/analytics/admin/at-risk-learners/?${query.toString()}`,
+  );
+}
+
+export async function getAdminCourseHealth(
+  limit = 25,
+  offset = 0,
+): Promise<AdminAnalyticsPage<AdminCourseHealth>> {
+  const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  return apiRequest<AdminAnalyticsPage<AdminCourseHealth>>(
+    `/analytics/admin/courses/?${query.toString()}`,
+  );
+}
+
+export async function getAdminPendingWork(
+  limit = 25,
+  offset = 0,
+): Promise<AdminAnalyticsPage<AdminPendingWork>> {
+  const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  return apiRequest<AdminAnalyticsPage<AdminPendingWork>>(
+    `/analytics/admin/pending-work/?${query.toString()}`,
+  );
+}
+
+export async function getAdminXpSettings(): Promise<{ results: AdminXpSetting[] }> {
+  return apiRequest<{ results: AdminXpSetting[] }>("/xp/settings/");
+}
+
+export async function updateAdminXpSettings(
+  settings: Record<AdminXpAction, number>,
+): Promise<{ results: AdminXpSetting[] }> {
+  return apiRequest<{ results: AdminXpSetting[] }>("/xp/settings/", {
+    method: "PUT",
+    body: JSON.stringify({ settings }),
+  });
+}
+
+export async function getAdminAssignmentTotalScore(assignmentId: string): Promise<number | null> {
+  const response = await apiRequest<{ assignment?: { total_score?: number | null } }>(
+    `/assignments/${encodeURIComponent(assignmentId)}/`,
+  );
+  return response.assignment?.total_score ?? null;
+}
+
+export async function gradeAdminAssignmentSubmission(
+  submissionId: string,
+  score: number,
+  xpValue?: number,
+) {
+  return apiRequest<unknown>(`/assignment-submissions/${encodeURIComponent(submissionId)}/`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      score,
+      ...(xpValue === undefined ? {} : { xp_value: xpValue }),
+    }),
+  });
 }
 
 export async function logout() {

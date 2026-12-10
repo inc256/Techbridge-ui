@@ -74,9 +74,14 @@ export function PortalShell({
   const isNavigating = useRouterState({ select: (s) => s.status === "pending" });
   const accentLabel = accent === "student" ? "Student" : accent === "tutor" ? "Tutor" : "Admin";
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [desktopNavCollapsed, setDesktopNavCollapsed] = useState(false);
+  const isStudyPage = /^\/tutor\/learning\/[^/]+$/.test(pathname.replace(/\/$/, ""));
+  const [desktopNavCollapsed, setDesktopNavCollapsed] = useState(isStudyPage);
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const headerMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setDesktopNavCollapsed(isStudyPage);
+  }, [isStudyPage]);
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -515,6 +520,7 @@ export function PortalShell({
           {[
             { label: "Home", to: "/tutor/dashboard", icon: <Home /> },
             { label: "Builder", to: "/tutor/builder", icon: <PlusSquare /> },
+            { label: "Forum", to: "/tutor/forum", icon: <MessageCircle /> },
             { label: "Settings", to: "/tutor/settings", icon: <Settings /> },
           ].map((item) => {
             const active = isActiveItem(item.to);

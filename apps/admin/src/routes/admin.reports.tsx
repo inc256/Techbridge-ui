@@ -1,522 +1,676 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PageSkeleton } from "@/components/ui/page-skeleton";
-import { 
-  TrendingUp, Users, BookOpen, Award, RefreshCw, 
-  Calendar, Download, Filter, BarChart3, PieChart,
-  LineChart, Activity, Clock, CheckCircle, AlertCircle,
-  ArrowUp, ArrowDown, Minus
+import { useCallback, useEffect, useState } from "react";
+import {
+  AlertTriangle,
+  BarChart3,
+  BookOpen,
+  CheckCircle2,
+  Clock3,
+  ClipboardCheck,
+  Mail,
+  RefreshCw,
+  Users,
 } from "lucide-react";
-import { useEffect, useState } from "react";
-// Import the authenticated apiRequest from lib/api
-import { apiRequest } from "@/lib/api";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
+import {
+  getAdminAtRiskLearners,
+  getAdminAssignmentTotalScore,
+  getAdminCourseHealth,
+  getAdminPendingWork,
+  gradeAdminAssignmentSubmission,
+  type AdminAnalyticsPage,
+  type AdminAtRiskLearner,
+  type AdminCourseHealth,
+  type AdminPendingWork,
+} from "@/lib/api";
 
 export const Route = createFileRoute("/admin/reports")({
-  component: Reports,
+  component: AdminReports,
 });
 
-// ===================== TYPES =====================
+type ReportTab = "at-risk" | "course-health" | "pending-work";
+type GradeDialogState = {
+  submission: AdminPendingWork;
+  totalScore: number | null;
+};
 
-interface Stats {
-  users: {
-    total: number;
-    students: number;
-    instructors: number;
-    admins: number;
-  };
-  courses: {
-    total: number;
-    published: number;
-    draft: number;
-    archived: number;
-  };
-  enrollments: {
-    total: number;
-    active: number;
-    completed: number;
-    dropped: number;
-  };
-  certificates: number;
-  blog_posts: number;
-  revenue?: {
-    total: number;
-    monthly: number;
-    yearly: number;
-  };
+const pageSize = 25;
+
+const tabs: Array<{ id: ReportTab; label: string }> = [
+  { id: "at-risk", label: "At-risk learners" },
+  { id: "course-health", label: "Course health" },
+  { id: "pending-work", label: "Pending submissions" },
+];
+
+function formatNumber(value: number) {
+  return new Intl.NumberFormat().format(value);
 }
 
-interface DailyData {
-  date: string;
-  new_users: number;
-  new_enrollments: number;
-  lesson_completions: number;
-  certificates_issued: number;
-  active_users: number;
+function formatDate(value: string | null | undefined) {
+  if (!value) return "Not available";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "Not available"
+    : new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date);
 }
 
-// ===================== COMPONENTS =====================
+function formatRiskReason(reason: AdminAtRiskLearner["risk_reason"]) {
+  switch (reason) {
+    case "expired":
+      return "Expired";
+    case "expiring_soon":
+      return "Expiring soon";
+    case "inactive":
+      return "Inactive";
+    case "low_progress":
+      return "Low progress";
+  }
+}
 
-// Stat Card Component
-interface StatCardProps {
-  icon: React.ElementType;
-  value: string | number;
+function riskStyle(reason: AdminAtRiskLearner["risk_reason"]) {
+  return reason === "expired" || reason === "low_progress"
+    ? "bg-red-100 text-red-800 dark:bg-red-950/40 dark:text-red-300"
+    : "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200";
+}
+
+function priorityStyle(priority: AdminPendingWork["priority"]) {
+  if (priority === "urgent") return "bg-red-100 text-red-800 dark:bg-red-950/40 dark:text-red-300";
+  if (priority === "due")
+    return "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200";
+  return "bg-secondary text-secondary-foreground";
+}
+
+function MetricCard({
+  label,
+  value,
+  icon: Icon,
+  detail,
+}: {
   label: string;
-  sublabel?: string;
-  color?: string;
-  iconColor?: string;
-  trend?: {
-    value: number;
-    direction: 'up' | 'down' | 'neutral';
-  };
-}
-
-function StatCard({ 
-  icon: Icon, 
-  value, 
-  label, 
-  sublabel, 
-  color = "blue", 
-  iconColor = "blue",
-  trend 
-}: StatCardProps) {
+  value: string;
+  icon: typeof Users;
+  detail: string;
+}) {
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 sm:p-5 shadow-sm hover:shadow-md transition-shadow">
-      <div className="flex items-center justify-between">
-        <div className={`p-2.5 rounded-xl bg-${color}-50 dark:bg-${color}-900/20`}>
-          <Icon className={`h-5 w-5 text-${iconColor}-600 dark:text-${iconColor}-400`} />
+    <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm text-muted-foreground">{label}</p>
+          <p className="mt-1 text-2xl font-semibold">{value}</p>
         </div>
-        {trend && (
-          <div className={`flex items-center gap-1 text-xs font-medium ${
-            trend.direction === 'up' ? 'text-green-600 dark:text-green-400' :
-            trend.direction === 'down' ? 'text-red-600 dark:text-red-400' :
-            'text-gray-500 dark:text-gray-400'
-          }`}>
-            {trend.direction === 'up' && <ArrowUp className="h-3 w-3" />}
-            {trend.direction === 'down' && <ArrowDown className="h-3 w-3" />}
-            {trend.direction === 'neutral' && <Minus className="h-3 w-3" />}
-            {trend.value}%
-          </div>
-        )}
+        <span className="grid h-10 w-10 place-items-center rounded-lg bg-primary/10 text-primary">
+          <Icon className="h-5 w-5" aria-hidden="true" />
+        </span>
       </div>
-      <div className="mt-3">
-        <p className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white">{value}</p>
-        <p className="text-xs text-gray-500 dark:text-gray-400">{label}</p>
-        {sublabel && <p className="text-[10px] text-gray-400 dark:text-gray-500">{sublabel}</p>}
-      </div>
+      <p className="mt-3 text-xs text-muted-foreground">{detail}</p>
     </div>
   );
 }
 
-// Chart Component
-interface ChartProps {
-  data: DailyData[];
-  title: string;
-  valueKey: 'new_users' | 'new_enrollments' | 'lesson_completions' | 'certificates_issued' | 'active_users';
-  color: string;
-  icon: React.ElementType;
-}
-
-function Chart({ data, title, valueKey, color, icon: Icon }: ChartProps) {
-  const maxValue = Math.max(...data.map(d => d[valueKey] || 0), 1);
-  const total = data.reduce((sum, d) => sum + (d[valueKey] || 0), 0);
-  const avg = Math.round(total / (data.length || 1));
-
+function EmptyTableRow({ columns, message }: { columns: number; message: string }) {
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 sm:p-6 shadow-sm hover:shadow-md transition-shadow">
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-2">
-          <div className={`p-2 rounded-lg bg-${color}-50 dark:bg-${color}-900/20`}>
-            <Icon className={`h-4 w-4 text-${color}-600 dark:text-${color}-400`} />
-          </div>
-          <h3 className="text-sm sm:text-base font-semibold text-gray-900 dark:text-white">{title}</h3>
-        </div>
-        <div className="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
-          <span>Total: <strong className="text-gray-900 dark:text-white">{total.toLocaleString()}</strong></span>
-          <span>Avg: <strong className="text-gray-900 dark:text-white">{avg}</strong></span>
-        </div>
-      </div>
-      
-      <div className="flex items-end gap-1.5 sm:gap-2 h-[140px] sm:h-[160px]">
-        {data.length === 0 ? (
-          <div className="w-full text-center text-gray-400 dark:text-gray-500 py-8">
-            No data available
-          </div>
-        ) : (
-          data.map((d, i) => {
-            const val = d[valueKey] || 0;
-            const height = Math.max(8, Math.round((val / maxValue) * 100));
-            const opacity = 0.5 + (i / data.length) * 0.5;
-            
-            return (
-              <div key={i} className="flex-1 flex flex-col items-center gap-1 group">
-                <span className="text-[8px] sm:text-[9px] font-medium text-gray-600 dark:text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity">
-                  {val}
-                </span>
-                <div 
-                  className="w-full rounded-sm transition-all duration-300 group-hover:scale-y-105 origin-bottom"
-                  style={{ 
-                    height: `${height}%`, 
-                    backgroundColor: color,
-                    opacity: opacity,
-                    minHeight: '4px'
-                  }} 
-                />
-                <span className="text-[7px] sm:text-[8px] text-gray-400 dark:text-gray-500">
-                  {d.date?.slice(5) || ''}
-                </span>
-              </div>
-            );
-          })
-        )}
-      </div>
-    </div>
+    <tr>
+      <td colSpan={columns} className="px-4 py-10 text-center text-sm text-muted-foreground">
+        {message}
+      </td>
+    </tr>
   );
 }
 
-// ===================== MAIN COMPONENT =====================
-
-function Reports() {
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [daily, setDaily] = useState<DailyData[]>([]);
-  const [busy, setBusy] = useState(true);
+function AdminReports() {
+  const [activeTab, setActiveTab] = useState<ReportTab>("at-risk");
+  const [offset, setOffset] = useState(0);
+  const [inactiveDays, setInactiveDays] = useState(14);
+  const [atRisk, setAtRisk] = useState<AdminAnalyticsPage<AdminAtRiskLearner> | null>(null);
+  const [courseHealth, setCourseHealth] = useState<AdminAnalyticsPage<AdminCourseHealth> | null>(
+    null,
+  );
+  const [pendingWork, setPendingWork] = useState<AdminAnalyticsPage<AdminPendingWork> | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [gradeDialog, setGradeDialog] = useState<GradeDialogState | null>(null);
+  const [gradeScore, setGradeScore] = useState("");
+  const [gradeXp, setGradeXp] = useState("");
+  const [gradeError, setGradeError] = useState<string | null>(null);
+  const [loadingGrade, setLoadingGrade] = useState<string | null>(null);
+  const [savingGrade, setSavingGrade] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  const loadData = () => {
-    setBusy(true);
+  const loadData = useCallback(async () => {
+    setLoading(true);
     setError(null);
-    Promise.all([
-      apiRequest<Stats>('/analytics/stats/'),
-      apiRequest<{ data: DailyData[] }>('/analytics/daily/')
-    ])
-      .then(([s, d]) => {
-        setStats(s);
-        setDaily((d.data || []).slice(0, 14).reverse());
-      })
-      .catch((err: any) => {
-        console.error('Failed to load reports:', err);
-        setError(err.message || 'Failed to load reports');
-      })
-      .finally(() => setBusy(false));
-  };
+    try {
+      const [riskData, courseData, pendingData] = await Promise.all([
+        getAdminAtRiskLearners(pageSize, offset, inactiveDays),
+        getAdminCourseHealth(pageSize, offset),
+        getAdminPendingWork(pageSize, offset),
+      ]);
+      setAtRisk(riskData);
+      setCourseHealth(courseData);
+      setPendingWork(pendingData);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load Admin analytics.");
+    } finally {
+      setLoading(false);
+    }
+  }, [inactiveDays, offset]);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    void loadData();
+  }, [loadData]);
 
-  if (busy) {
-    return (
-      <div className="flex justify-center items-center min-h-[400px]">
-        <PageSkeleton rows={5} />
-      </div>
-    );
+  async function openGradeDialog(submission: AdminPendingWork) {
+    if (!submission.assignment_id) {
+      setError("This submission is not linked to an assignment and cannot be graded here.");
+      return;
+    }
+    setLoadingGrade(submission.submission_id);
+    setGradeError(null);
+    setError(null);
+    try {
+      const totalScore = await getAdminAssignmentTotalScore(submission.assignment_id);
+      setGradeScore("");
+      setGradeXp("");
+      setGradeDialog({ submission, totalScore });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load assignment details.");
+    } finally {
+      setLoadingGrade(null);
+    }
   }
 
-  // Calculate totals
-  const totEnroll = daily.reduce((s, d) => s + (d.new_enrollments || 0), 0);
-  const totUsers = daily.reduce((s, d) => s + (d.new_users || 0), 0);
-  const totCerts = daily.reduce((s, d) => s + (d.certificates_issued || 0), 0);
-  const totLessons = daily.reduce((s, d) => s + (d.lesson_completions || 0), 0);
-  const totActive = daily.reduce((s, d) => s + (d.active_users || 0), 0);
-  
-  // Calculate trends (compare last 7 days vs previous 7 days)
-  const last7 = daily.slice(0, 7);
-  const prev7 = daily.slice(7, 14);
-  
-  const calcTrend = (key: keyof DailyData) => {
-    const lastSum = last7.reduce((s, d) => s + (d[key] as number || 0), 0);
-    const prevSum = prev7.reduce((s, d) => s + (d[key] as number || 0), 0);
-    if (prevSum === 0) return { value: 0, direction: 'neutral' as const };
-    const change = Math.round(((lastSum - prevSum) / prevSum) * 100);
-    return {
-      value: Math.abs(change),
-      direction: change > 0 ? 'up' as const : change < 0 ? 'down' as const : 'neutral' as const
-    };
-  };
+  async function submitGrade(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!gradeDialog || savingGrade) return;
+    const score = Number(gradeScore);
+    const xpValue = gradeXp.trim() ? Number(gradeXp) : undefined;
+    if (!Number.isInteger(score) || score < 0) {
+      setGradeError("Enter a whole-number score of zero or more.");
+      return;
+    }
+    if (gradeDialog.totalScore !== null && score > gradeDialog.totalScore) {
+      setGradeError(`The score cannot exceed ${gradeDialog.totalScore}.`);
+      return;
+    }
+    if (xpValue !== undefined && (!Number.isInteger(xpValue) || xpValue < 0 || xpValue > 10000)) {
+      setGradeError("XP must be a whole number between 0 and 10,000.");
+      return;
+    }
 
-  const userTrend = calcTrend('new_users');
-  const enrollTrend = calcTrend('new_enrollments');
-  const lessonTrend = calcTrend('lesson_completions');
+    setSavingGrade(true);
+    setGradeError(null);
+    setError(null);
+    try {
+      await gradeAdminAssignmentSubmission(gradeDialog.submission.submission_id, score, xpValue);
+      setNotice(`Graded the submission from ${gradeDialog.submission.learner_name}.`);
+      setGradeDialog(null);
+      await loadData();
+    } catch (cause) {
+      setGradeError(cause instanceof Error ? cause.message : "Could not grade this submission.");
+    } finally {
+      setSavingGrade(false);
+    }
+  }
+
+  const activePage =
+    activeTab === "at-risk" ? atRisk : activeTab === "course-health" ? courseHealth : pendingWork;
+  const hasNextPage = Boolean(activePage && offset + pageSize < activePage.total);
+
+  if (loading && !atRisk && !courseHealth && !pendingWork) {
+    return <PageSkeleton variant="analytics" rows={5} columns={6} />;
+  }
 
   return (
-    <div className="space-y-4 sm:space-y-6 md:space-y-8 px-3 sm:px-4 md:px-6 lg:px-8 max-w-7xl mx-auto pb-20 sm:pb-0">
-      {/* Header */}
-      <div className="flex flex-col xs:flex-row xs:items-center justify-between gap-3 pt-2">
+    <div className="mx-auto w-full max-w-[1400px] space-y-6 px-3 pb-20 sm:px-4 md:px-6 lg:px-8">
+      <header className="flex flex-wrap items-end justify-between gap-4 pt-2">
         <div>
-          <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-gray-900 dark:text-white flex items-center gap-3">
-            <BarChart3 className="h-6 w-6 sm:h-7 sm:w-7 text-blue-600 dark:text-blue-400" />
-            <span>Reports & Analytics</span>
+          <h1 className="flex items-center gap-3 text-2xl font-bold text-foreground sm:text-3xl">
+            <BarChart3 className="h-7 w-7 text-primary" aria-hidden="true" />
+            Reports &amp; Analytics
           </h1>
-          <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-0.5 sm:mt-1">
-            Live platform analytics — last 14 days
+          <p className="mt-1 text-sm text-muted-foreground">
+            Learner risk, course health, and submissions that need review.
           </p>
         </div>
-        <div className="flex gap-2 sm:gap-3">
-          <button 
-            onClick={loadData}
-            className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${busy ? 'animate-spin' : ''}`} />
-            <span className="hidden xs:inline">Refresh</span>
-          </button>
-          <button 
-            className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-          >
-            <Download className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-            <span className="hidden xs:inline">Export</span>
-          </button>
-        </div>
-      </div>
+        <button
+          type="button"
+          onClick={() => void loadData()}
+          disabled={loading}
+          className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium transition hover:bg-secondary disabled:opacity-60"
+        >
+          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+          Refresh
+        </button>
+      </header>
 
-      {/* Error Message */}
       {error && (
-        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-4 text-sm text-red-700 dark:text-red-400">
-          <AlertCircle className="h-5 w-5 inline mr-2" />
+        <div
+          role="alert"
+          className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive"
+        >
           {error}
+          {!atRisk && !courseHealth && !pendingWork && (
+            <button
+              type="button"
+              onClick={() => void loadData()}
+              className="ml-3 font-semibold underline underline-offset-2"
+            >
+              Try again
+            </button>
+          )}
         </div>
       )}
+      {notice && (
+        <p
+          role="status"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300"
+        >
+          {notice}
+        </p>
+      )}
 
-      {/* Platform Totals - KPI Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <StatCard 
-          icon={Users} 
-          value={stats?.users?.total?.toLocaleString() || '0'} 
-          label="Total Users"
-          sublabel={`${stats?.users?.students || 0} students`}
-          color="blue"
-          iconColor="blue"
-          trend={userTrend}
+      <section aria-label="Actionable analytics totals" className="grid gap-3 sm:grid-cols-3">
+        <MetricCard
+          label="At-risk learners"
+          value={atRisk ? formatNumber(atRisk.total) : "—"}
+          detail="Expired, inactive, expiring, or falling behind"
+          icon={AlertTriangle}
         />
-        <StatCard 
-          icon={BookOpen} 
-          value={stats?.courses?.published?.toLocaleString() || '0'} 
-          label="Published Courses"
-          sublabel={`${stats?.courses?.draft || 0} drafts`}
-          color="green"
-          iconColor="green"
+        <MetricCard
+          label="Courses monitored"
+          value={courseHealth ? formatNumber(courseHealth.total) : "—"}
+          detail="Enrollment, progress, quiz, and rating health"
+          icon={BookOpen}
         />
-        <StatCard 
-          icon={TrendingUp} 
-          value={stats?.enrollments?.total?.toLocaleString() || '0'} 
-          label="Total Enrollments"
-          sublabel={`${stats?.enrollments?.active || 0} active`}
-          color="purple"
-          iconColor="purple"
-          trend={enrollTrend}
+        <MetricCard
+          label="Pending submissions"
+          value={pendingWork ? formatNumber(pendingWork.total) : "—"}
+          detail="Ungraded learner work"
+          icon={ClipboardCheck}
         />
-        <StatCard 
-          icon={Award} 
-          value={stats?.certificates?.toLocaleString() || '0'} 
-          label="Certificates Issued"
-          sublabel="All time"
-          color="orange"
-          iconColor="orange"
-        />
-      </div>
+      </section>
 
-      {/* 14-day Summary Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-sm hover:shadow-md transition-shadow text-center">
-          <p className="text-2xl sm:text-3xl font-bold text-blue-600 dark:text-blue-400">
-            {totUsers.toLocaleString()}
-          </p>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">New Users (14d)</p>
-          <div className="mt-1 text-[10px] text-gray-400 dark:text-gray-500">
-            {userTrend.direction === 'up' ? '↑' : userTrend.direction === 'down' ? '↓' : '→'} {userTrend.value}%
-          </div>
+      <section className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+        <div className="flex flex-wrap gap-2 border-b border-border p-3" role="tablist">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              id={`report-tab-${tab.id}`}
+              aria-selected={activeTab === tab.id}
+              aria-controls="admin-report-panel"
+              onClick={() => {
+                setActiveTab(tab.id);
+                setOffset(0);
+              }}
+              className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
+                activeTab === tab.id
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:bg-secondary"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+          {activeTab === "at-risk" && (
+            <label className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+              Inactivity threshold
+              <select
+                value={inactiveDays}
+                onChange={(event) => {
+                  setOffset(0);
+                  setInactiveDays(Number(event.target.value));
+                }}
+                className="rounded-lg border border-border bg-background px-2 py-1.5 text-sm text-foreground"
+              >
+                {[7, 14, 30, 60, 90].map((days) => (
+                  <option key={days} value={days}>
+                    {days} days
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-sm hover:shadow-md transition-shadow text-center">
-          <p className="text-2xl sm:text-3xl font-bold text-purple-600 dark:text-purple-400">
-            {totEnroll.toLocaleString()}
-          </p>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">New Enrollments (14d)</p>
-          <div className="mt-1 text-[10px] text-gray-400 dark:text-gray-500">
-            {enrollTrend.direction === 'up' ? '↑' : enrollTrend.direction === 'down' ? '↓' : '→'} {enrollTrend.value}%
-          </div>
-        </div>
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-sm hover:shadow-md transition-shadow text-center">
-          <p className="text-2xl sm:text-3xl font-bold text-emerald-600 dark:text-emerald-400">
-            {totLessons.toLocaleString()}
-          </p>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Lesson Completions (14d)</p>
-          <div className="mt-1 text-[10px] text-gray-400 dark:text-gray-500">
-            {lessonTrend.direction === 'up' ? '↑' : lessonTrend.direction === 'down' ? '↓' : '→'} {lessonTrend.value}%
-          </div>
-        </div>
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-sm hover:shadow-md transition-shadow text-center">
-          <p className="text-2xl sm:text-3xl font-bold text-amber-600 dark:text-amber-400">
-            {totCerts.toLocaleString()}
-          </p>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Certificates (14d)</p>
-          <div className="mt-1 text-[10px] text-gray-400 dark:text-gray-500">
-            {totCerts > 0 ? '↑ Active' : '—'}
-          </div>
-        </div>
-      </div>
 
-      {/* Charts */}
-      <div className="grid gap-4 md:gap-6 lg:grid-cols-2">
-        <Chart 
-          data={daily} 
-          title="New Users" 
-          valueKey="new_users" 
-          color="#15803D"
-          icon={Users}
-        />
-        <Chart 
-          data={daily} 
-          title="New Enrollments" 
-          valueKey="new_enrollments" 
-          color="#8B5CF6" 
-          icon={TrendingUp}
-        />
-        <Chart 
-          data={daily} 
-          title="Lesson Completions" 
-          valueKey="lesson_completions" 
-          color="#10B981" 
-          icon={CheckCircle}
-        />
-        <Chart 
-          data={daily} 
-          title="Certificates Issued" 
-          valueKey="certificates_issued" 
-          color="#F59E0B" 
-          icon={Award}
-        />
-      </div>
-
-      {/* Daily Stats Table */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:p-5 border-b border-gray-200 dark:border-gray-700">
-          <div className="flex items-center gap-2">
-            <Activity className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-            <h3 className="text-sm sm:text-base font-semibold text-gray-900 dark:text-white">Daily Activity Log</h3>
-            <span className="text-xs text-gray-400 dark:text-gray-500 bg-gray-100 dark:bg-gray-700 px-2 py-0.5 rounded-full">
-              {daily.length} days
-            </span>
-          </div>
-          <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-            <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-blue-500" />
-              Users
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-purple-500" />
-              Enrollments
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              Lessons
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-amber-500" />
-              Certs
-            </span>
-          </div>
-        </div>
-        
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-gray-50 dark:bg-gray-700/30 border-b border-gray-200 dark:border-gray-700">
-                <th className="text-left py-3 px-3 sm:py-4 sm:px-4 text-[10px] sm:text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  <span className="flex items-center gap-1.5">
-                    <Calendar className="h-3 w-3" />
-                    Date
-                  </span>
-                </th>
-                <th className="text-left py-3 px-3 sm:py-4 sm:px-4 text-[10px] sm:text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  <span className="flex items-center gap-1.5">
-                    <Users className="h-3 w-3" />
-                    New Users
-                  </span>
-                </th>
-                <th className="text-left py-3 px-3 sm:py-4 sm:px-4 text-[10px] sm:text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  <span className="flex items-center gap-1.5">
-                    <TrendingUp className="h-3 w-3" />
-                    Enrollments
-                  </span>
-                </th>
-                <th className="text-left py-3 px-3 sm:py-4 sm:px-4 text-[10px] sm:text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  <span className="flex items-center gap-1.5">
-                    <CheckCircle className="h-3 w-3" />
-                    Lessons
-                  </span>
-                </th>
-                <th className="text-left py-3 px-3 sm:py-4 sm:px-4 text-[10px] sm:text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  <span className="flex items-center gap-1.5">
-                    <Award className="h-3 w-3" />
-                    Certs
-                  </span>
-                </th>
-                <th className="text-left py-3 px-3 sm:py-4 sm:px-4 text-[10px] sm:text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  <span className="flex items-center gap-1.5">
-                    <Activity className="h-3 w-3" />
-                    Active
-                  </span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {daily.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-8 sm:py-12 text-center text-gray-500 dark:text-gray-400">
-                    No daily stats available
-                  </td>
-                </tr>
-              ) : (
-                [...daily].reverse().map((d, i) => (
-                  <tr key={i} className="border-b border-gray-100 dark:border-gray-700/50 last:border-0 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
-                    <td className="py-3 px-3 sm:py-4 sm:px-4 font-medium text-gray-900 dark:text-white">
-                      {d.date}
-                    </td>
-                    <td className="py-3 px-3 sm:py-4 sm:px-4 font-semibold text-blue-600 dark:text-blue-400">
-                      {d.new_users || 0}
-                    </td>
-                    <td className="py-3 px-3 sm:py-4 sm:px-4 font-semibold text-purple-600 dark:text-purple-400">
-                      {d.new_enrollments || 0}
-                    </td>
-                    <td className="py-3 px-3 sm:py-4 sm:px-4 font-semibold text-emerald-600 dark:text-emerald-400">
-                      {d.lesson_completions || 0}
-                    </td>
-                    <td className="py-3 px-3 sm:py-4 sm:px-4 font-semibold text-amber-600 dark:text-amber-400">
-                      {d.certificates_issued || 0}
-                    </td>
-                    <td className="py-3 px-3 sm:py-4 sm:px-4 text-gray-600 dark:text-gray-300">
-                      {d.active_users || 0}
-                    </td>
+        <div
+          id="admin-report-panel"
+          role="tabpanel"
+          aria-labelledby={`report-tab-${activeTab}`}
+          className="min-h-64"
+        >
+          {activeTab === "at-risk" && (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[980px] text-left text-sm">
+                <thead className="bg-secondary/50 text-xs uppercase text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-3">Learner</th>
+                    <th className="px-4 py-3">Course</th>
+                    <th className="px-4 py-3">Risk</th>
+                    <th className="px-4 py-3">Lesson progress</th>
+                    <th className="px-4 py-3">Last activity</th>
+                    <th className="px-4 py-3">Expiry</th>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-        
-        {/* Footer with summary */}
-        {daily.length > 0 && (
-          <div className="px-3 sm:px-4 py-2 sm:py-3 border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-700/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <p className="text-[10px] sm:text-xs text-gray-500 dark:text-gray-400">
-              Showing <span className="font-medium text-gray-700 dark:text-gray-300">{daily.length}</span> days of data
-            </p>
-            <div className="flex items-center gap-4 text-[10px] sm:text-xs text-gray-500 dark:text-gray-400">
-              <span>Total Users: <strong className="text-gray-700 dark:text-gray-300">{totUsers.toLocaleString()}</strong></span>
-              <span>Total Enrollments: <strong className="text-gray-700 dark:text-gray-300">{totEnroll.toLocaleString()}</strong></span>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {atRisk?.results.length ? (
+                    atRisk.results.map((learner) => (
+                      <tr key={learner.enrollment_id} className="align-top">
+                        <td className="px-4 py-3">
+                          <div className="font-medium">{learner.learner_name || "Learner"}</div>
+                          <a
+                            href={`mailto:${learner.email}`}
+                            className="mt-1 inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                          >
+                            <Mail className="h-3 w-3" aria-hidden="true" />
+                            {learner.email}
+                          </a>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div>{learner.course_title}</div>
+                          <div className="mt-1 text-xs text-muted-foreground">
+                            Attempt {learner.attempt_number}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${riskStyle(learner.risk_reason)}`}
+                          >
+                            {formatRiskReason(learner.risk_reason)}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-medium">{learner.progress_percent}%</div>
+                          <div className="mt-1 text-xs text-muted-foreground">
+                            {learner.lessons_completed}/{learner.lessons_total} lessons
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground">
+                          {formatDate(learner.last_activity_at)}
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground">
+                          <div>{formatDate(learner.expires_at)}</div>
+                          <div className="mt-1 text-xs">
+                            {learner.days_until_expiry === null
+                              ? "No expiry date"
+                              : learner.days_until_expiry < 0
+                                ? `${Math.abs(learner.days_until_expiry)} days overdue`
+                                : `${learner.days_until_expiry} days remaining`}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <EmptyTableRow columns={6} message="No at-risk learners found." />
+                  )}
+                </tbody>
+              </table>
             </div>
-          </div>
-        )}
-      </div>
+          )}
 
-      {/* Custom CSS */}
-      <style>{`
-        @keyframes spin {
-          to { transform: rotate(360deg); }
-        }
-        .animate-spin {
-          animation: spin 0.8s linear infinite;
-        }
-        .border-3 {
-          border-width: 3px;
-        }
-      `}</style>
+          {activeTab === "course-health" && (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[1100px] text-left text-sm">
+                <thead className="bg-secondary/50 text-xs uppercase text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-3">Course</th>
+                    <th className="px-4 py-3">Learners</th>
+                    <th className="px-4 py-3">Completion</th>
+                    <th className="px-4 py-3">Avg progress</th>
+                    <th className="px-4 py-3">Quiz pass rate</th>
+                    <th className="px-4 py-3">Pending work</th>
+                    <th className="px-4 py-3">Rating</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {courseHealth?.results.length ? (
+                    courseHealth.results.map((course) => (
+                      <tr key={course.course_id} className="align-top">
+                        <td className="px-4 py-3">
+                          <div className="font-medium">{course.title}</div>
+                          <div className="mt-1 text-xs text-muted-foreground">
+                            {course.instructor_name || "Instructor"} · {course.status}
+                          </div>
+                          {course.instructor_email && (
+                            <a
+                              href={`mailto:${course.instructor_email}`}
+                              className="mt-1 inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                            >
+                              <Mail className="h-3 w-3" aria-hidden="true" />
+                              Contact tutor
+                            </a>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-medium">
+                            {formatNumber(course.learners_enrolled)}
+                          </div>
+                          <div className="mt-1 text-xs text-muted-foreground">
+                            {course.active_enrollments} active · {course.completed_enrollments}{" "}
+                            complete
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">{course.completion_rate_percent}%</td>
+                        <td className="px-4 py-3">{course.average_progress_percent}%</td>
+                        <td className="px-4 py-3">
+                          {course.quiz_attempts > 0 ? `${course.quiz_pass_rate_percent}%` : "—"}
+                          <div className="mt-1 text-xs text-muted-foreground">
+                            {course.quizzes_passed}/{course.quiz_attempts} passed
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">{course.pending_submissions}</td>
+                        <td className="px-4 py-3">
+                          <span className="font-medium">
+                            {course.average_rating.toFixed(1)} / 5
+                          </span>
+                          <div className="mt-1 text-xs text-muted-foreground">
+                            {course.total_ratings} ratings
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <EmptyTableRow columns={7} message="No course health data available." />
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {activeTab === "pending-work" && (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[1050px] text-left text-sm">
+                <thead className="bg-secondary/50 text-xs uppercase text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-3">Learner</th>
+                    <th className="px-4 py-3">Course &amp; module</th>
+                    <th className="px-4 py-3">Waiting</th>
+                    <th className="px-4 py-3">Tutor</th>
+                    <th className="px-4 py-3">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {pendingWork?.results.length ? (
+                    pendingWork.results.map((submission) => (
+                      <tr key={submission.submission_id} className="align-top">
+                        <td className="px-4 py-3">
+                          <div className="font-medium">{submission.learner_name || "Learner"}</div>
+                          <a
+                            href={`mailto:${submission.learner_email}`}
+                            className="mt-1 inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                          >
+                            <Mail className="h-3 w-3" aria-hidden="true" />
+                            {submission.learner_email}
+                          </a>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-medium">{submission.course_title}</div>
+                          <div className="mt-1 text-xs text-muted-foreground">
+                            {submission.module_title} · Assignment{" "}
+                            {submission.assignment_id
+                              ? submission.assignment_id.slice(0, 8)
+                              : "Unavailable"}
+                          </div>
+                          <div className="mt-1 text-[10px] text-muted-foreground">
+                            Submission {submission.submission_id}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${priorityStyle(submission.priority)}`}
+                          >
+                            {submission.priority}
+                          </span>
+                          <div className="mt-1 text-xs text-muted-foreground">
+                            {submission.days_waiting} days · {formatDate(submission.submitted_at)}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div>{submission.instructor_name || "Instructor"}</div>
+                          {submission.instructor_email && (
+                            <a
+                              href={`mailto:${submission.instructor_email}`}
+                              className="mt-1 inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                            >
+                              <Mail className="h-3 w-3" aria-hidden="true" />
+                              Contact tutor
+                            </a>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <button
+                            type="button"
+                            onClick={() => void openGradeDialog(submission)}
+                            disabled={
+                              !submission.assignment_id || loadingGrade === submission.submission_id
+                            }
+                            className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            {loadingGrade === submission.submission_id ? "Loading…" : "Grade"}
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <EmptyTableRow columns={5} message="No pending submissions." />
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
+          <p className="text-xs text-muted-foreground">
+            {activePage
+              ? `Showing ${activePage.total === 0 ? 0 : offset + 1}–${Math.min(offset + pageSize, activePage.total)} of ${formatNumber(activePage.total)}`
+              : "Loading analytics…"}
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setOffset((current) => Math.max(0, current - pageSize))}
+              disabled={offset === 0 || loading}
+              className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium disabled:opacity-50"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              onClick={() => setOffset((current) => current + pageSize)}
+              disabled={!hasNextPage || loading}
+              className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium disabled:opacity-50"
+            >
+              Next
+            </button>
+          </div>
+        </footer>
+      </section>
+
+      {gradeDialog && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !savingGrade) setGradeDialog(null);
+          }}
+        >
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="grade-dialog-title"
+            onSubmit={(event) => void submitGrade(event)}
+            className="w-full max-w-md space-y-4 rounded-2xl border border-border bg-card p-5 shadow-xl"
+          >
+            <div>
+              <h2 id="grade-dialog-title" className="text-lg font-semibold">
+                Grade submission
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {gradeDialog.submission.learner_name} · {gradeDialog.submission.course_title}
+              </p>
+            </div>
+            <label className="block space-y-1.5 text-sm font-medium">
+              <span>
+                Score
+                {gradeDialog.totalScore !== null ? ` (max ${gradeDialog.totalScore})` : ""}
+              </span>
+              <input
+                type="number"
+                min={0}
+                max={gradeDialog.totalScore ?? undefined}
+                step={1}
+                required
+                value={gradeScore}
+                onChange={(event) => setGradeScore(event.target.value)}
+                className="w-full rounded-lg border border-border bg-background px-3 py-2"
+              />
+            </label>
+            <label className="block space-y-1.5 text-sm font-medium">
+              <span>XP award (optional, 0–10,000)</span>
+              <input
+                type="number"
+                min={0}
+                max={10000}
+                step={1}
+                value={gradeXp}
+                onChange={(event) => setGradeXp(event.target.value)}
+                className="w-full rounded-lg border border-border bg-background px-3 py-2"
+              />
+            </label>
+            {gradeError && (
+              <p role="alert" className="text-sm text-destructive">
+                {gradeError}
+              </p>
+            )}
+            {gradeDialog.totalScore === null && (
+              <p className="text-xs text-muted-foreground">
+                This assignment has no maximum score configured.
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setGradeDialog(null)}
+                disabled={savingGrade}
+                className="rounded-lg border border-border px-4 py-2 text-sm font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingGrade}
+                className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+              >
+                {savingGrade && <Clock3 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                {savingGrade ? "Saving…" : "Save grade"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

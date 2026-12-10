@@ -18,10 +18,16 @@ import { Route as TutorBuilderRouteImport } from './routes/tutor.builder'
 import { Route as TutorCertificatesRouteImport } from './routes/tutor.certificates'
 import { Route as TutorCoursesRouteImport } from './routes/tutor.courses'
 import { Route as TutorDashboardRouteImport } from './routes/tutor.dashboard'
+import { Route as TutorForumRouteImport } from './routes/tutor.forum'
+import { Route as TutorLearningRouteImport } from './routes/tutor.learning'
 import { Route as TutorMessagesRouteImport } from './routes/tutor.messages'
 import { Route as TutorQuizzesRouteImport } from './routes/tutor.quizzes'
 import { Route as TutorSettingsRouteImport } from './routes/tutor.settings'
 import { Route as TutorStudentsRouteImport } from './routes/tutor.students'
+import { Route as TutorForumDiscussionIdRouteImport } from './routes/tutor.forum.$discussionId'
+import { Route as TutorLearningIndexRouteImport } from './routes/tutor.learning.index'
+import { Route as TutorLearningSlugRouteImport } from './routes/tutor.learning.$slug'
+import { Route as TutorLearningCourseSlugRouteImport } from './routes/tutor.learning.course.$slug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -68,6 +74,16 @@ const TutorDashboardRoute = TutorDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => TutorRoute,
 } as any)
+const TutorForumRoute = TutorForumRouteImport.update({
+  id: '/forum',
+  path: '/forum',
+  getParentRoute: () => TutorRoute,
+} as any)
+const TutorLearningRoute = TutorLearningRouteImport.update({
+  id: '/learning',
+  path: '/learning',
+  getParentRoute: () => TutorRoute,
+} as any)
 const TutorMessagesRoute = TutorMessagesRouteImport.update({
   id: '/messages',
   path: '/messages',
@@ -88,6 +104,26 @@ const TutorStudentsRoute = TutorStudentsRouteImport.update({
   path: '/students',
   getParentRoute: () => TutorRoute,
 } as any)
+const TutorForumDiscussionIdRoute = TutorForumDiscussionIdRouteImport.update({
+  id: '/$discussionId',
+  path: '/$discussionId',
+  getParentRoute: () => TutorForumRoute,
+} as any)
+const TutorLearningIndexRoute = TutorLearningIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => TutorLearningRoute,
+} as any)
+const TutorLearningSlugRoute = TutorLearningSlugRouteImport.update({
+  id: '/$slug',
+  path: '/$slug',
+  getParentRoute: () => TutorLearningRoute,
+} as any)
+const TutorLearningCourseSlugRoute = TutorLearningCourseSlugRouteImport.update({
+  id: '/course/$slug',
+  path: '/course/$slug',
+  getParentRoute: () => TutorLearningRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -98,11 +134,17 @@ export interface FileRoutesByFullPath {
   '/tutor/certificates': typeof TutorCertificatesRoute
   '/tutor/courses': typeof TutorCoursesRoute
   '/tutor/dashboard': typeof TutorDashboardRoute
+  '/tutor/forum': typeof TutorForumRouteWithChildren
+  '/tutor/learning': typeof TutorLearningRouteWithChildren
   '/tutor/messages': typeof TutorMessagesRoute
   '/tutor/quizzes': typeof TutorQuizzesRoute
   '/tutor/settings': typeof TutorSettingsRoute
   '/tutor/students': typeof TutorStudentsRoute
   '/tutor/': typeof TutorIndexRoute
+  '/tutor/forum/$discussionId': typeof TutorForumDiscussionIdRoute
+  '/tutor/learning/$slug': typeof TutorLearningSlugRoute
+  '/tutor/learning/': typeof TutorLearningIndexRoute
+  '/tutor/learning/course/$slug': typeof TutorLearningCourseSlugRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -112,11 +154,16 @@ export interface FileRoutesByTo {
   '/tutor/certificates': typeof TutorCertificatesRoute
   '/tutor/courses': typeof TutorCoursesRoute
   '/tutor/dashboard': typeof TutorDashboardRoute
+  '/tutor/forum': typeof TutorForumRouteWithChildren
   '/tutor/messages': typeof TutorMessagesRoute
   '/tutor/quizzes': typeof TutorQuizzesRoute
   '/tutor/settings': typeof TutorSettingsRoute
   '/tutor/students': typeof TutorStudentsRoute
   '/tutor': typeof TutorIndexRoute
+  '/tutor/forum/$discussionId': typeof TutorForumDiscussionIdRoute
+  '/tutor/learning/$slug': typeof TutorLearningSlugRoute
+  '/tutor/learning': typeof TutorLearningIndexRoute
+  '/tutor/learning/course/$slug': typeof TutorLearningCourseSlugRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -128,11 +175,17 @@ export interface FileRoutesById {
   '/tutor/certificates': typeof TutorCertificatesRoute
   '/tutor/courses': typeof TutorCoursesRoute
   '/tutor/dashboard': typeof TutorDashboardRoute
+  '/tutor/forum': typeof TutorForumRouteWithChildren
+  '/tutor/learning': typeof TutorLearningRouteWithChildren
   '/tutor/messages': typeof TutorMessagesRoute
   '/tutor/quizzes': typeof TutorQuizzesRoute
   '/tutor/settings': typeof TutorSettingsRoute
   '/tutor/students': typeof TutorStudentsRoute
   '/tutor/': typeof TutorIndexRoute
+  '/tutor/forum/$discussionId': typeof TutorForumDiscussionIdRoute
+  '/tutor/learning/$slug': typeof TutorLearningSlugRoute
+  '/tutor/learning/': typeof TutorLearningIndexRoute
+  '/tutor/learning/course/$slug': typeof TutorLearningCourseSlugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -145,11 +198,17 @@ export interface FileRouteTypes {
     | '/tutor/certificates'
     | '/tutor/courses'
     | '/tutor/dashboard'
+    | '/tutor/forum'
+    | '/tutor/learning'
     | '/tutor/messages'
     | '/tutor/quizzes'
     | '/tutor/settings'
     | '/tutor/students'
     | '/tutor/'
+    | '/tutor/forum/$discussionId'
+    | '/tutor/learning/$slug'
+    | '/tutor/learning/'
+    | '/tutor/learning/course/$slug'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -159,11 +218,16 @@ export interface FileRouteTypes {
     | '/tutor/certificates'
     | '/tutor/courses'
     | '/tutor/dashboard'
+    | '/tutor/forum'
     | '/tutor/messages'
     | '/tutor/quizzes'
     | '/tutor/settings'
     | '/tutor/students'
     | '/tutor'
+    | '/tutor/forum/$discussionId'
+    | '/tutor/learning/$slug'
+    | '/tutor/learning'
+    | '/tutor/learning/course/$slug'
   id:
     | '__root__'
     | '/'
@@ -174,11 +238,17 @@ export interface FileRouteTypes {
     | '/tutor/certificates'
     | '/tutor/courses'
     | '/tutor/dashboard'
+    | '/tutor/forum'
+    | '/tutor/learning'
     | '/tutor/messages'
     | '/tutor/quizzes'
     | '/tutor/settings'
     | '/tutor/students'
     | '/tutor/'
+    | '/tutor/forum/$discussionId'
+    | '/tutor/learning/$slug'
+    | '/tutor/learning/'
+    | '/tutor/learning/course/$slug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -251,6 +321,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TutorDashboardRouteImport
       parentRoute: typeof TutorRoute
     }
+    '/tutor/forum': {
+      id: '/tutor/forum'
+      path: '/forum'
+      fullPath: '/tutor/forum'
+      preLoaderRoute: typeof TutorForumRouteImport
+      parentRoute: typeof TutorRoute
+    }
+    '/tutor/learning': {
+      id: '/tutor/learning'
+      path: '/learning'
+      fullPath: '/tutor/learning'
+      preLoaderRoute: typeof TutorLearningRouteImport
+      parentRoute: typeof TutorRoute
+    }
     '/tutor/messages': {
       id: '/tutor/messages'
       path: '/messages'
@@ -279,8 +363,64 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TutorStudentsRouteImport
       parentRoute: typeof TutorRoute
     }
+    '/tutor/forum/$discussionId': {
+      id: '/tutor/forum/$discussionId'
+      path: '/$discussionId'
+      fullPath: '/tutor/forum/$discussionId'
+      preLoaderRoute: typeof TutorForumDiscussionIdRouteImport
+      parentRoute: typeof TutorForumRoute
+    }
+    '/tutor/learning/': {
+      id: '/tutor/learning/'
+      path: '/'
+      fullPath: '/tutor/learning/'
+      preLoaderRoute: typeof TutorLearningIndexRouteImport
+      parentRoute: typeof TutorLearningRoute
+    }
+    '/tutor/learning/$slug': {
+      id: '/tutor/learning/$slug'
+      path: '/$slug'
+      fullPath: '/tutor/learning/$slug'
+      preLoaderRoute: typeof TutorLearningSlugRouteImport
+      parentRoute: typeof TutorLearningRoute
+    }
+    '/tutor/learning/course/$slug': {
+      id: '/tutor/learning/course/$slug'
+      path: '/course/$slug'
+      fullPath: '/tutor/learning/course/$slug'
+      preLoaderRoute: typeof TutorLearningCourseSlugRouteImport
+      parentRoute: typeof TutorLearningRoute
+    }
   }
 }
+
+interface TutorForumRouteChildren {
+  TutorForumDiscussionIdRoute: typeof TutorForumDiscussionIdRoute
+}
+
+const TutorForumRouteChildren: TutorForumRouteChildren = {
+  TutorForumDiscussionIdRoute: TutorForumDiscussionIdRoute,
+}
+
+const TutorForumRouteWithChildren = TutorForumRoute._addFileChildren(
+  TutorForumRouteChildren,
+)
+
+interface TutorLearningRouteChildren {
+  TutorLearningSlugRoute: typeof TutorLearningSlugRoute
+  TutorLearningIndexRoute: typeof TutorLearningIndexRoute
+  TutorLearningCourseSlugRoute: typeof TutorLearningCourseSlugRoute
+}
+
+const TutorLearningRouteChildren: TutorLearningRouteChildren = {
+  TutorLearningSlugRoute: TutorLearningSlugRoute,
+  TutorLearningIndexRoute: TutorLearningIndexRoute,
+  TutorLearningCourseSlugRoute: TutorLearningCourseSlugRoute,
+}
+
+const TutorLearningRouteWithChildren = TutorLearningRoute._addFileChildren(
+  TutorLearningRouteChildren,
+)
 
 interface TutorRouteChildren {
   TutorAnalyticsRoute: typeof TutorAnalyticsRoute
@@ -289,6 +429,8 @@ interface TutorRouteChildren {
   TutorCertificatesRoute: typeof TutorCertificatesRoute
   TutorCoursesRoute: typeof TutorCoursesRoute
   TutorDashboardRoute: typeof TutorDashboardRoute
+  TutorForumRoute: typeof TutorForumRouteWithChildren
+  TutorLearningRoute: typeof TutorLearningRouteWithChildren
   TutorMessagesRoute: typeof TutorMessagesRoute
   TutorQuizzesRoute: typeof TutorQuizzesRoute
   TutorSettingsRoute: typeof TutorSettingsRoute
@@ -303,6 +445,8 @@ const TutorRouteChildren: TutorRouteChildren = {
   TutorCertificatesRoute: TutorCertificatesRoute,
   TutorCoursesRoute: TutorCoursesRoute,
   TutorDashboardRoute: TutorDashboardRoute,
+  TutorForumRoute: TutorForumRouteWithChildren,
+  TutorLearningRoute: TutorLearningRouteWithChildren,
   TutorMessagesRoute: TutorMessagesRoute,
   TutorQuizzesRoute: TutorQuizzesRoute,
   TutorSettingsRoute: TutorSettingsRoute,

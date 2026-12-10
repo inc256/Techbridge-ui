@@ -14,6 +14,38 @@ function formatDate(value: string | undefined) {
     : new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date);
 }
 
+function readCoursePlan(value: unknown): StudentEnrollment["weeklyPlan"] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (typeof entry !== "object" || entry === null) return [];
+    const week = entry as Record<string, unknown>;
+    if (
+      typeof week.week_number !== "number" ||
+      typeof week.title !== "string" ||
+      typeof week.focus !== "string" ||
+      !Array.isArray(week.tasks)
+    ) {
+      return [];
+    }
+
+    const tasks = week.tasks.flatMap((entry) => {
+      if (typeof entry !== "object" || entry === null) return [];
+      const task = entry as Record<string, unknown>;
+      if (typeof task.id !== "string" || typeof task.title !== "string") return [];
+      return [
+        {
+          id: task.id,
+          title: task.title,
+          ...(typeof task.module_id === "string" ? { module_id: task.module_id } : {}),
+          ...(typeof task.lesson_id === "string" ? { lesson_id: task.lesson_id } : {}),
+        },
+      ];
+    });
+
+    return [{ week_number: week.week_number, title: week.title, focus: week.focus, tasks }];
+  });
+}
+
 export function WeeklyCoursePlan({ enrollments, onRefresh }: WeeklyCoursePlanProps) {
   const [completedTasks, setCompletedTasks] = useState<Record<string, Set<string>>>({});
   const [busyTask, setBusyTask] = useState<string | null>(null);
@@ -65,38 +97,52 @@ export function WeeklyCoursePlan({ enrollments, onRefresh }: WeeklyCoursePlanPro
   function renderWeek(
     enrollment: StudentEnrollment,
     week: StudentEnrollment["weeklyPlan"][number],
-    current: boolean,
+    label: string,
+    locked = false,
   ) {
+    const current = label === "Current plan";
     return (
       <section
         key={`${enrollment.id}-${week.week_number}`}
-        className={`rounded-lg p-2.5 ${
+        className={`h-full rounded-lg p-3 ${
           current ? "border border-primary/30 bg-primary/5" : "bg-secondary/40"
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className="text-xs font-semibold sm:text-sm">
-            Week {week.week_number}: {week.title}
-          </h4>
-          {current && (
-            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
-              Current week
+          <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            {label}
+          </span>
+          {locked ? (
+            <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+              Locked
             </span>
-          )}
+          ) : current ? (
+            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+              Current
+            </span>
+          ) : null}
         </div>
-        <p className="mt-0.5 text-xs text-muted-foreground">{week.focus}</p>
-        {week.tasks.length > 0 && (
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            {week.tasks.filter((task) => completedTasks[enrollment.id]?.has(task.id)).length}
-            /{week.tasks.length} tasks complete
+        <h4 className="mt-1 text-xs font-semibold sm:text-sm">
+          Week {week.week_number}: {week.title}
+        </h4>
+        <p className="mt-1 text-xs text-muted-foreground">{week.focus}</p>
+        {locked && (
+          <p className="mt-2 text-[11px] text-muted-foreground">
+            Tasks unlock when this plan becomes available.
           </p>
         )}
-        {week.tasks.some((task) => task.module_id || task.lesson_id) && (
+        {week.tasks.length > 0 && (
+          <p className="mt-2 text-[11px] text-muted-foreground">
+            {week.tasks.filter((task) => completedTasks[enrollment.id]?.has(task.id)).length}/
+            {week.tasks.length} tasks complete
+          </p>
+        )}
+        {week.tasks.some((task) => task.module_id || task.lesson_id) && !locked && (
           <p className="mt-1 text-[11px] text-muted-foreground">
             Curriculum-linked tasks are checked automatically when completed.
           </p>
         )}
-        <ul className="mt-2 grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
+        <ul className="mt-2 grid gap-x-4 gap-y-1.5">
           {week.tasks.map((task) => {
             const checked = completedTasks[enrollment.id]?.has(task.id) ?? false;
             const key = `${enrollment.id}:${task.id}`;
@@ -108,6 +154,7 @@ export function WeeklyCoursePlan({ enrollments, onRefresh }: WeeklyCoursePlanPro
                     type="checkbox"
                     checked={checked}
                     disabled={
+                      locked ||
                       enrollment.status.toLowerCase() === "expired" ||
                       busyTask === key ||
                       autoCompleted
@@ -130,17 +177,42 @@ export function WeeklyCoursePlan({ enrollments, onRefresh }: WeeklyCoursePlanPro
     );
   }
 
+  function renderEmptyPlan(label: string, message: string, current = false) {
+    return (
+      <section
+        key={label}
+        className={`h-full rounded-lg border p-3 ${
+          current ? "border-primary/30 bg-primary/5" : "border-border bg-secondary/20"
+        }`}
+      >
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          {label}
+        </span>
+        <p className="mt-2 text-xs text-muted-foreground">{message}</p>
+      </section>
+    );
+  }
+
+  function getNextPlanMessage(status: string, totalWeeks: number, currentWeekNumber: number) {
+    if (status === "completed") return "This course attempt is complete.";
+    if (status === "expired") return "This course attempt has ended.";
+    if (totalWeeks > 0 && currentWeekNumber >= totalWeeks) {
+      return "You are on the final plan for this course.";
+    }
+    return "No next plan is available yet.";
+  }
+
   return (
     <section
       className="mt-8 rounded-xl border border-border bg-card p-3 sm:p-4"
-      aria-labelledby="weekly-plan-heading"
+      aria-labelledby="learning-plan-heading"
     >
       <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h2 id="weekly-plan-heading" className="text-base font-semibold">
-          Weekly learning plan
+        <h2 id="learning-plan-heading" className="text-base font-semibold">
+          Learning Plan
         </h2>
         <p className="text-xs text-muted-foreground">
-          One new week unlocks every seven days. Each course has its own plan and progress.
+          Review the previous, current, and next plan for each course.
         </p>
       </div>
       {error && (
@@ -153,7 +225,7 @@ export function WeeklyCoursePlan({ enrollments, onRefresh }: WeeklyCoursePlanPro
       )}
       {enrollments.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border px-4 py-4 text-center text-sm text-muted-foreground">
-          Enroll in a course to see its weekly learning plan here.
+          Enroll in a course to see its learning plan here.
         </p>
       ) : (
         <div className="space-y-3">
@@ -173,17 +245,31 @@ export function WeeklyCoursePlan({ enrollments, onRefresh }: WeeklyCoursePlanPro
               originalDeadline && !Number.isNaN(originalDeadline.getTime())
                 ? Math.max(0, Math.ceil((originalDeadline.getTime() - Date.now()) / 86400000))
                 : null;
+            const coursePlan = readCoursePlan(enrollment.course?.raw?.weekly_plan);
+            const fullPlan = coursePlan.length > 0 ? coursePlan : enrollment.weeklyPlan;
             const currentWeek = enrollment.weeklyPlan.at(-1);
-            const previousWeeks = enrollment.weeklyPlan.slice(0, -1);
-            const totalWeeks =
-              enrollment.weeklyPlanTotalWeeks ?? enrollment.weeklyPlan.length;
+            const currentWeekNumber = currentWeek?.week_number ?? 0;
+            const previousWeek = fullPlan.find(
+              (week) => week.week_number === currentWeekNumber - 1,
+            );
+            const nextWeek =
+              currentWeek && status !== "completed" && !expired
+                ? fullPlan.find((week) => week.week_number === currentWeekNumber + 1)
+                : undefined;
+            const totalWeeks = Math.max(
+              enrollment.weeklyPlanTotalWeeks ?? 0,
+              enrollment.weeklyPlan.length,
+              fullPlan.length,
+            );
 
             return (
               <article key={enrollment.id} className="rounded-lg border border-border p-3 sm:p-4">
                 <div className="grid gap-3 md:grid-cols-[minmax(13rem,0.7fr)_minmax(0,1.3fr)] md:gap-4">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-sm font-semibold">{enrollment.course?.title ?? "Course"}</h3>
+                      <h3 className="text-sm font-semibold">
+                        {enrollment.course?.title ?? "Course"}
+                      </h3>
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
                           expired
@@ -227,29 +313,33 @@ export function WeeklyCoursePlan({ enrollments, onRefresh }: WeeklyCoursePlanPro
                   <div className="min-w-0 border-t border-border pt-3 md:border-l md:border-t-0 md:pl-4 md:pt-0">
                     {totalWeeks === 0 ? (
                       <p className="rounded-lg bg-secondary/40 p-2.5 text-xs text-muted-foreground">
-                        The tutor has not added a weekly plan for this course yet.
-                      </p>
-                    ) : enrollment.weeklyPlan.length === 0 ? (
-                      <p className="rounded-lg bg-secondary/40 p-2.5 text-xs text-muted-foreground">
-                        Your first weekly plan item will appear here when it is available.
+                        The tutor has not added a learning plan for this course yet.
                       </p>
                     ) : (
                       <div className="space-y-2">
                         <p className="text-[11px] font-medium text-muted-foreground">
-                          Week {currentWeek?.week_number ?? 1} of {totalWeeks}
+                          {currentWeek
+                            ? `Week ${currentWeek.week_number} of ${totalWeeks}`
+                            : "Your first plan will appear when it is available."}
                         </p>
-                        {currentWeek && renderWeek(enrollment, currentWeek, true)}
-                        {previousWeeks.length > 0 && (
-                          <details className="rounded-lg border border-border px-2.5 py-1.5">
-                            <summary className="cursor-pointer text-xs font-medium">
-                              Review {previousWeeks.length} previous{" "}
-                              {previousWeeks.length === 1 ? "week" : "weeks"}
-                            </summary>
-                            <div className="mt-2 space-y-2">
-                              {previousWeeks.map((week) => renderWeek(enrollment, week, false))}
-                            </div>
-                          </details>
-                        )}
+                        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                          {previousWeek
+                            ? renderWeek(enrollment, previousWeek, "Previous plan")
+                            : renderEmptyPlan("Previous plan", "No previous plan yet.")}
+                          {currentWeek
+                            ? renderWeek(enrollment, currentWeek, "Current plan")
+                            : renderEmptyPlan(
+                                "Current plan",
+                                "Your current plan is not available yet.",
+                                true,
+                              )}
+                          {nextWeek
+                            ? renderWeek(enrollment, nextWeek, "Next plan", true)
+                            : renderEmptyPlan(
+                                "Next plan",
+                                getNextPlanMessage(status, totalWeeks, currentWeekNumber),
+                              )}
+                        </div>
                       </div>
                     )}
                   </div>
