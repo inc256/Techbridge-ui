@@ -1,6 +1,7 @@
 ﻿import { createFileRoute } from "@tanstack/react-router";
 import { AlertCircle, EllipsisVertical, FileText } from "lucide-react";
 import { useEffect, useState } from "react";
+import { StudentPageSkeleton } from "@/components/student-page-skeleton";
 import {
   getAssignmentSubmissionDownloadUrl,
   getAssignmentSubmissions,
@@ -11,6 +12,7 @@ import {
 } from "@/lib/api";
 export const Route = createFileRoute("/student/assignments")({
   component: Assignments,
+  pendingComponent: () => <StudentPageSkeleton variant="assignments" />,
 });
 
 type AssignmentStatus = "pending" | "submitted" | "assessed" | "declined";
@@ -273,6 +275,8 @@ function Assignments() {
       setOpeningSubmissionId(null);
     }
   }
+
+  if (loading) return <StudentPageSkeleton variant="assignments" />;
 
   return (
     <div className="mx-auto w-full max-w-[700px] px-2 sm:max-w-[1200px] sm:px-0">

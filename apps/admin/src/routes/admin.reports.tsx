@@ -182,13 +182,17 @@ function AdminReports() {
   async function submitGrade(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!gradeDialog || savingGrade) return;
-    const score = Number(gradeScore);
+    const score = gradeScore.trim() ? Number(gradeScore) : undefined;
     const xpValue = gradeXp.trim() ? Number(gradeXp) : undefined;
-    if (!Number.isInteger(score) || score < 0) {
-      setGradeError("Enter a whole-number score of zero or more.");
+    if (score === undefined && xpValue === undefined) {
+      setGradeError("Enter a score or XP reward; leave a field blank to keep its current value.");
       return;
     }
-    if (gradeDialog.totalScore !== null && score > gradeDialog.totalScore) {
+    if (score !== undefined && (!Number.isInteger(score) || score < 0)) {
+      setGradeError("Score must be a non-negative whole number.");
+      return;
+    }
+    if (score !== undefined && gradeDialog.totalScore !== null && score > gradeDialog.totalScore) {
       setGradeError(`The score cannot exceed ${gradeDialog.totalScore}.`);
       return;
     }
@@ -201,7 +205,11 @@ function AdminReports() {
     setGradeError(null);
     setError(null);
     try {
-      await gradeAdminAssignmentSubmission(gradeDialog.submission.submission_id, score, xpValue);
+      await gradeAdminAssignmentSubmission(
+        gradeDialog.submission.submission_id,
+        score,
+        xpValue,
+      );
       setNotice(`Graded the submission from ${gradeDialog.submission.learner_name}.`);
       setGradeDialog(null);
       await loadData();
@@ -614,7 +622,7 @@ function AdminReports() {
             </div>
             <label className="block space-y-1.5 text-sm font-medium">
               <span>
-                Score
+                Score (optional)
                 {gradeDialog.totalScore !== null ? ` (max ${gradeDialog.totalScore})` : ""}
               </span>
               <input
@@ -622,9 +630,9 @@ function AdminReports() {
                 min={0}
                 max={gradeDialog.totalScore ?? undefined}
                 step={1}
-                required
                 value={gradeScore}
                 onChange={(event) => setGradeScore(event.target.value)}
+                placeholder="Blank keeps current score"
                 className="w-full rounded-lg border border-border bg-background px-3 py-2"
               />
             </label>
@@ -637,6 +645,7 @@ function AdminReports() {
                 step={1}
                 value={gradeXp}
                 onChange={(event) => setGradeXp(event.target.value)}
+                placeholder="Blank keeps current XP"
                 className="w-full rounded-lg border border-border bg-background px-3 py-2"
               />
             </label>
@@ -645,6 +654,9 @@ function AdminReports() {
                 {gradeError}
               </p>
             )}
+            <p className="text-xs text-muted-foreground">
+              Enter at least one value. A blank field leaves that saved value unchanged.
+            </p>
             {gradeDialog.totalScore === null && (
               <p className="text-xs text-muted-foreground">
                 This assignment has no maximum score configured.

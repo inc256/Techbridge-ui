@@ -8,9 +8,21 @@ import {
   MessageCircle,
   RefreshCw,
   Star,
+  TrendingDown,
+  TrendingUp,
   Users,
   Zap,
 } from "lucide-react";
+import {
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { logDashboardTiming } from "../../../api-timing";
 import { getAdminLmsAnalytics, type AdminLmsAnalytics } from "@/lib/api";
@@ -20,10 +32,10 @@ export const Route = createFileRoute("/admin/")({
 });
 
 const activitySeries = [
-  { key: "new_users", label: "New users", color: "bg-primary" },
-  { key: "new_enrollments", label: "Enrollments", color: "bg-blue-500" },
-  { key: "quiz_attempts", label: "Quiz attempts", color: "bg-amber-500" },
-  { key: "certificates_issued", label: "Certificates", color: "bg-violet-500" },
+  { key: "new_users", label: "New users", color: "#22c55e" },
+  { key: "new_enrollments", label: "Enrollments", color: "#3b82f6" },
+  { key: "quiz_attempts", label: "Quiz attempts", color: "#f59e0b" },
+  { key: "certificates_issued", label: "Certificates", color: "#8b5cf6" },
 ] as const;
 
 function formatNumber(value: number) {
@@ -35,6 +47,10 @@ function formatMonth(value: string) {
   return Number.isNaN(date.getTime())
     ? value
     : date.toLocaleDateString(undefined, { month: "short" });
+}
+
+function formatMonthYear(value: Date) {
+  return new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(value);
 }
 
 function MetricCard({
@@ -109,10 +125,34 @@ export function AdminDashboard() {
   }
 
   const { statistics, analytics } = data;
-  const maximumActivity = Math.max(
-    1,
-    ...analytics.monthly_activity.flatMap((month) => activitySeries.map(({ key }) => month[key])),
+  const now = new Date();
+  const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const completedMonths = [...analytics.monthly_activity]
+    .filter((month) => month.month < currentMonthKey)
+    .sort((a, b) => a.month.localeCompare(b.month));
+  const lastCompletedMonth = completedMonths.at(-1);
+  const previousCompletedMonth = completedMonths.at(-2);
+  const projectionMonths = completedMonths.slice(-3);
+  const estimateNextMonth = (key: "new_users" | "new_enrollments") =>
+    projectionMonths.length === 3
+      ? Math.round(
+          projectionMonths.reduce((total, month) => total + month[key], 0) /
+            projectionMonths.length,
+        )
+      : null;
+  const monthOverMonthChange = (current: number | undefined, previous: number | undefined) => {
+    if (current === undefined || previous === undefined || previous === 0) return null;
+    return Math.round(((current - previous) / previous) * 100);
+  };
+  const userChange = monthOverMonthChange(
+    lastCompletedMonth?.new_users,
+    previousCompletedMonth?.new_users,
   );
+  const enrollmentChange = monthOverMonthChange(
+    lastCompletedMonth?.new_enrollments,
+    previousCompletedMonth?.new_enrollments,
+  );
+  const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
 
   return (
     <div className="space-y-6">
@@ -125,6 +165,20 @@ export function AdminDashboard() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link
+            to="/admin/students"
+            className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium transition hover:bg-secondary"
+          >
+            <Users className="h-4 w-4" aria-hidden="true" />
+            Students
+          </Link>
+          <Link
+            to="/admin/courses"
+            className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium transition hover:bg-secondary"
+          >
+            <BookOpen className="h-4 w-4" aria-hidden="true" />
+            Courses
+          </Link>
           <Link
             to="/admin/learning"
             className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium transition hover:bg-secondary"
@@ -193,53 +247,151 @@ export function AdminDashboard() {
         />
       </section>
 
+      <section aria-labelledby="platform-trends-heading" className="space-y-4">
+        <div>
+          <h2 id="platform-trends-heading" className="text-lg font-semibold">
+            Platform trends &amp; outlook
+          </h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Changes compare completed months. Run-rate estimates use the average of the last three
+            completed months.
+          </p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            {
+              label: "New users",
+              current: lastCompletedMonth?.new_users,
+              previous: previousCompletedMonth?.new_users,
+              change: userChange,
+            },
+            {
+              label: "New enrollments",
+              current: lastCompletedMonth?.new_enrollments,
+              previous: previousCompletedMonth?.new_enrollments,
+              change: enrollmentChange,
+            },
+          ].map(({ label, current, previous, change }) => {
+            const TrendIcon = change === null ? null : change >= 0 ? TrendingUp : TrendingDown;
+            const comparisonLabel =
+              change === null
+                ? previous === 0 && current !== undefined && current > 0
+                  ? `New activity in ${lastCompletedMonth ? formatMonth(lastCompletedMonth.month) : "latest month"}`
+                  : "Not enough data to compare"
+                : `${change > 0 ? "+" : ""}${change}% vs. ${
+                    previousCompletedMonth
+                      ? formatMonth(previousCompletedMonth.month)
+                      : "previous month"
+                  }`;
+            return (
+              <article
+                key={label}
+                className="rounded-2xl border border-border bg-card p-5 shadow-sm"
+              >
+                <p className="text-xs font-medium text-muted-foreground">{label}</p>
+                <p className="mt-2 text-2xl font-semibold tracking-tight">
+                  {current === undefined ? "—" : formatNumber(current)}
+                </p>
+                <p
+                  className={`mt-2 inline-flex items-center gap-1 text-xs font-medium ${
+                    change === null
+                      ? "text-muted-foreground"
+                      : change > 0
+                        ? "text-emerald-700 dark:text-emerald-300"
+                        : change < 0
+                          ? "text-amber-700 dark:text-amber-300"
+                          : "text-muted-foreground"
+                  }`}
+                >
+                  {TrendIcon && <TrendIcon className="h-3.5 w-3.5" aria-hidden="true" />}
+                  {comparisonLabel}
+                </p>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  {lastCompletedMonth ? formatMonth(lastCompletedMonth.month) : "Completed month"}
+                </p>
+              </article>
+            );
+          })}
+          {[
+            { label: "Next month · new users", estimate: estimateNextMonth("new_users") },
+            { label: "Next month · enrollments", estimate: estimateNextMonth("new_enrollments") },
+          ].map(({ label, estimate }) => (
+            <article key={label} className="rounded-2xl border border-primary/20 bg-primary/5 p-5">
+              <p className="text-xs font-medium text-muted-foreground">{label}</p>
+              <p className="mt-2 text-2xl font-semibold tracking-tight">
+                {estimate === null ? "—" : formatNumber(estimate)}
+              </p>
+              <p className="mt-2 text-xs text-muted-foreground">
+                {estimate === null
+                  ? "Three completed months of history are needed."
+                  : `${formatMonthYear(nextMonth)} run-rate estimate`}
+              </p>
+            </article>
+          ))}
+        </div>
+      </section>
+
       <section className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(260px,1fr)]">
         <div className="rounded-2xl border border-border bg-card p-5 sm:p-6">
           <div>
-            <h2 className="font-semibold">Monthly activity</h2>
+            <h2 className="font-semibold">Monthly platform activity</h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              New users, enrollments, quiz attempts, and certificates for the last 12 months.
+              New users, enrollments, quiz attempts, and certificates across the last 12 months.
             </p>
           </div>
-          <div
-            role="img"
-            aria-label="Monthly activity chart"
-            className="mt-6 grid h-48 grid-cols-12 items-end gap-1 sm:gap-2"
-          >
-            {analytics.monthly_activity.map((month) => (
-              <div key={month.month} className="flex h-full min-w-0 flex-col justify-end">
-                <div className="flex h-full items-end justify-center gap-px border-b border-border">
-                  {activitySeries.map(({ key, label, color }) => {
-                    const value = month[key];
-                    return (
-                      <div
-                        key={key}
-                        title={`${label}: ${formatNumber(value)}`}
-                        className={`w-1/4 rounded-t-sm ${color}`}
-                        style={{
-                          height: value ? `${Math.max(3, (value / maximumActivity) * 100)}%` : 0,
-                        }}
-                      />
-                    );
-                  })}
-                </div>
-                <span className="mt-2 truncate text-center text-[10px] text-muted-foreground">
-                  {formatMonth(month.month)}
-                </span>
-              </div>
-            ))}
-          </div>
-          <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2">
-            {activitySeries.map(({ key, label, color }) => (
-              <span
-                key={key}
-                className="inline-flex items-center gap-2 text-xs text-muted-foreground"
-              >
-                <span className={`h-2.5 w-2.5 rounded-sm ${color}`} aria-hidden="true" />
-                {label}
-              </span>
-            ))}
-          </div>
+          {analytics.monthly_activity.length > 0 ? (
+            <div className="mt-5" role="img" aria-label="Monthly platform activity line chart">
+              <ResponsiveContainer width="100%" height={300}>
+                <LineChart
+                  data={analytics.monthly_activity}
+                  margin={{ top: 8, right: 12, bottom: 4, left: -12 }}
+                >
+                  <CartesianGrid stroke="var(--border)" strokeDasharray="4 4" />
+                  <XAxis
+                    dataKey="month"
+                    tickFormatter={formatMonth}
+                    tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                    minTickGap={16}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                    width={42}
+                  />
+                  <Tooltip
+                    labelFormatter={(label) => formatMonth(String(label))}
+                    formatter={(value, name) => [formatNumber(Number(value)), String(name)]}
+                    contentStyle={{
+                      backgroundColor: "var(--card)",
+                      borderColor: "var(--border)",
+                      borderRadius: "0.75rem",
+                    }}
+                  />
+                  <Legend />
+                  {activitySeries.map(({ key, label, color }) => (
+                    <Line
+                      key={key}
+                      type="monotone"
+                      dataKey={key}
+                      name={label}
+                      stroke={color}
+                      strokeWidth={2}
+                      dot={{ r: 2 }}
+                      activeDot={{ r: 5 }}
+                    />
+                  ))}
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <p className="mt-5 rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+              Monthly activity data will appear here when available.
+            </p>
+          )}
         </div>
 
         <div className="rounded-2xl border border-border bg-card p-5 sm:p-6">

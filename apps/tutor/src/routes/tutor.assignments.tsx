@@ -241,22 +241,22 @@ function TutorAssignments() {
   async function gradeSubmission(assignment: ManagedAssignment, submission: Submission) {
     const scoreText = scores[submission.id] ?? (submission.score == null ? "" : String(submission.score));
     const xpText = xpValues[submission.id] ?? String(submission.xp_value ?? 0);
-    const score = Number(scoreText);
-    const xpValue = Number(xpText);
-    if (
-      !scoreText.trim() ||
-      !xpText.trim() ||
-      !Number.isInteger(score) ||
-      score < 0 ||
-      !Number.isInteger(xpValue) ||
-      xpValue < 0 ||
-      (assignment.totalScore != null && score > assignment.totalScore)
-    ) {
-      setError(
-        assignment.totalScore == null
-          ? "Enter a non-negative whole-number score and XP reward."
-          : `Score must be between 0 and ${assignment.totalScore}; XP must be a non-negative whole number.`,
-      );
+    const score = scoreText.trim() ? Number(scoreText) : undefined;
+    const xpValue = xpText.trim() ? Number(xpText) : undefined;
+    if (score === undefined && xpValue === undefined) {
+      setError("Enter a score or XP reward; leave a field blank to keep its current value.");
+      return;
+    }
+    if (score !== undefined && (!Number.isInteger(score) || score < 0)) {
+      setError("Score must be a non-negative whole number.");
+      return;
+    }
+    if (score !== undefined && assignment.totalScore != null && score > assignment.totalScore) {
+      setError(`Score cannot exceed ${assignment.totalScore}.`);
+      return;
+    }
+    if (xpValue !== undefined && (!Number.isInteger(xpValue) || xpValue < 0)) {
+      setError("XP reward must be a non-negative whole number.");
       return;
     }
     setGradingId(submission.id);
@@ -274,7 +274,18 @@ function TutorAssignments() {
                 ...item,
                 submissions: item.submissions.map((entry) =>
                   entry.id === submission.id
-                    ? { ...entry, ...reviewed, score, xp_value: xpValue }
+                    ? {
+                        ...entry,
+                        ...reviewed,
+                        score:
+                          reviewed.score !== undefined
+                            ? reviewed.score
+                            : (score ?? entry.score),
+                        xp_value:
+                          reviewed.xp_value !== undefined
+                            ? reviewed.xp_value
+                            : (xpValue ?? entry.xp_value),
+                      }
                     : entry,
                 ),
               }
@@ -476,7 +487,7 @@ function TutorAssignments() {
                           </p>
                           <div className="mt-3 flex flex-wrap items-end gap-2">
                             <label className="text-xs font-medium text-gray-600">
-                              Score
+                              Score <span className="font-normal">(blank keeps current)</span>
                               <input
                                 type="number"
                                 min="0"
@@ -488,7 +499,7 @@ function TutorAssignments() {
                               />
                             </label>
                             <label className="text-xs font-medium text-gray-600">
-                              XP reward
+                              XP reward <span className="font-normal">(blank keeps current)</span>
                               <input
                                 type="number"
                                 min="0"

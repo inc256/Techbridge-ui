@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 export function StudentPageSkeleton({
   variant = "list",
 }: {
-  variant?: "list" | "profile" | "table" | "forum" | "chat";
+  variant?: "list" | "profile" | "table" | "assignments" | "forum" | "chat";
 }) {
   if (variant === "chat") {
     return (
@@ -149,21 +149,57 @@ export function StudentPageSkeleton({
             ))}
           </div>
         </div>
-      ) : (
-        <>
-          {variant === "table" && (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[0, 1, 2, 3].map((item) => (
-                <Skeleton key={item} className="h-24 rounded-xl" />
-              ))}
-            </div>
-          )}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {[0, 1, 2, 3, 4, 5].map((item) => (
-              <Skeleton key={item} className="h-48 rounded-xl" />
+      ) : variant === "assignments" ? (
+        <div className="space-y-4">
+          <div className="flex gap-5 border-b border-border pb-3">
+            {[0, 1, 2].map((item) => (
+              <Skeleton key={item} className="h-5 w-28" />
             ))}
           </div>
-        </>
+          {[0, 1, 2].map((item) => (
+            <article
+              key={item}
+              className="flex gap-4 rounded-xl border border-border bg-card p-4 sm:p-5"
+            >
+              <Skeleton className="h-20 w-16 shrink-0 rounded-lg" />
+              <div className="min-w-0 flex-1 space-y-3">
+                <Skeleton className="h-5 w-3/4" />
+                <Skeleton className="h-4 w-1/2" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-9 w-28 rounded-lg" />
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : variant === "table" ? (
+        <div className="overflow-hidden rounded-xl border border-border bg-card">
+          <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row">
+            <Skeleton className="h-10 flex-1 rounded-lg" />
+            <Skeleton className="h-10 w-full rounded-lg sm:w-40" />
+          </div>
+          <div className="hidden grid-cols-[2fr_1fr_1fr_1fr] gap-4 border-b border-border bg-muted/40 px-4 py-3 sm:grid">
+            {[0, 1, 2, 3].map((item) => (
+              <Skeleton key={item} className="h-3 w-3/4" />
+            ))}
+          </div>
+          {[0, 1, 2, 3, 4].map((item) => (
+            <div
+              key={item}
+              className="grid gap-3 border-b border-border px-4 py-4 last:border-b-0 sm:grid-cols-[2fr_1fr_1fr_1fr] sm:items-center sm:gap-4"
+            >
+              <Skeleton className="h-4 w-4/5" />
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-8 w-24 rounded-lg" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {[0, 1, 2, 3, 4, 5].map((item) => (
+            <Skeleton key={item} className="h-48 rounded-xl" />
+          ))}
+        </div>
       )}
     </div>
   );

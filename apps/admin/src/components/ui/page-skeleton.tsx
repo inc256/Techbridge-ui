@@ -1,6 +1,7 @@
+import { useRouterState } from "@tanstack/react-router";
 import { Skeleton } from "./skeleton";
 
-type PageSkeletonVariant = "dashboard" | "analytics" | "table" | "rows";
+type PageSkeletonVariant = "dashboard" | "analytics" | "table" | "rows" | "catalog" | "builder" | "form";
 
 type PageSkeletonProps = {
   variant?: PageSkeletonVariant;
@@ -42,13 +43,26 @@ function TableRows({ rows, columns }: { rows: number; columns: number }) {
   );
 }
 
-export function PageSkeleton({
-  variant = "table",
-  rows = 5,
-  columns = 5,
-  summaryCards = 0,
-  filters = true,
-}: PageSkeletonProps) {
+export function PageSkeleton(props: PageSkeletonProps = {}) {
+  const pathname = useRouterState({ select: (state) => state.location.pathname }).replace(/\/+$/, "");
+  const routeVariant: PageSkeletonVariant =
+    pathname === "/admin" || pathname === "/admin/dashboard"
+      ? "dashboard"
+      : pathname === "/admin/reports"
+        ? "analytics"
+        : pathname === "/admin/learning"
+          ? "catalog"
+          : pathname === "/admin/course-builder"
+            ? "builder"
+            : pathname === "/admin/settings"
+              ? "form"
+              : "table";
+  const variant = props.variant ?? routeVariant;
+  const rows = props.rows ?? 5;
+  const columns = props.columns ?? 5;
+  const summaryCards = props.summaryCards ?? 0;
+  const filters = props.filters ?? true;
+
   if (variant === "rows") {
     return (
       <div className="space-y-3 p-4" aria-busy="true" aria-label="Loading content">
@@ -105,6 +119,85 @@ export function PageSkeleton({
           </div>
           <TableRows rows={rows} columns={columns} />
         </section>
+      </div>
+    );
+  }
+
+  if (variant === "catalog") {
+    return (
+      <div
+        className="mx-auto w-full max-w-[1400px] space-y-6 px-3 sm:px-4 md:px-6 lg:px-8"
+        aria-busy="true"
+        aria-label="Loading course catalog"
+      >
+        <header className="space-y-2">
+          <Skeleton className="h-8 w-64" />
+          <Skeleton className="h-4 w-96 max-w-full" />
+        </header>
+        <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {[0, 1, 2, 3, 4, 5].map((item) => (
+            <article key={item} className="overflow-hidden rounded-xl border border-border bg-card">
+              <Skeleton className="aspect-video w-full rounded-none" />
+              <div className="space-y-3 p-4">
+                <Skeleton className="h-5 w-3/4" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-9 w-28 rounded-lg" />
+              </div>
+            </article>
+          ))}
+        </section>
+      </div>
+    );
+  }
+
+  if (variant === "builder") {
+    return (
+      <div
+        className="mx-auto w-full max-w-[1200px] space-y-5 px-3 pb-24 sm:px-4 lg:px-8"
+        aria-busy="true"
+        aria-label="Loading course builder"
+      >
+        <Skeleton className="h-5 w-32" />
+        <div className="flex gap-2 overflow-hidden rounded-xl border border-border bg-card p-2">
+          {[0, 1, 2, 3, 4].map((item) => (
+            <Skeleton key={item} className="h-10 w-32 shrink-0 rounded-lg" />
+          ))}
+        </div>
+        <section className="grid gap-4 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 sm:p-7">
+          {[0, 1, 2, 3, 4, 5].map((item) => (
+            <div key={item} className="space-y-2">
+              <Skeleton className="h-4 w-28" />
+              <Skeleton className="h-11 w-full rounded-lg" />
+            </div>
+          ))}
+        </section>
+      </div>
+    );
+  }
+
+  if (variant === "form") {
+    return (
+      <div
+        className="mx-auto w-full max-w-[1000px] space-y-6 px-3 sm:px-4 md:px-6 lg:px-8"
+        aria-busy="true"
+        aria-label="Loading settings"
+      >
+        <header className="space-y-2">
+          <Skeleton className="h-8 w-56" />
+          <Skeleton className="h-4 w-80 max-w-full" />
+        </header>
+        <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
+          <section className="space-y-4 rounded-xl border border-border bg-card p-5">
+            {[0, 1, 2, 3, 4].map((item) => (
+              <Skeleton key={item} className="h-11 w-full rounded-lg" />
+            ))}
+          </section>
+          <section className="space-y-4 rounded-xl border border-border bg-card p-5">
+            {[0, 1, 2].map((item) => (
+              <Skeleton key={item} className="h-16 w-full rounded-lg" />
+            ))}
+          </section>
+        </div>
       </div>
     );
   }

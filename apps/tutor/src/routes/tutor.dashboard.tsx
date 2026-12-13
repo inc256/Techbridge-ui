@@ -2,17 +2,30 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   AlertCircle,
   ArrowRight,
-  TrendingUp,
+  BarChart3,
+  BookOpen,
   CircleCheck,
-  Clock3,
-  Clipboard,
+  ClipboardCheck,
+  MessageCircle,
   Plus,
+  TrendingUp,
+  Users,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { CourseThumb } from "@/components/course-thumb";
 import { logDashboardTiming } from "../../../api-timing";
 import { getPublishedTutorCourses, getTutorAnalytics, type Course } from "@/lib/api";
-import { Skeleton } from "@/components/ui/skeleton";
+import { TutorDashboardSkeleton } from "@/components/tutor-page-skeleton";
 import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/tutor/dashboard")({
@@ -20,76 +33,120 @@ export const Route = createFileRoute("/tutor/dashboard")({
   pendingComponent: TutorDashboardSkeleton,
 });
 
-function TutorDashboardSkeleton() {
-  return (
-    <div
-      className="tutor-dashboard-skeleton mx-auto w-full max-w-[1200px] px-1 pb-24 sm:px-2 lg:pb-8"
-      aria-busy="true"
-      aria-label="Loading tutor dashboard"
-    >
-      <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
-        <div className="space-y-3">
-          <Skeleton className="h-9 w-80 max-w-full sm:h-12 sm:w-[520px]" />
-          <Skeleton className="h-4 w-[520px] max-w-[85%]" />
-        </div>
-        <Skeleton className="hidden h-12 w-52 shrink-0 rounded-full sm:block" />
-      </header>
-      <section className="mb-6 grid grid-cols-2 gap-3 sm:mb-10 sm:grid-cols-4 sm:gap-5">
-        {[0, 1, 2, 3].map((item) => (
-          <article
-            key={item}
-            className="flex min-h-[112px] flex-col justify-between rounded-xl border border-border bg-card p-4"
-          >
-            <div className="flex items-start justify-between">
-              <Skeleton className="h-8 w-14" />
-              <Skeleton className="h-6 w-6 rounded-full" />
-            </div>
-            <Skeleton className="mt-2 h-4 w-[70%]" />
-          </article>
-        ))}
-      </section>
-      <section className="overflow-hidden rounded-xl border border-border bg-card">
-        <div className="border-b border-border px-4 py-4 sm:px-6 sm:py-5">
-          <Skeleton className="h-5 w-40" />
-        </div>
-        {[0, 1, 2].map((item) => (
-          <div
-            key={item}
-            className="flex items-center border-b border-border px-4 py-4 last:border-b-0 sm:px-6 sm:py-5"
-          >
-            <Skeleton className="mr-3 h-[70px] w-[70px] shrink-0 rounded-lg sm:mr-5 sm:h-[65px] sm:w-[100px]" />
-            <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton className="h-5 w-[55%]" />
-              <Skeleton className="h-3.5 w-[30%]" />
-              <Skeleton className="h-5 w-20 rounded" />
-            </div>
-            <Skeleton className="ml-3 h-4 w-4 rounded" />
-          </div>
-        ))}
-      </section>
-    </div>
-  );
+type TutorCourseMetric = {
+  courseId: string;
+  enrollments: number;
+  completed: number;
+  averageProgress: number;
+};
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+}
+
+function readMetricNumber(record: Record<string, unknown>, ...keys: string[]): number {
+  for (const key of keys) {
+    const value = record[key];
+    if (value === null || value === undefined || value === "") continue;
+    const number = Number(value);
+    if (Number.isFinite(number)) return Math.max(0, number);
+  }
+  return 0;
+}
+
+function readCourseMetrics(value: unknown, courses: Course[]): TutorCourseMetric[] {
+  const analytics = asRecord(value);
+  const records = Array.isArray(analytics.course_metrics) ? analytics.course_metrics : [];
+  const courseIds = new Set(courses.map((course) => course.id));
+
+  return records.flatMap((item) => {
+    const record = asRecord(item);
+    const course = asRecord(record.course);
+    const courseId = String(record.course_id ?? record.course_id_id ?? course.id ?? "");
+    if (!courseId || !courseIds.has(courseId)) return [];
+
+    return [
+      {
+        courseId,
+        enrollments: readMetricNumber(
+          record,
+          "enrollment_count",
+          "students_enrolled",
+          "enrolled_students",
+        ),
+        completed: readMetricNumber(
+          record,
+          "completed_count",
+          "students_completed",
+          "completed_students",
+        ),
+        averageProgress: Math.min(100, readMetricNumber(record, "average_progress_percent")),
+      },
+    ];
+  });
 }
 
 export function TutorDashboard() {
   const { user, isLoading: authLoading } = useAuth();
   const [courses, setCourses] = useState<Course[]>([]);
-  const [totalStudents, setTotalStudents] = useState(0);
+  const [courseMetrics, setCourseMetrics] = useState<TutorCourseMetric[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good Morning" : hour < 18 ? "Good Afternoon" : "Good Evening";
+  const publishedCourses = courses.filter((course) => course.status?.toLowerCase() === "published");
+  const enrollmentCount = courseMetrics.reduce((total, metric) => total + metric.enrollments, 0);
+  const completedCount = courseMetrics.reduce((total, metric) => total + metric.completed, 0);
+  const progressMetrics = courseMetrics.filter((metric) => metric.enrollments > 0);
+  const averageProgress =
+    enrollmentCount > 0
+      ? Math.round(
+          progressMetrics.reduce(
+            (total, metric) => total + metric.averageProgress * metric.enrollments,
+            0,
+          ) / enrollmentCount,
+        )
+      : null;
+  const metricsByCourse = new Map(courseMetrics.map((metric) => [metric.courseId, metric]));
+  const coursesToWatch = publishedCourses
+    .map((course) => ({ course, metric: metricsByCourse.get(course.id) }))
+    .filter((entry): entry is { course: Course; metric: TutorCourseMetric } =>
+      Boolean(entry.metric && entry.metric.enrollments > 0),
+    )
+    .sort((a, b) => a.metric.averageProgress - b.metric.averageProgress)
+    .slice(0, 4);
+  const progressChartData = publishedCourses.flatMap((course) => {
+    const metric = metricsByCourse.get(course.id);
+    if (!metric || metric.enrollments === 0) return [];
+    return [
+      {
+        course: course.title.length > 20 ? `${course.title.slice(0, 18)}…` : course.title,
+        averageProgress: metric.averageProgress,
+        completionRate: Math.min(100, Math.round((metric.completed / metric.enrollments) * 100)),
+      },
+    ];
+  });
   const stats = [
     {
-      value: String(
-        courses.filter((course) => course.status?.toLowerCase() === "published").length,
-      ),
+      value: String(publishedCourses.length),
       label: "Published Courses",
+      icon: BookOpen,
+    },
+    {
+      value: courseMetrics.length ? String(enrollmentCount) : "—",
+      label: "Course Enrollments",
+      icon: Users,
+    },
+    {
+      value: averageProgress === null ? "—" : `${averageProgress}%`,
+      label: "Average Progress",
+      icon: TrendingUp,
+    },
+    {
+      value: courseMetrics.length ? String(completedCount) : "—",
+      label: "Completed Enrollments",
       icon: CircleCheck,
     },
-    { value: loading ? "—" : String(totalStudents), label: "Total Students", icon: Clock3 },
-    { value: "—", suffix: "of 5", label: "Average Rating", icon: Clipboard },
-    { value: "—", label: "Total Earnings", icon: TrendingUp },
   ];
 
   useEffect(() => {
@@ -110,22 +167,7 @@ export function TutorDashboard() {
       .then(([items, analytics]) => {
         if (!active) return;
         setCourses(items);
-        const metrics = Array.isArray(analytics?.course_metrics) ? analytics.course_metrics : [];
-        const ownedCourseIds = new Set(items.map((course) => course.id));
-        const ownedMetrics = metrics.filter((metric: any) => {
-          const metricCourse = metric?.course ?? {};
-          const metricCourseId = String(
-            metric.course_id ?? metric.course_id_id ?? metricCourse.id ?? "",
-          );
-          return Boolean(metricCourseId) && ownedCourseIds.has(metricCourseId);
-        });
-        const summedStudents = ownedMetrics.reduce((total: number, metric: any) => {
-          const count = Number(
-            metric.enrollment_count ?? metric.students_enrolled ?? metric.enrolled_students ?? 0,
-          );
-          return total + (Number.isFinite(count) ? count : 0);
-        }, 0);
-        setTotalStudents(summedStudents);
+        setCourseMetrics(readCourseMetrics(analytics, items));
       })
       .catch((cause: unknown) => {
         if (active) setError(cause instanceof Error ? cause.message : "Could not load courses.");
@@ -190,10 +232,179 @@ export function TutorDashboard() {
         ))}
       </section>
 
+      <section
+        className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+        aria-label="Teaching shortcuts"
+      >
+        {[
+          {
+            to: "/tutor/assignments" as const,
+            label: "Review assignments",
+            detail: "Grade learner submissions",
+            icon: ClipboardCheck,
+          },
+          {
+            to: "/tutor/students" as const,
+            label: "Support students",
+            detail: "Check learner progress",
+            icon: Users,
+          },
+          {
+            to: "/tutor/forum" as const,
+            label: "Join discussions",
+            detail: "Answer course questions",
+            icon: MessageCircle,
+          },
+          {
+            to: "/tutor/analytics" as const,
+            label: "View analytics",
+            detail: "Track course performance",
+            icon: BarChart3,
+          },
+        ].map(({ to, label, detail, icon: Icon }) => (
+          <Link
+            key={label}
+            to={to}
+            className="group flex items-center gap-3 rounded-xl border border-[#e5e7eb] bg-white p-4 shadow-sm transition hover:border-primary/40 hover:bg-[#f9fafb] dark:border-[#293b30] dark:bg-[#111b16] dark:hover:bg-[#17251d]"
+          >
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+              <Icon className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold text-foreground">{label}</span>
+              <span className="mt-0.5 block truncate text-xs text-muted-foreground">{detail}</span>
+            </span>
+            <ArrowRight
+              className="h-4 w-4 shrink-0 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-primary"
+              aria-hidden="true"
+            />
+          </Link>
+        ))}
+      </section>
+
+      <section className="mb-6 rounded-xl border border-[#e5e7eb] bg-white p-4 shadow-sm dark:border-[#293b30] dark:bg-[#111b16] sm:p-5">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-[#1a4d2e] dark:text-[#a7d8ae] sm:text-lg">
+              Course progress
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+              See where learners may need more guidance.
+            </p>
+          </div>
+          <Link
+            to="/tutor/analytics"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline sm:text-sm"
+          >
+            Full analytics <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+        {progressChartData.length > 0 && (
+          <div
+            className="mb-5 rounded-lg border border-border p-3 sm:p-4"
+            role="img"
+            aria-label="Bar chart comparing average learner progress and course completion rates"
+          >
+            <ResponsiveContainer width="100%" height={280}>
+              <BarChart
+                data={progressChartData}
+                margin={{ top: 8, right: 12, bottom: 30, left: 0 }}
+              >
+                <CartesianGrid stroke="var(--border)" strokeDasharray="4 4" vertical={false} />
+                <XAxis
+                  dataKey="course"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
+                  interval={0}
+                  angle={-18}
+                  textAnchor="end"
+                  height={52}
+                />
+                <YAxis
+                  domain={[0, 100]}
+                  tickFormatter={(value: number) => `${value}%`}
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
+                  width={44}
+                />
+                <Tooltip
+                  formatter={(value, name) => [`${Number(value)}%`, String(name)]}
+                  cursor={{ fill: "var(--secondary)", opacity: 0.5 }}
+                />
+                <Legend verticalAlign="top" height={28} />
+                <Bar
+                  dataKey="averageProgress"
+                  name="Average progress"
+                  fill="var(--primary)"
+                  radius={[4, 4, 0, 0]}
+                  maxBarSize={28}
+                />
+                <Bar
+                  dataKey="completionRate"
+                  name="Completed"
+                  fill="#60a5fa"
+                  radius={[4, 4, 0, 0]}
+                  maxBarSize={28}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+        {coursesToWatch.length > 0 ? (
+          <div className="grid gap-3 md:grid-cols-2">
+            {coursesToWatch.map(({ course, metric }) => (
+              <Link
+                key={course.id}
+                to="/tutor/builder"
+                search={{ courseId: course.id }}
+                className="rounded-lg border border-border p-3 transition hover:border-primary/40 hover:bg-secondary/20"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <span className="min-w-0 truncate text-sm font-medium">{course.title}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {metric.averageProgress}% avg.
+                  </span>
+                </div>
+                <div
+                  className="mt-3 h-2 overflow-hidden rounded-full bg-secondary"
+                  role="progressbar"
+                  aria-label={`${course.title} average learner progress`}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={metric.averageProgress}
+                >
+                  <div
+                    className="h-full rounded-full bg-primary transition-[width]"
+                    style={{ width: `${metric.averageProgress}%` }}
+                  />
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {metric.enrollments} enrollments · {metric.completed} completed
+                </p>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-lg border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground">
+            Learner progress will appear here as students enroll in your published courses.
+          </p>
+        )}
+      </section>
+
       <section className="overflow-hidden rounded-xl border border-[#e5e7eb] bg-white dark:border-[#293b30] dark:bg-[#111b16]">
-        <h2 className="border-b border-[#e5e7eb] px-4 py-4 text-base font-medium text-[#1a4d2e] dark:border-[#293b30] dark:text-[#a7d8ae] sm:px-6 sm:py-5 sm:text-[1.2rem]">
-          Published Courses
-        </h2>
+        <div className="flex items-center justify-between gap-3 border-b border-[#e5e7eb] px-4 py-4 dark:border-[#293b30] sm:px-6 sm:py-5">
+          <h2 className="text-base font-medium text-[#1a4d2e] dark:text-[#a7d8ae] sm:text-[1.2rem]">
+            Published Courses
+          </h2>
+          <Link
+            to="/tutor/analytics"
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary hover:underline sm:text-sm"
+          >
+            View analytics <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </div>
 
         <div>
           {loading && (
@@ -234,8 +445,13 @@ export function TutorDashboard() {
                 <h3 className="truncate text-[0.95rem] font-semibold text-[#111827] dark:text-white sm:text-[1.1rem]">
                   {course.title}
                 </h3>
-                <p className="mt-1 mb-[6px] text-xs text-[#6b7280] dark:text-[#a6b8aa] sm:text-[0.9rem] sm:mb-2">
+                <p className="mt-1 text-xs text-[#6b7280] dark:text-[#a6b8aa] sm:text-[0.9rem]">
                   By {course.instructor}
+                </p>
+                <p className="mt-1.5 text-xs text-[#6b7280] dark:text-[#a6b8aa]">
+                  {metricsByCourse.has(course.id)
+                    ? `${metricsByCourse.get(course.id)?.enrollments ?? 0} enrollments · ${Math.round(metricsByCourse.get(course.id)?.averageProgress ?? 0)}% average progress`
+                    : "No learner activity yet"}
                 </p>
                 <span
                   className={

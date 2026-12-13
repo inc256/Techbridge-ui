@@ -875,13 +875,13 @@ export async function getAdminAssignmentTotalScore(assignmentId: string): Promis
 
 export async function gradeAdminAssignmentSubmission(
   submissionId: string,
-  score: number,
+  score?: number,
   xpValue?: number,
 ) {
   return apiRequest<unknown>(`/assignment-submissions/${encodeURIComponent(submissionId)}/`, {
     method: "PATCH",
     body: JSON.stringify({
-      score,
+      ...(score === undefined ? {} : { score }),
       ...(xpValue === undefined ? {} : { xp_value: xpValue }),
     }),
   });

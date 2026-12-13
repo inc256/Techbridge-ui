@@ -1,17 +1,40 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { getApiBaseUrl } from "../../../api-base";
 
 const SUPABASE_THUMBNAIL_PREFIX = "https://fsncymdbnxvcmnogzixt.supabase.co/storage/v1/object/public/Course_Thumbnails/courses/thumbnails/";
+const API_BASE = getApiBaseUrl();
+
 export function resolveCourseThumbnail(value?: unknown) {
-  const thumbnail = typeof value === "string"
-    ? value.trim()
-    : typeof value === "object" && value !== null
-      ? String((value as { url?: unknown; path?: unknown; file?: unknown; name?: unknown }).url
-        ?? (value as { path?: unknown }).path
-        ?? (value as { file?: unknown }).file
-        ?? (value as { name?: unknown }).name
-        ?? "").trim()
-      : "";
+  const record =
+    typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
+  const thumbnail =
+    typeof value === "string"
+      ? value.trim()
+      : String(record?.url ?? record?.path ?? record?.file ?? record?.name ?? "").trim();
   if (!thumbnail) return null;
+
+  const legacyStorageUrl = thumbnail.match(
+    /^https?:\/\/[^/]+\/storage\/v1\/(?:object\/public\/media|s3\/media)\/courses\/thumbnails\/(.+)$/i,
+  );
+  if (legacyStorageUrl) return `${SUPABASE_THUMBNAIL_PREFIX}${legacyStorageUrl[1]}`;
+  if (thumbnail.startsWith(SUPABASE_THUMBNAIL_PREFIX)) return thumbnail;
+  if (/^https?:\/\//i.test(thumbnail)) {
+    try {
+      const url = new URL(thumbnail);
+      return url.protocol === "http:" || url.protocol === "https:" ? thumbnail : null;
+    } catch {
+      return null;
+    }
+  }
+  if (/^(?:blob:|data:image\/)/i.test(thumbnail)) return thumbnail;
+  if (/^\/?(?:media|api\/)/i.test(thumbnail)) {
+    const origin = API_BASE.startsWith("/")
+      ? typeof window === "undefined"
+        ? ""
+        : window.location.origin
+      : new URL(API_BASE).origin;
+    return `${origin}/${thumbnail.replace(/^\/+/, "")}`;
+  }
 
   const filename = thumbnail
     .split(/[?#]/, 1)[0]
@@ -24,6 +47,7 @@ export function resolveCourseThumbnail(value?: unknown) {
   try {
     decodedFilename = decodeURIComponent(filename);
   } catch {
+    decodedFilename = filename;
   }
   return `${SUPABASE_THUMBNAIL_PREFIX}${encodeURIComponent(decodedFilename)}`;
 }
@@ -32,19 +56,15 @@ export function resolveCourseThumbnail(value?: unknown) {
 export function CourseThumb({ variant, color = "#15803D", thumbnail, title, className }: { variant: string; color?: string; thumbnail?: string | null; title?: string; className?: string }) {
   const bg = typeof color === "string" && color.trim() ? color.trim() : "#15803D";
   const safeThumbnail = resolveCourseThumbnail(thumbnail);
-  const [thumbnailFailed, setThumbnailFailed] = useState(false);
-
-  useEffect(() => {
-    setThumbnailFailed(false);
-  }, [safeThumbnail]);
-  const showThumbnail = Boolean(safeThumbnail && !thumbnailFailed);
+  const [failedThumbnail, setFailedThumbnail] = useState<string | null>(null);
+  const showThumbnail = Boolean(safeThumbnail && failedThumbnail !== safeThumbnail);
 
   return (
     <div
       className={`relative w-full overflow-hidden ${className ?? "aspect-[16/10]"}`}
       style={{ backgroundColor: bg }}
     >
-      {showThumbnail ? <img src={safeThumbnail ?? undefined} alt={title ?? "Course thumbnail"} onError={() => setThumbnailFailed(true)} className="absolute inset-0 h-full w-full object-cover" /> : null}
+      {showThumbnail ? <img src={safeThumbnail ?? undefined} alt={title ?? "Course thumbnail"} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailedThumbnail(safeThumbnail)} className="absolute inset-0 h-full w-full object-cover" /> : null}
       {!showThumbnail && <svg viewBox="0 0 400 250" className="absolute inset-0 h-full w-full opacity-90">
         {variant === "network" && (
           <g stroke="white" strokeOpacity="0.35" fill="none">

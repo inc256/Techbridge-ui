@@ -41,8 +41,7 @@ import { useState, type CSSProperties, type ReactNode, useRef, useEffect } from 
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeSelect } from "@/components/theme-provider";
 import { countryFlagUrl } from "../../../countries";
-import { StudentDashboardSkeleton } from "@/components/student-dashboard-skeleton";
-import { StudentCoursesSkeleton } from "@/components/student-courses-skeleton";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
 
 export type NavItem = {
   label: string;
@@ -144,13 +143,26 @@ export function PortalShell({
     if (path.length > 1 && path.endsWith("/")) return path.slice(0, -1);
     return path;
   };
+  const normalizedPath = normalizePath(pathname);
 
   const isActiveItem = (to: string) => {
-    const currentPath = normalizePath(pathname);
+    const currentPath = normalizedPath;
     const targetPath = normalizePath(to);
     if (currentPath === targetPath) return true;
     return currentPath.startsWith(`${targetPath}/`);
   };
+  const activeNavItems = (navSections ? navSections.flatMap((section) => section.items) : nav)
+    .filter((item) => isActiveItem(item.to))
+    .sort((a, b) => normalizePath(b.to).length - normalizePath(a.to).length);
+  const routeTitle = normalizedPath.match(/^\/student\/course\/[^/]+$/)
+    ? "Course details"
+    : normalizedPath.match(/^\/student\/study\/[^/]+$/)
+      ? "Course study"
+      : (normalizedPath.split("/").filter(Boolean).at(-1)?.replace(/[-_]/g, " ") ?? title).replace(
+          /\b\w/g,
+          (character) => character.toUpperCase(),
+        );
+  const activeTabTitle = activeNavItems[0]?.label ?? routeTitle;
 
   // Accent color configurations
   const accentColors = {
@@ -627,7 +639,7 @@ export function PortalShell({
             <h1
               className={`truncate text-base font-semibold sm:text-lg ${accent === "student" ? "text-white" : "text-gray-900 dark:text-white"}`}
             >
-              {title}
+              {activeTabTitle}
             </h1>
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
@@ -726,25 +738,15 @@ export function PortalShell({
           </div>
         </header>
         <div className="relative">
-          {isNavigating &&
-            (accent === "student" &&
-            (isStudentDashboard ||
-              isStudentExplore ||
-              pathname.replace(/\/$/, "") === "/student") ? (
-              <div
-                className="absolute inset-0 z-20 min-h-[calc(100vh-4rem)] overflow-hidden bg-card"
-                role="status"
-                aria-live="polite"
-              >
-                {isStudentExplore ? <StudentCoursesSkeleton /> : <StudentDashboardSkeleton />}
-              </div>
-            ) : (
-              <div
-                className="absolute inset-0 z-20 min-h-[calc(100vh-4rem)] bg-gray-50/80 backdrop-blur-[2px] dark:bg-gray-900/80"
-                role="status"
-                aria-live="polite"
-              />
-            ))}
+          {isNavigating && (
+            <div
+              className="absolute inset-0 z-20 min-h-[calc(100vh-4rem)] overflow-hidden bg-card"
+              role="status"
+              aria-live="polite"
+            >
+              <PageSkeleton />
+            </div>
+          )}
           <main
             className={`${
               isStudentDashboard

@@ -1,9 +1,34 @@
+import { useState } from "react";
+import { getApiBaseUrl } from "../../../api-base";
+
 const SUPABASE_THUMBNAIL_PREFIX = "https://fsncymdbnxvcmnogzixt.supabase.co/storage/v1/object/public/Course_Thumbnails/courses/thumbnails/";
+const API_BASE = getApiBaseUrl();
 
 export function resolveCourseThumbnail(value?: string | null) {
   const thumbnail = typeof value === "string" ? value.trim() : "";
   if (!thumbnail) return null;
+  const legacyStorageUrl = thumbnail.match(
+    /^https?:\/\/[^/]+\/storage\/v1\/(?:object\/public\/media|s3\/media)\/courses\/thumbnails\/(.+)$/i,
+  );
+  if (legacyStorageUrl) return `${SUPABASE_THUMBNAIL_PREFIX}${legacyStorageUrl[1]}`;
   if (thumbnail.startsWith(SUPABASE_THUMBNAIL_PREFIX)) return thumbnail;
+  if (/^https?:\/\//i.test(thumbnail)) {
+    try {
+      const url = new URL(thumbnail);
+      return url.protocol === "http:" || url.protocol === "https:" ? thumbnail : null;
+    } catch {
+      return null;
+    }
+  }
+  if (/^(?:blob:|data:image\/)/i.test(thumbnail)) return thumbnail;
+  if (/^\/?(?:media|api\/)/i.test(thumbnail)) {
+    const origin = API_BASE.startsWith("/")
+      ? typeof window === "undefined"
+        ? ""
+        : window.location.origin
+      : new URL(API_BASE).origin;
+    return `${origin}/${thumbnail.replace(/^\/+/, "")}`;
+  }
 
   const filename = thumbnail
     .split(/[?#]/, 1)[0]
@@ -12,20 +37,28 @@ export function resolveCourseThumbnail(value?: string | null) {
     .pop();
   if (!filename) return null;
 
-  return `${SUPABASE_THUMBNAIL_PREFIX}${encodeURIComponent(filename)}`;
+  let decodedFilename = filename;
+  try {
+    decodedFilename = decodeURIComponent(filename);
+  } catch {
+    decodedFilename = filename;
+  }
+  return `${SUPABASE_THUMBNAIL_PREFIX}${encodeURIComponent(decodedFilename)}`;
 }
 
 // Abstract, elegant SVG course thumbnails — no external assets.
 export function CourseThumb({ variant, color, thumbnail, title, className }: { variant: string; color: string; thumbnail?: string | null; title?: string; className?: string }) {
   const bg = color;
   const safeThumbnail = resolveCourseThumbnail(thumbnail);
+  const [failedThumbnail, setFailedThumbnail] = useState<string | null>(null);
+  const showThumbnail = Boolean(safeThumbnail && failedThumbnail !== safeThumbnail);
   return (
     <div
       className={`relative w-full overflow-hidden ${className ?? "aspect-[16/10]"}`}
       style={{ backgroundColor: bg }}
     >
-      {safeThumbnail ? <img src={safeThumbnail} alt={title ?? "Course thumbnail"} className="absolute inset-0 h-full w-full object-cover" /> : null}
-      {!safeThumbnail && <svg viewBox="0 0 400 250" className="absolute inset-0 h-full w-full opacity-90">
+      {showThumbnail ? <img src={safeThumbnail ?? undefined} alt={title ?? "Course thumbnail"} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailedThumbnail(safeThumbnail)} className="absolute inset-0 h-full w-full object-cover" /> : null}
+      {!showThumbnail && <svg viewBox="0 0 400 250" className="absolute inset-0 h-full w-full opacity-90">
         {variant === "network" && (
           <g stroke="white" strokeOpacity="0.35" fill="none">
             <circle cx="80" cy="80" r="6" fill="white" fillOpacity="0.9" />

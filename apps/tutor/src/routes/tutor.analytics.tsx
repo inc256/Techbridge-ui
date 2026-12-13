@@ -2,10 +2,12 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { AlertCircle, BarChart3, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CourseThumb } from "@/components/course-thumb";
+import { TutorPageSkeleton } from "@/components/tutor-page-skeleton";
 import { getCourses, getTutorAnalytics, type Course } from "@/lib/api";
 
 export const Route = createFileRoute("/tutor/analytics")({
   component: Analytics,
+  pendingComponent: () => <TutorPageSkeleton variant="analytics" />,
 });
 
 function Analytics() {
@@ -32,6 +34,8 @@ function Analytics() {
       active = false;
     };
   }, []);
+
+  if (loading) return <TutorPageSkeleton variant="analytics" />;
 
   const courseMetrics = Array.isArray(analytics?.course_metrics) ? analytics.course_metrics : [];
   const managedCourseCount = Number(analytics?.courses_managed ?? courseMetrics.length);
@@ -66,29 +70,25 @@ function Analytics() {
       <section className="grid gap-4 sm:grid-cols-3">
         <article className="rounded-xl border border-border bg-card p-5 shadow-sm">
           <p className="text-sm text-muted-foreground">Courses managed</p>
-          <p className="mt-2 text-3xl font-semibold">{loading ? "…" : managedCourseCount}</p>
+          <p className="mt-2 text-3xl font-semibold">{managedCourseCount}</p>
         </article>
         <article className="rounded-xl border border-border bg-card p-5 shadow-sm">
           <p className="text-sm text-muted-foreground">Students enrolled</p>
-          <p className="mt-2 text-3xl font-semibold">{loading ? "…" : studentsEnrolled}</p>
+          <p className="mt-2 text-3xl font-semibold">{studentsEnrolled}</p>
         </article>
         <article className="rounded-xl border border-border bg-card p-5 shadow-sm">
           <p className="text-sm text-muted-foreground">Average lesson progress</p>
           <p className="mt-2 text-3xl font-semibold">
-            {loading
-              ? "…"
-              : courseMetrics.length
-                ? `${Math.round(courseMetrics.reduce((sum: number, metric: any) => sum + Number(metric.average_progress_percent ?? 0), 0) / courseMetrics.length)}%`
-                : "0%"}
+            {courseMetrics.length
+              ? `${Math.round(courseMetrics.reduce((sum: number, metric: any) => sum + Number(metric.average_progress_percent ?? 0), 0) / courseMetrics.length)}%`
+              : "0%"}
           </p>
         </article>
       </section>
 
       <section className="overflow-hidden rounded-xl border border-border bg-card">
         <h2 className="border-b border-border px-5 py-4 font-semibold">Course performance</h2>
-        {loading ? (
-          <p className="px-5 py-8 text-sm text-muted-foreground">Loading course analytics...</p>
-        ) : courseMetrics.length === 0 ? (
+        {courseMetrics.length === 0 ? (
           <p className="px-5 py-8 text-sm text-muted-foreground">
             No course analytics are available yet.
           </p>

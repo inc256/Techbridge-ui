@@ -28,6 +28,7 @@ import {
 import { useState, type ReactNode, useRef, useEffect } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeSelect } from "@/components/theme-provider";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { useAuth } from "@/lib/auth";
 import { countryFlagUrl } from "../../../countries";
 
@@ -113,9 +114,10 @@ export function PortalShell({
     if (path.length > 1 && path.endsWith("/")) return path.slice(0, -1);
     return path;
   };
+  const normalizedPath = normalizePath(pathname);
 
   const isActiveItem = (to: string) => {
-    const currentPath = normalizePath(pathname);
+    const currentPath = normalizedPath;
     const targetPath = normalizePath(to);
     if (currentPath === targetPath) return true;
 
@@ -127,6 +129,17 @@ export function PortalShell({
     if (hasChildItems) return false;
     return currentPath.startsWith(`${targetPath}/`);
   };
+  const activeNavItems = (providedNavSections ?? [])
+    .flatMap((section) => section.items)
+    .filter((item) => isActiveItem(item.to))
+    .sort((a, b) => normalizePath(b.to).length - normalizePath(a.to).length);
+  const routeTitle = normalizedPath.match(/^\/tutor\/learning\/[^/]+$/)
+    ? "Course learning"
+    : (normalizedPath.split("/").filter(Boolean).at(-1)?.replace(/[-_]/g, " ") ?? title).replace(
+        /\b\w/g,
+        (character) => character.toUpperCase(),
+      );
+  const activeTabTitle = activeNavItems[0]?.label ?? routeTitle;
 
   // Get user information with fallbacks
   const getUserInitials = () => {
@@ -438,7 +451,9 @@ export function PortalShell({
             >
               <Menu className="h-4 w-4" />
             </button>
-            <h1 className="truncate text-base sm:text-lg font-semibold text-white">{title}</h1>
+            <h1 className="truncate text-base sm:text-lg font-semibold text-white">
+              {activeTabTitle}
+            </h1>
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
             <div className="student-theme-control">
@@ -499,17 +514,11 @@ export function PortalShell({
         <div className="relative">
           {isNavigating && (
             <div
-              className="absolute inset-0 z-20 flex min-h-[calc(100vh-4rem)] items-start justify-center bg-background/80 pt-20 backdrop-blur-[2px]"
+              className="absolute inset-0 z-20 min-h-[calc(100vh-4rem)] overflow-hidden bg-background"
               role="status"
               aria-live="polite"
             >
-              <div className="sticky top-20 flex items-center gap-3 rounded-xl border border-border bg-card/95 px-4 py-3 text-sm font-medium text-foreground shadow-lg">
-                <span
-                  className="h-4 w-4 animate-spin rounded-full border-2 border-border border-t-primary"
-                  aria-hidden="true"
-                />
-                Loading page...
-              </div>
+              <PageSkeleton />
             </div>
           )}
           <main className="student-mobile-main mx-auto min-h-[calc(100vh-4rem)] max-w-[1400px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">

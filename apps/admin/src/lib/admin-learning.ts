@@ -195,6 +195,38 @@ function readApiItems(payload: unknown, key: string): ApiRecord[] {
   return readRecords(payload, key);
 }
 
+function getCourseOwnerId(course: ApiRecord) {
+  const instructor = asRecord(course.instructor ?? course.tutor);
+  return [
+    course.created_by,
+    course.created_by_id,
+    course.owner_id,
+    course.instructor_id,
+    course.tutor_id,
+    instructor.id,
+  ]
+    .map((owner) =>
+      typeof owner === "object" && owner !== null
+        ? readText(asRecord(owner).id ?? asRecord(owner).user_id)
+        : readText(owner),
+    )
+    .find(Boolean) ?? "";
+}
+
+async function getOwnedAdminCourse(courseId: string) {
+  const payload = asRecord(
+    await apiRequest<unknown>(`/courses/${encodeURIComponent(courseId)}/`),
+  );
+  const course = asRecord(payload.course ?? payload);
+  const profile = await getCurrentUser();
+  const userId = readText(profile?.id);
+  if (!userId) throw new Error("Could not verify your account to edit this course.");
+  if (getCourseOwnerId(course) !== userId) {
+    throw new Error("You can only edit courses you created.");
+  }
+  return course;
+}
+
 export const adminCourseBuilderApi: CourseBuilderApi = {
   getCourseCategories: async () =>
     readApiItems(await apiRequest<unknown>("/categories/"), "categories").map((category) => ({
@@ -202,7 +234,7 @@ export const adminCourseBuilderApi: CourseBuilderApi = {
       name: readText(category.name, "Uncategorized"),
       slug: readText(category.slug),
     })),
-  getCourse: (courseId) => apiRequest<unknown>(`/courses/${encodeURIComponent(courseId)}/`),
+  getCourse: getOwnedAdminCourse,
   getCourseModules: async (courseId) => {
     const payload = await apiRequest<unknown>(`/courses/${encodeURIComponent(courseId)}/modules/`);
     return Promise.all(
@@ -235,11 +267,13 @@ export const adminCourseBuilderApi: CourseBuilderApi = {
       method: "POST",
       body: JSON.stringify(course),
     }),
-  patchCourse: (courseId, data) =>
-    apiRequest<unknown>(`/courses/${encodeURIComponent(courseId)}/`, {
+  patchCourse: async (courseId, data) => {
+    await getOwnedAdminCourse(courseId);
+    return apiRequest<unknown>(`/courses/${encodeURIComponent(courseId)}/`, {
       method: "PATCH",
       body: JSON.stringify(data),
-    }),
+    });
+  },
   createTutorModule: (courseId, data) =>
     apiRequest<unknown>(`/courses/${encodeURIComponent(courseId)}/modules/`, {
       method: "POST",

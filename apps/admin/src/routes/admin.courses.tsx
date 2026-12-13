@@ -12,7 +12,7 @@ import {
   DollarSign,
 } from "lucide-react";
 import { useEffect, useState, useCallback, useRef } from "react";
-import { apiRequest as sharedApiRequest, getCategories } from "@/lib/api";
+import { apiRequest as sharedApiRequest, getCategories, getCurrentUser } from "@/lib/api";
 import { CourseThumb } from "@/components/course-thumb";
 
 export const Route = createFileRoute("/admin/courses")({
@@ -32,6 +32,7 @@ interface Course {
   slug: string;
   title: string;
   instructor: string;
+  ownerId: string;
   category: string;
   category_id: string;
   level: "General" | "Fundamental" | "Intermediate" | "Advanced";
@@ -41,6 +42,7 @@ interface Course {
   certificate: boolean;
   summary: string;
   description: string;
+  thumbnail: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -62,11 +64,25 @@ function normalizeCourseStatus(value: unknown): Course["status"] {
 
 function mapApiCourse(course: any, categories: Category[]): Course {
   const categoryId = course.category_id || course.category?.id || "";
+  const ownerCandidates = [
+    course.created_by,
+    course.created_by_id,
+    course.owner_id,
+    course.instructor_id,
+    course.tutor_id,
+    course.instructor?.id,
+    course.tutor?.id,
+  ].map((candidate) =>
+    typeof candidate === "object" && candidate !== null
+      ? String(candidate.id ?? candidate.user_id ?? "").trim()
+      : String(candidate ?? "").trim(),
+  );
   return {
     id: course.id || "",
     slug: course.slug || "",
     title: course.title || "Untitled",
     instructor: course.instructor?.full_name || course.instructor_name || "—",
+    ownerId: ownerCandidates.find(Boolean) ?? "",
     category_id: categoryId,
     category:
       course.category?.name ||
@@ -80,9 +96,11 @@ function mapApiCourse(course: any, categories: Category[]): Course {
     price: Number(course.price || 0),
     summary: course.summary || "",
     description: course.description || "",
+    thumbnail: course.thumbnail_url || course.thumbnail || null,
     created_at: course.created_at || "",
     updated_at: course.updated_at || "",
   };
+
 }
 
 interface Toast {
@@ -195,6 +213,9 @@ function StatCard({
 
 function AdminCourses() {
   const [courses, setCourses] = useState<Course[]>([]);
+  const [currentUserId, setCurrentUserId] = useState("");
+  const canManageCourse = (course: Course) =>
+    Boolean(currentUserId && course.ownerId && course.ownerId === currentUserId);
   const [total, setTotal] = useState(0);
   const [cats, setCats] = useState<Category[]>([]);
   const [busy, setBusy] = useState(true);
@@ -227,12 +248,15 @@ function AdminCourses() {
   const loadData = useCallback(() => {
     setBusy(true);
     setLoadError(null);
-    Promise.all([getFullCourses(), getCategories()])
-      .then(([coursesData, categoriesData]) => {
+    Promise.all([getFullCourses(), getCategories(), getCurrentUser()])
+      .then(([coursesData, categoriesData, profile]) => {
+        const userId = String(profile?.id ?? "").trim();
+        if (!userId) throw new Error("Could not verify your account to manage courses.");
         const enrichedCourses = (coursesData || []).map((course: any) =>
           mapApiCourse(course, categoriesData),
         );
         setCourses(enrichedCourses);
+        setCurrentUserId(userId);
         setTotal(enrichedCourses.length);
         setCats(categoriesData || []);
       })
@@ -259,6 +283,10 @@ function AdminCourses() {
   }, []);
 
   const openEditModal = (course: Course) => {
+    if (!canManageCourse(course)) {
+      showToast("You can only edit courses you created.", false);
+      return;
+    }
     setActive(course);
     setForm({
       title: course.title || "",
@@ -282,6 +310,10 @@ function AdminCourses() {
   };
 
   const saveCourse = async () => {
+    if (!active || !canManageCourse(active)) {
+      showToast("You can only edit courses you created.", false);
+      return;
+    }
     if (!form.title.trim() || !form.summary.trim() || !form.description.trim()) {
       showToast("Title, summary, and description are required", false);
       return;
@@ -310,7 +342,6 @@ function AdminCourses() {
         certificate: form.certificate,
       };
 
-      if (!active) throw new Error("Select a course before saving changes.");
       await updateCourse(active.id, payload);
       showToast("Course updated successfully! ✅");
       loadData();
@@ -325,6 +356,10 @@ function AdminCourses() {
 
   const handleAction = async (action: string, course: Course) => {
     setOpenDropdown(null);
+    if (!canManageCourse(course)) {
+      showToast("You can only manage courses you created.", false);
+      return;
+    }
 
     switch (action) {
       case "edit":
@@ -474,7 +509,7 @@ function AdminCourses() {
             </span>
           </h1>
           <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-0.5 sm:mt-1">
-            Manage course details, publishing, and pricing. The API list includes published courses
+            Edit, publish, and cancel only courses you created. Other courses are visible as read
             only.
           </p>
         </div>
@@ -600,6 +635,8 @@ function AdminCourses() {
                             <CourseThumb
                               variant="network"
                               color="#dcebe4"
+                              thumbnail={course.thumbnail}
+                              title={course.title}
                               className="h-full w-full rounded-lg"
                             />
                           </div>
@@ -647,40 +684,44 @@ function AdminCourses() {
                         </span>
                       </td>
                       <td className="py-3 px-3 sm:py-4 sm:px-4">
-                        <div className="relative" ref={dropdownRef}>
-                          <button
-                            onClick={(e) => toggleDropdown(e, course.id)}
-                            className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-                          >
-                            <MoreHorizontal className="h-4 w-4" />
-                          </button>
-                          {openDropdown === course.id && (
-                            <div className="absolute right-0 mt-1 w-48 bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-gray-200 dark:border-gray-700 py-1 z-50 min-w-[160px]">
-                              <button
-                                onClick={() => handleAction("edit", course)}
-                                className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors text-left"
-                              >
-                                <Edit2 className="h-4 w-4" /> Edit
-                              </button>
-                              {course.status !== "published" && course.status !== "cancelled" && (
+                        {canManageCourse(course) ? (
+                          <div className="relative" ref={dropdownRef}>
+                            <button
+                              onClick={(e) => toggleDropdown(e, course.id)}
+                              className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                            >
+                              <MoreHorizontal className="h-4 w-4" />
+                            </button>
+                            {openDropdown === course.id && (
+                              <div className="absolute right-0 mt-1 w-48 bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-gray-200 dark:border-gray-700 py-1 z-50 min-w-[160px]">
                                 <button
-                                  onClick={() => handleAction("publish", course)}
-                                  className="w-full flex items-center gap-2 px-4 py-2 text-sm text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/20 transition-colors text-left"
-                                >
-                                  <Check className="h-4 w-4" /> Publish
-                                </button>
-                              )}
-                              {course.status !== "cancelled" && (
-                                <button
-                                  onClick={() => handleAction("archive", course)}
+                                  onClick={() => handleAction("edit", course)}
                                   className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors text-left"
                                 >
-                                  <X className="h-4 w-4" /> Cancel
+                                  <Edit2 className="h-4 w-4" /> Edit
                                 </button>
-                              )}
-                            </div>
-                          )}
-                        </div>
+                                {course.status !== "published" && course.status !== "cancelled" && (
+                                  <button
+                                    onClick={() => handleAction("publish", course)}
+                                    className="w-full flex items-center gap-2 px-4 py-2 text-sm text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/20 transition-colors text-left"
+                                  >
+                                    <Check className="h-4 w-4" /> Publish
+                                  </button>
+                                )}
+                                {course.status !== "cancelled" && (
+                                  <button
+                                    onClick={() => handleAction("archive", course)}
+                                    className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors text-left"
+                                  >
+                                    <X className="h-4 w-4" /> Cancel
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-gray-400 dark:text-gray-500">Read only</span>
+                        )}
                       </td>
                     </tr>
                   );

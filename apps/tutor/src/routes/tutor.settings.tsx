@@ -3,10 +3,12 @@ import { useEffect, useState } from "react";
 import { EditableProfileField } from "../../../profile-field";
 import { countryDisplayName } from "../../../countries";
 import { getProfile, updateProfileAvatar, updateProfileField, uploadProfileImage } from "@/lib/api";
+import { StudentPageSkeleton } from "../../../student/src/components/student-page-skeleton";
 import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/tutor/settings")({
   component: TutorSettings,
+  pendingComponent: () => <StudentPageSkeleton variant="profile" />,
 });
 
 interface TutorProfileData {
@@ -35,6 +37,7 @@ const emptyProfile: TutorProfileData = {
 
 function TutorSettings() {
   const { user, setUser } = useAuth();
+  const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState(emptyProfile);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [avatarUploading, setAvatarUploading] = useState(false);
@@ -65,11 +68,16 @@ function TutorSettings() {
       .catch((error: unknown) => {
         console.error("Could not load tutor profile photo:", error);
         if (active) setAvatarError(error instanceof Error ? error.message : "Could not load the profile photo.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
     };
   }, []);
+
+  if (loading) return <StudentPageSkeleton variant="profile" />;
 
   async function saveField(field: string, value: string, key: keyof TutorProfileData) {
     const result = await updateProfileField(field, value);

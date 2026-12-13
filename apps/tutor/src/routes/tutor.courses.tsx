@@ -2,10 +2,12 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { AlertCircle, ChevronRight, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CourseThumb } from "@/components/course-thumb";
+import { TutorPageSkeleton } from "@/components/tutor-page-skeleton";
 import { getTutorCourses, type Course } from "@/lib/api";
 
 export const Route = createFileRoute("/tutor/courses")({
   component: TutorCourses,
+  pendingComponent: () => <TutorPageSkeleton variant="courses" />,
 });
 
 export function TutorCourses() {
@@ -30,6 +32,8 @@ export function TutorCourses() {
     };
   }, []);
 
+  if (loading) return <TutorPageSkeleton variant="courses" />;
+
   return (
     <div className="mx-auto w-full max-w-[1200px] px-1 pb-24 sm:px-2 lg:pb-8">
       <section className="overflow-hidden rounded-xl border border-[#e5e7eb] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.02)] dark:border-[#293b30] dark:bg-[#111b16]">
@@ -51,9 +55,6 @@ export function TutorCourses() {
         </div>
 
         <div>
-          {loading && (
-            <p className="px-4 py-8 text-sm text-[#6b7280] sm:px-[30px]">Loading courses...</p>
-          )}
           {error && (
             <div
               role="alert"

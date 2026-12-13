@@ -213,22 +213,22 @@ function AdminAssignments() {
     const scoreText =
       scores[submission.id] ?? (submission.score == null ? "" : String(submission.score));
     const xpText = xpValues[submission.id] ?? String(submission.xp_value ?? 0);
-    const score = Number(scoreText);
-    const xpValue = Number(xpText);
-    if (
-      !scoreText.trim() ||
-      !xpText.trim() ||
-      !Number.isInteger(score) ||
-      score < 0 ||
-      !Number.isInteger(xpValue) ||
-      xpValue < 0 ||
-      (assignment.total_score != null && score > assignment.total_score)
-    ) {
-      setError(
-        assignment.total_score == null
-          ? "Enter a non-negative whole-number score and XP reward."
-          : `Score must be between 0 and ${assignment.total_score}; XP must be a non-negative whole number.`,
-      );
+    const score = scoreText.trim() ? Number(scoreText) : undefined;
+    const xpValue = xpText.trim() ? Number(xpText) : undefined;
+    if (score === undefined && xpValue === undefined) {
+      setError("Enter a score or XP reward; leave a field blank to keep its current value.");
+      return;
+    }
+    if (score !== undefined && (!Number.isInteger(score) || score < 0)) {
+      setError("Score must be a non-negative whole number.");
+      return;
+    }
+    if (score !== undefined && assignment.total_score != null && score > assignment.total_score) {
+      setError(`Score cannot exceed ${assignment.total_score}.`);
+      return;
+    }
+    if (xpValue !== undefined && (!Number.isInteger(xpValue) || xpValue < 0)) {
+      setError("XP reward must be a non-negative whole number.");
       return;
     }
     setGradingId(submission.id);
@@ -238,7 +238,10 @@ function AdminAssignments() {
         `/assignment-submissions/${encodeURIComponent(submission.id)}/`,
         {
           method: "PATCH",
-          body: JSON.stringify({ score, xp_value: xpValue }),
+          body: JSON.stringify({
+            ...(score === undefined ? {} : { score }),
+            ...(xpValue === undefined ? {} : { xp_value: xpValue }),
+          }),
         },
       );
       const reviewed = response.submission ?? {};
@@ -249,7 +252,18 @@ function AdminAssignments() {
                 ...item,
                 submissions: item.submissions.map((entry) =>
                   entry.id === submission.id
-                    ? { ...entry, ...reviewed, score, xp_value: xpValue }
+                    ? {
+                        ...entry,
+                        ...reviewed,
+                        score:
+                          reviewed.score !== undefined
+                            ? reviewed.score
+                            : (score ?? entry.score),
+                        xp_value:
+                          reviewed.xp_value !== undefined
+                            ? reviewed.xp_value
+                            : (xpValue ?? entry.xp_value),
+                      }
                     : entry,
                 ),
               }
@@ -476,7 +490,7 @@ function AdminAssignments() {
                               max={assignment.total_score ?? undefined}
                               step="1"
                               aria-label={`Score for ${submission.user_name || "learner"}`}
-                              placeholder="Score"
+                              placeholder="Score (blank keeps current)"
                               value={scores[submission.id] ?? (submission.score == null ? "" : String(submission.score))}
                               onChange={(event) =>
                                 setScores((current) => ({ ...current, [submission.id]: event.target.value }))
@@ -489,6 +503,7 @@ function AdminAssignments() {
                                 min="0"
                                 step="1"
                                 aria-label={`XP reward for ${submission.user_name || "learner"}`}
+                                placeholder="XP (blank keeps current)"
                                 value={xpValues[submission.id] ?? String(submission.xp_value ?? 0)}
                                 onChange={(event) =>
                                   setXpValues((current) => ({ ...current, [submission.id]: event.target.value }))

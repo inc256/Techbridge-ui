@@ -1,3 +1,5 @@
+import { Link } from "@tanstack/react-router";
+import { ArrowRight, BookOpenCheck, CheckCircle2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { enrollInCourse, setWeeklyTaskProgress, type StudentEnrollment } from "@/lib/api";
 
@@ -51,6 +53,31 @@ export function WeeklyCoursePlan({ enrollments, onRefresh }: WeeklyCoursePlanPro
   const [busyTask, setBusyTask] = useState<string | null>(null);
   const [retaking, setRetaking] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const totalTasks = enrollments.reduce(
+    (total, enrollment) =>
+      total + enrollment.weeklyPlan.reduce((weekTotal, week) => weekTotal + week.tasks.length, 0),
+    0,
+  );
+  const completedTaskCount = enrollments.reduce(
+    (total, enrollment) =>
+      total +
+      enrollment.weeklyPlan.reduce(
+        (weekTotal, week) =>
+          weekTotal +
+          week.tasks.filter((task) => completedTasks[enrollment.id]?.has(task.id)).length,
+        0,
+      ),
+    0,
+  );
+  const planProgress = totalTasks > 0 ? Math.round((completedTaskCount / totalTasks) * 100) : 0;
+  const coursesWithPlans = enrollments.filter(
+    (enrollment) => enrollment.weeklyPlanTotalWeeks || enrollment.weeklyPlan.length,
+  ).length;
+  const activePlans = enrollments.filter(
+    (enrollment) =>
+      !["completed", "expired"].includes(enrollment.status.toLowerCase()) &&
+      (enrollment.weeklyPlanTotalWeeks || enrollment.weeklyPlan.length),
+  ).length;
 
   useEffect(() => {
     setCompletedTasks(
@@ -204,16 +231,29 @@ export function WeeklyCoursePlan({ enrollments, onRefresh }: WeeklyCoursePlanPro
 
   return (
     <section
-      className="mt-8 rounded-xl border border-border bg-card p-3 sm:p-4"
+      className="mt-8 rounded-xl border border-border bg-card p-4 sm:p-5"
       aria-labelledby="learning-plan-heading"
     >
-      <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h2 id="learning-plan-heading" className="text-base font-semibold">
-          Learning Plan
-        </h2>
-        <p className="text-xs text-muted-foreground">
-          Review the previous, current, and next plan for each course.
-        </p>
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+            <BookOpenCheck className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div>
+            <h2 id="learning-plan-heading" className="text-lg font-semibold">
+              Learning Plan
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              A week-by-week guide to keep your courses moving forward.
+            </p>
+          </div>
+        </div>
+        {enrollments.length > 0 && (
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-secondary/70 px-3 py-1.5 text-xs font-medium text-secondary-foreground">
+            <CheckCircle2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+            {activePlans} active plan{activePlans === 1 ? "" : "s"}
+          </div>
+        )}
       </div>
       {error && (
         <p
@@ -222,6 +262,50 @@ export function WeeklyCoursePlan({ enrollments, onRefresh }: WeeklyCoursePlanPro
         >
           {error}
         </p>
+      )}
+      {enrollments.length > 0 && (
+        <div className="mb-5 grid gap-3 md:grid-cols-[minmax(0,1.5fr)_minmax(220px,0.7fr)_minmax(220px,0.7fr)]">
+          <div className="rounded-xl border border-primary/20 bg-primary/5 p-4">
+            <div className="flex items-end justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium text-muted-foreground">Plan tasks complete</p>
+                <p className="mt-1 text-2xl font-semibold tracking-tight">
+                  {completedTaskCount}
+                  <span className="ml-1 text-sm font-normal text-muted-foreground">
+                    / {totalTasks}
+                  </span>
+                </p>
+              </div>
+              <span className="text-sm font-semibold text-primary">{planProgress}%</span>
+            </div>
+            <div
+              className="mt-3 h-2.5 overflow-hidden rounded-full bg-background"
+              role="progressbar"
+              aria-label="Learning plan task completion"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={planProgress}
+            >
+              <div
+                className="h-full rounded-full bg-primary transition-[width]"
+                style={{ width: `${planProgress}%` }}
+              />
+            </div>
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              {totalTasks > 0
+                ? "Completion across tasks in your available course plans."
+                : "Your plan tasks will appear here when tutors publish them."}
+            </p>
+          </div>
+          <div className="flex flex-col justify-center rounded-xl border border-border p-4">
+            <span className="text-2xl font-semibold tracking-tight">{coursesWithPlans}</span>
+            <span className="mt-1 text-xs text-muted-foreground">Courses with a learning plan</span>
+          </div>
+          <div className="flex flex-col justify-center rounded-xl border border-border p-4">
+            <span className="text-2xl font-semibold tracking-tight">{activePlans}</span>
+            <span className="mt-1 text-xs text-muted-foreground">Plans currently in progress</span>
+          </div>
+        </div>
       )}
       {enrollments.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border px-4 py-4 text-center text-sm text-muted-foreground">
@@ -261,10 +345,25 @@ export function WeeklyCoursePlan({ enrollments, onRefresh }: WeeklyCoursePlanPro
               enrollment.weeklyPlan.length,
               fullPlan.length,
             );
+            const courseTaskCount = enrollment.weeklyPlan.reduce(
+              (total, week) => total + week.tasks.length,
+              0,
+            );
+            const courseCompletedTasks = enrollment.weeklyPlan.reduce(
+              (total, week) =>
+                total +
+                week.tasks.filter((task) => completedTasks[enrollment.id]?.has(task.id)).length,
+              0,
+            );
+            const coursePlanProgress =
+              courseTaskCount > 0 ? Math.round((courseCompletedTasks / courseTaskCount) * 100) : 0;
 
             return (
-              <article key={enrollment.id} className="rounded-lg border border-border p-3 sm:p-4">
-                <div className="grid gap-3 md:grid-cols-[minmax(13rem,0.7fr)_minmax(0,1.3fr)] md:gap-4">
+              <article
+                key={enrollment.id}
+                className="overflow-hidden rounded-xl border border-border bg-background/50"
+              >
+                <div className="grid gap-4 p-4 md:grid-cols-[minmax(13rem,0.7fr)_minmax(0,1.3fr)] md:p-5">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-sm font-semibold">
@@ -299,6 +398,29 @@ export function WeeklyCoursePlan({ enrollments, onRefresh }: WeeklyCoursePlanPro
                             ? `Completed on ${formatDate(enrollment.completedAt ?? undefined)}.`
                             : `${courseDaysRemaining ?? 0} days remain in your initial course period.`}
                     </p>
+                    {courseTaskCount > 0 && (
+                      <div className="mt-4">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-medium">Plan task progress</span>
+                          <span className="text-muted-foreground">
+                            {courseCompletedTasks}/{courseTaskCount} · {coursePlanProgress}%
+                          </span>
+                        </div>
+                        <div
+                          className="mt-1.5 h-2 overflow-hidden rounded-full bg-secondary"
+                          role="progressbar"
+                          aria-label={`${enrollment.course?.title ?? "Course"} plan task progress`}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={coursePlanProgress}
+                        >
+                          <div
+                            className="h-full rounded-full bg-primary transition-[width]"
+                            style={{ width: `${coursePlanProgress}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
                     {expired && enrollment.course && (
                       <button
                         type="button"
@@ -308,6 +430,15 @@ export function WeeklyCoursePlan({ enrollments, onRefresh }: WeeklyCoursePlanPro
                       >
                         {retaking === enrollment.id ? "Starting…" : "Start course again"}
                       </button>
+                    )}
+                    {!expired && enrollment.course?.slug && (
+                      <Link
+                        to="/student/course/$slug"
+                        params={{ slug: enrollment.course.slug }}
+                        className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                      >
+                        Continue course <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
                     )}
                   </div>
                   <div className="min-w-0 border-t border-border pt-3 md:border-l md:border-t-0 md:pl-4 md:pt-0">

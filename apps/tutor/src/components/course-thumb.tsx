@@ -1,3 +1,4 @@
+import { useState } from "react";
 const SUPABASE_THUMBNAIL_PREFIX =
   "https://fsncymdbnxvcmnogzixt.supabase.co/storage/v1/object/public/Course_Thumbnails/courses/thumbnails/";
 import { getApiBaseUrl } from "../../../api-base";
@@ -46,20 +47,26 @@ export function CourseThumb({
 }) {
   const bg = typeof color === "string" && color.trim() ? color.trim() : "#15803D";
   const safeThumbnail = resolveCourseThumbnail(thumbnail);
+  const [failedThumbnail, setFailedThumbnail] = useState<string | null>(null);
+  const showThumbnail = Boolean(safeThumbnail && failedThumbnail !== safeThumbnail);
 
   return (
     <div
       className={`relative w-full overflow-hidden ${className ?? "aspect-[16/10]"}`}
       style={{ backgroundColor: bg }}
     >
-      {safeThumbnail ? (
+      {showThumbnail ? (
         <img
-          src={safeThumbnail}
+          src={safeThumbnail ?? undefined}
           alt={title ?? "Course thumbnail"}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setFailedThumbnail(safeThumbnail)}
           className="absolute inset-0 h-full w-full object-cover"
         />
       ) : null}
-      {!safeThumbnail && (
+      {!showThumbnail && (
         <svg viewBox="0 0 400 250" className="absolute inset-0 h-full w-full opacity-90">
           {variant === "network" && (
             <g stroke="white" strokeOpacity="0.35" fill="none">
