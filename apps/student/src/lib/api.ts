@@ -3,6 +3,8 @@ import {
   updateSupabaseUserProfile,
   uploadProfileImageToStorage,
 } from "../../../supabase-storage";
+import { startApiRequestTimer } from "../../../api-timing";
+import type { CertificateTemplateId } from "./certificate-designs";
 import { getApiBaseUrl } from "../../../api-base";
 import { getSupabaseConfig as getSharedSupabaseConfig } from "../../../supabase-config";
 
@@ -146,6 +148,7 @@ export type Course = {
   rating: number;
   reviews: number;
   certificate: boolean;
+  certificateTemplateId?: CertificateTemplateId;
   price: string;
   image: string;
   thumbnail?: string | null;
@@ -196,6 +199,7 @@ export type Certificate = {
   courseId?: string;
   userId?: string;
   courseSlug?: string;
+  certificateTemplateId?: CertificateTemplateId;
   userName?: string;
   issuedAt?: string;
   isValid?: boolean;
@@ -223,6 +227,9 @@ export type Quiz = {
   id: string;
   title: string;
   description?: string;
+  durationMinutes: number;
+  attemptSessionId?: string;
+  startedAt?: string;
   questions: QuizQuestion[];
   raw?: any;
 };
@@ -407,12 +414,20 @@ export async function apiRequest<T>(
   }
 
   const url = `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`;
+  const logTiming = startApiRequestTimer("student", method, path);
 
   try {
-    const response = await fetch(url, {
-      ...init,
-      headers,
-    });
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        ...init,
+        headers,
+      });
+    } catch (error) {
+      logTiming("network-error");
+      throw error;
+    }
+    logTiming(response.status);
 
     if (!response.ok) {
       if (response.status === 401 && !retried) {
@@ -454,6 +469,8 @@ export async function apiRequest<T>(
       throw requestError;
     }
 
+    if (shouldInvalidateEnrollmentsCache(method, path)) invalidateMyEnrollmentsCache();
+
     if (response.status === 204) {
       return null as T;
     }
@@ -466,21 +483,36 @@ export async function apiRequest<T>(
   }
 }
 
-export async function getProfile() {
-  const response = await apiRequest<{ profile: any }>("/me/");
-  const profile = response.profile;
-  const metadata = readSession()?.user?.metadata ?? {};
-  return {
-    ...profile,
-    first_name: metadata.first_name ?? profile?.first_name,
-    second_name: metadata.second_name ?? profile?.second_name,
-    email: readSession()?.user?.email ?? profile?.email,
-    phone: metadata.phone ?? profile?.phone,
-    country: metadata.country ?? profile?.country,
-    date_of_birth: metadata.date_of_birth ?? profile?.date_of_birth,
-    bio: metadata.bio ?? profile?.bio,
-    avatar: readSession()?.user?.avatar ?? profile?.avatar ?? null,
+const profileRequests = new Map<string, Promise<any>>();
+
+export function getProfile() {
+  const session = readSession();
+  const userId = String(session?.user?.id ?? "");
+  const pending = profileRequests.get(userId);
+  if (pending) return pending;
+
+  const request = (async () => {
+    const response = await apiRequest<{ profile: any }>("/me/");
+    const profile = response.profile;
+    const metadata = session?.user?.metadata ?? {};
+    return {
+      ...profile,
+      first_name: metadata.first_name ?? profile?.first_name,
+      second_name: metadata.second_name ?? profile?.second_name,
+      email: session?.user?.email ?? profile?.email,
+      phone: metadata.phone ?? profile?.phone,
+      country: metadata.country ?? profile?.country,
+      date_of_birth: metadata.date_of_birth ?? profile?.date_of_birth,
+      bio: metadata.bio ?? profile?.bio,
+      avatar: session?.user?.avatar ?? profile?.avatar ?? null,
+    };
+  })();
+  profileRequests.set(userId, request);
+  const clearRequest = () => {
+    if (profileRequests.get(userId) === request) profileRequests.delete(userId);
   };
+  void request.then(clearRequest, clearRequest);
+  return request;
 }
 
 async function getProfileSession() {
@@ -787,6 +819,11 @@ function normalizeCourse(item: any): Course {
     rating,
     reviews,
     certificate: Boolean(item?.has_certificate ?? false),
+    certificateTemplateId:
+      item?.certificate_template ??
+      item?.certificate_template_id ??
+      item?.certificateTemplate ??
+      undefined,
     price,
     image: deriveThumbVariant(item?.title ?? "", category ?? ""),
     thumbnail:
@@ -895,6 +932,9 @@ function normalizeQuiz(item: any): Quiz {
     id: item?.id?.toString() ?? item?.slug ?? `${item?.title ?? "quiz"}-${Math.random()}`,
     title: item?.title ?? item?.name ?? "Quick check",
     description: item?.description ?? item?.summary ?? "",
+    durationMinutes: Number(item?.duration_minutes ?? item?.durationMinutes ?? 10),
+    attemptSessionId: item?.attempt_session_id ?? item?.attemptSessionId,
+    startedAt: item?.started_at ?? item?.startedAt,
     questions: Array.isArray(item?.questions) ? item.questions.map(normalizeQuizQuestion) : [],
     raw: item,
   };
@@ -925,28 +965,113 @@ function normalizeAssignment(item: any): Assignment {
 
 // ===================== COURSE FUNCTIONS =====================
 
-export async function getCourses(query?: string | URLSearchParams): Promise<Course[]> {
-  const queryString = query ? `?${String(query).replace(/^\?/, "")}` : "";
-  const payload = await apiRequest<ApiEnvelope<any> | any>(`/courses/${queryString}`);
-  const list = Array.isArray(payload) ? payload : (payload?.results ?? []);
-  return (list as any[]).map(normalizeCourse);
+const COURSE_CATALOG_CACHE_TTL_MS = 5 * 60_000;
+const ENROLLMENTS_CACHE_TTL_MS = 5 * 60_000;
+const courseListRequests = new Map<string, Promise<Course[]>>();
+const courseListCache = new Map<string, { courses: Course[]; expiresAt: number }>();
+let categoriesRequest: Promise<CourseCategory[]> | null = null;
+let categoriesCache: { categories: CourseCategory[]; expiresAt: number } | null = null;
+const enrollmentsPayloadRequests = new Map<string, Promise<ApiEnvelope<any> | any>>();
+const enrollmentsPayloadCache = new Map<
+  string,
+  { payload: ApiEnvelope<any> | any; expiresAt: number }
+>();
+const enrollmentPayloadVersions = new Map<string, number>();
+const courseCatalogStatsRequests = new Map<
+  string,
+  Promise<{ lessonCount: number; duration: string }>
+>();
+const courseCatalogStatsCache = new Map<
+  string,
+  { stats: { lessonCount: number; duration: string }; expiresAt: number }
+>();
+
+function shouldInvalidateEnrollmentsCache(method: string, path: string): boolean {
+  if (method === "GET") return false;
+  const normalizedPath = path.split("?", 1)[0].replace(/\/+$/, "/");
+  return (
+    normalizedPath === "/enrollments/" ||
+    /^\/enrollments\/[^/]+\/tasks\/[^/]+\/$/.test(normalizedPath) ||
+    /^\/lessons\/[^/]+\/complete\/$/.test(normalizedPath) ||
+    /^\/quizzes\/[^/]+\/attempts\/$/.test(normalizedPath) ||
+    /^\/assignments\/[^/]+\/submissions\/$/.test(normalizedPath) ||
+    /^\/payments\/[^/]+\/$/.test(normalizedPath)
+  );
 }
 
-export async function getCategories(): Promise<CourseCategory[]> {
-  const payload = await apiRequest<ApiEnvelope<unknown> | unknown[]>("/categories/");
-  const list = Array.isArray(payload) ? payload : (payload?.results ?? []);
-  return list.flatMap((value) => {
-    if (typeof value !== "object" || value === null) return [];
-    const category = value as Record<string, unknown>;
-    if (typeof category.name !== "string" || !category.name.trim()) return [];
-    return [
-      {
-        id: String(category.id ?? category.slug ?? category.name),
-        name: category.name.trim(),
-        slug: typeof category.slug === "string" ? category.slug : undefined,
-      },
-    ];
+function invalidateMyEnrollmentsCache(): void {
+  const userId = String(readSession()?.user?.id ?? "");
+  if (!userId) return;
+  enrollmentPayloadVersions.set(userId, (enrollmentPayloadVersions.get(userId) ?? 0) + 1);
+  enrollmentsPayloadCache.delete(userId);
+  enrollmentsPayloadRequests.delete(userId);
+}
+
+export function getCourses(query?: string | URLSearchParams): Promise<Course[]> {
+  const queryString = query ? `?${String(query).replace(/^\?/, "")}` : "";
+  const requestKey = queryString;
+  const cached = courseListCache.get(requestKey);
+  if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.courses);
+  if (cached) courseListCache.delete(requestKey);
+
+  const pending = courseListRequests.get(requestKey);
+  if (pending) return pending;
+
+  const request = (async () => {
+    const payload = await apiRequest<ApiEnvelope<any> | any>(`/courses/${queryString}`);
+    const list = Array.isArray(payload) ? payload : (payload?.results ?? []);
+    return (list as any[]).map(normalizeCourse);
+  })().then((courses) => {
+    courseListCache.set(requestKey, {
+      courses,
+      expiresAt: Date.now() + COURSE_CATALOG_CACHE_TTL_MS,
+    });
+    return courses;
   });
+  courseListRequests.set(requestKey, request);
+  void request.then(
+    () => {
+      if (courseListRequests.get(requestKey) === request) courseListRequests.delete(requestKey);
+    },
+    () => {
+      if (courseListRequests.get(requestKey) === request) courseListRequests.delete(requestKey);
+    },
+  );
+  return request;
+}
+
+export function getCategories(): Promise<CourseCategory[]> {
+  if (categoriesCache && categoriesCache.expiresAt > Date.now())
+    return Promise.resolve(categoriesCache.categories);
+  if (!categoriesRequest) {
+    categoriesRequest = (async () => {
+      const payload = await apiRequest<ApiEnvelope<unknown> | unknown[]>("/categories/");
+      const list = Array.isArray(payload) ? payload : (payload?.results ?? []);
+      return list.flatMap((value) => {
+        if (typeof value !== "object" || value === null) return [];
+        const category = value as Record<string, unknown>;
+        if (typeof category.name !== "string" || !category.name.trim()) return [];
+        return [
+          {
+            id: String(category.id ?? category.slug ?? category.name),
+            name: category.name.trim(),
+            slug: typeof category.slug === "string" ? category.slug : undefined,
+          },
+        ];
+      });
+    })()
+      .then((categories) => {
+        categoriesCache = {
+          categories,
+          expiresAt: Date.now() + COURSE_CATALOG_CACHE_TTL_MS,
+        };
+        return categories;
+      })
+      .finally(() => {
+        categoriesRequest = null;
+      });
+  }
+  return categoriesRequest;
 }
 
 export async function getCourse(courseId: string): Promise<Course> {
@@ -998,9 +1123,24 @@ export type StudentEnrollment = {
   completedTaskIds: string[];
 };
 
-export async function getMyEnrollments(availableCourses?: Course[]) {
+export type StudentClassmate = {
+  user_id: string;
+  full_name: string;
+  avatar: string | null;
+  xp_total: number;
+  rank: number;
+  is_me: boolean;
+};
+
+export type StudentClassroom = {
+  course_id: string;
+  course_title: string;
+  members: StudentClassmate[];
+};
+
+export async function getMyEnrollments(availableCourses?: Course[] | Promise<Course[]>) {
   const [payload, courses] = await Promise.all([
-    apiRequest<ApiEnvelope<any> | any>("/enrollments/"),
+    getEnrollmentPayload(),
     availableCourses ? Promise.resolve(availableCourses) : getCourses(),
   ]);
   const list = Array.isArray(payload) ? payload : (payload?.results ?? []);
@@ -1053,6 +1193,36 @@ export async function getMyEnrollments(availableCourses?: Course[]) {
   });
 }
 
+function getEnrollmentPayload(): Promise<ApiEnvelope<any> | any> {
+  const userId = String(readSession()?.user?.id ?? "");
+  if (!userId) return apiRequest<ApiEnvelope<any> | any>("/enrollments/");
+
+  const cached = enrollmentsPayloadCache.get(userId);
+  if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.payload);
+  if (cached) enrollmentsPayloadCache.delete(userId);
+
+  const pending = enrollmentsPayloadRequests.get(userId);
+  if (pending) return pending;
+
+  const version = enrollmentPayloadVersions.get(userId) ?? 0;
+  const request = apiRequest<ApiEnvelope<any> | any>("/enrollments/")
+    .then((payload) => {
+      if ((enrollmentPayloadVersions.get(userId) ?? 0) === version) {
+        enrollmentsPayloadCache.set(userId, {
+          payload,
+          expiresAt: Date.now() + ENROLLMENTS_CACHE_TTL_MS,
+        });
+      }
+      return payload;
+    })
+    .finally(() => {
+      if (enrollmentsPayloadRequests.get(userId) === request)
+        enrollmentsPayloadRequests.delete(userId);
+    });
+  enrollmentsPayloadRequests.set(userId, request);
+  return request;
+}
+
 export async function setWeeklyTaskProgress(
   enrollmentId: string,
   taskId: string,
@@ -1092,7 +1262,18 @@ export async function getMyCertificates(): Promise<Certificate[]> {
     credentialId: String(item?.id ?? `${index}`),
     instructor: "TechBridge Skills Hub",
     courseSlug: item?.course_slug ?? item?.course?.slug ?? undefined,
-    userName: item?.user_name ?? undefined,
+    certificateTemplateId:
+      item?.certificate_template ??
+      item?.course?.certificate_template ??
+      item?.course?.certificate_template_id ??
+      item?.course?.certificateTemplate ??
+      undefined,
+    userName:
+      item?.user_name ??
+      item?.student_name ??
+      item?.user?.full_name ??
+      [item?.user?.first_name, item?.user?.second_name].filter(Boolean).join(" ") ??
+      undefined,
     issuedAt: item?.issued_at ?? undefined,
     courseId: String(item?.course_id ?? item?.course?.id ?? ""),
     userId: String(item?.user_id ?? item?.user?.id ?? ""),
@@ -1225,14 +1406,35 @@ export async function getQuiz(quizId: string): Promise<Quiz | null> {
   const questions = Array.isArray(questionsPayload)
     ? questionsPayload
     : (questionsPayload?.results ?? questionsPayload?.questions ?? []);
-  return normalizeQuiz({ ...detail, questions });
+  const sessionPayload = await apiRequest<any>(
+    `/quizzes/${encodeURIComponent(quizId)}/attempts/start/`,
+    { method: "POST" },
+  );
+  const attemptSession = sessionPayload?.attempt_session ?? sessionPayload;
+  const attemptSessionId = String(attemptSession?.id ?? "");
+  const startedAt = String(attemptSession?.started_at ?? "");
+  if (!attemptSessionId || !startedAt) {
+    throw new Error("The API did not return a timed quiz attempt session.");
+  }
+  return normalizeQuiz({
+    ...detail,
+    questions,
+    attempt_session_id: attemptSessionId,
+    started_at: startedAt,
+    duration_minutes: attemptSession?.duration_minutes ?? detail?.duration_minutes,
+  });
 }
 
-export async function submitQuizAnswers(quizId: string, answers: Record<string, unknown>) {
-  return apiRequest<any>(`/quizzes/${encodeURIComponent(quizId)}/attempts/`, {
+export async function submitQuizAnswers(
+  quizId: string,
+  answers: Record<string, unknown>,
+  attemptSessionId: string,
+) {
+  const payload = await apiRequest<any>(`/quizzes/${encodeURIComponent(quizId)}/attempts/`, {
     method: "POST",
-    body: JSON.stringify({ answers }),
+    body: JSON.stringify({ answers, attempt_session_id: attemptSessionId }),
   });
+  return payload?.attempt ?? payload;
 }
 
 export async function getQuizAttempts(quizId: string) {
@@ -1418,6 +1620,16 @@ export async function getStudentAnalytics() {
   return payload?.analytics ?? payload;
 }
 
+export async function getStudentClassrooms(): Promise<StudentClassroom[]> {
+  const payload = await apiRequest<{ courses?: StudentClassroom[] }>(
+    "/analytics/student/classmates/",
+  );
+  if (!Array.isArray(payload?.courses)) {
+    throw new Error("The API returned an invalid classmates response.");
+  }
+  return payload.courses;
+}
+
 export async function getStudentXp() {
   const payload = await apiRequest<any>("/xp/");
   return {
@@ -1443,6 +1655,25 @@ export async function submitAssignment(assignmentId: string, uploadUrl: string) 
     method: "POST",
     body: JSON.stringify({ upload_url: uploadUrl }),
   });
+}
+
+export async function uploadAssignmentSubmission(assignmentId: string, file: File) {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiRequest<any>(`/assignments/${encodeURIComponent(assignmentId)}/submissions/`, {
+    method: "POST",
+    body: formData,
+  });
+}
+
+export async function getAssignmentSubmissionDownloadUrl(submissionId: string): Promise<string> {
+  const payload = await apiRequest<{ download_url?: string }>(
+    `/assignment-submissions/${encodeURIComponent(submissionId)}/download/`,
+  );
+  if (!payload?.download_url) {
+    throw new Error("The API did not return a submission download URL.");
+  }
+  return payload.download_url;
 }
 
 export async function getMe() {
@@ -1521,17 +1752,46 @@ function lessonDurationSeconds(lesson: any): number {
   return totalSeconds;
 }
 
-export async function getCourseCatalogStats(courseId: string) {
-  const modules = await getCourseModules(courseId);
-  const lessons = modules.flatMap((module: any) => module.lessons ?? []);
-  const durationSeconds = lessons.reduce(
-    (total: number, lesson: any) => total + lessonDurationSeconds(lesson),
-    0,
+export function getCourseCatalogStats(
+  courseId: string,
+): Promise<{ lessonCount: number; duration: string }> {
+  const cached = courseCatalogStatsCache.get(courseId);
+  if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.stats);
+  if (cached) courseCatalogStatsCache.delete(courseId);
+
+  const pending = courseCatalogStatsRequests.get(courseId);
+  if (pending) return pending;
+
+  const request = (async () => {
+    const modules = await getCourseModules(courseId);
+    const lessons = modules.flatMap((module: any) => module.lessons ?? []);
+    const durationSeconds = lessons.reduce(
+      (total: number, lesson: any) => total + lessonDurationSeconds(lesson),
+      0,
+    );
+    return {
+      lessonCount: lessons.length,
+      duration: formatCourseDuration(durationSeconds),
+    };
+  })().then((stats) => {
+    courseCatalogStatsCache.set(courseId, {
+      stats,
+      expiresAt: Date.now() + COURSE_CATALOG_CACHE_TTL_MS,
+    });
+    return stats;
+  });
+  courseCatalogStatsRequests.set(courseId, request);
+  void request.then(
+    () => {
+      if (courseCatalogStatsRequests.get(courseId) === request)
+        courseCatalogStatsRequests.delete(courseId);
+    },
+    () => {
+      if (courseCatalogStatsRequests.get(courseId) === request)
+        courseCatalogStatsRequests.delete(courseId);
+    },
   );
-  return {
-    lessonCount: lessons.length,
-    duration: formatCourseDuration(durationSeconds),
-  };
+  return request;
 }
 
 // ===================== ENROLLMENT PROGRESS =====================
@@ -1601,7 +1861,7 @@ export async function removeFromWishlist(courseSlug: string) {
 // ===================== ENROLLMENT MANAGEMENT =====================
 
 export async function enrollInCourse(courseSlug: string) {
-  return await apiRequest<any>("/enrollments/", {
+  return apiRequest<any>("/enrollments/", {
     method: "POST",
     body: JSON.stringify({ course_id: courseSlug }),
   });

@@ -3,6 +3,8 @@ import { createFileRoute, useRouterState } from "@tanstack/react-router";
 import {
   Award,
   BookOpen,
+  ClipboardList,
+  HelpCircle,
   LayoutDashboard,
   MessageCircle,
   PlusSquare,
@@ -25,6 +27,13 @@ const NAV_SECTIONS = [
     label: "",
     items: [
       { label: "Course Builder", to: "/tutor/builder", icon: <PlusSquare className="h-4 w-4" /> },
+    ],
+  },
+  {
+    label: "Assessments",
+    items: [
+      { label: "Assignments", to: "/tutor/assignments", icon: <ClipboardList className="h-4 w-4" /> },
+      { label: "Quizzes", to: "/tutor/quizzes", icon: <HelpCircle className="h-4 w-4" /> },
     ],
   },
   {

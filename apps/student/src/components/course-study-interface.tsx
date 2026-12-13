@@ -23,7 +23,6 @@ import {
 } from "lucide-react";
 import { useEffect, useState, useMemo, useRef, type ReactNode } from "react";
 import {
-  getLocalStudyProgress,
   getLocalStudyState,
   saveLocalLessonPosition,
   saveLocalStudyState,
@@ -32,6 +31,16 @@ import type { Course, CourseRatingSummary, Quiz } from "../lib/api";
 import { AudioPlayer } from "./audio-player";
 import { PdfViewer } from "./pdf-viewer";
 import { PptViewer } from "./ppt-viewer";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "./ui/alert-dialog";
+import { Button } from "./ui/button";
 import "../course-study.css";
 
 function getMockMediaUrl(value: unknown) {
@@ -39,6 +48,66 @@ function getMockMediaUrl(value: unknown) {
   if (typeof value !== "object" || value === null) return "";
   const media = value as { url?: unknown; path?: unknown; file?: unknown };
   return String(media.url ?? media.path ?? media.file ?? "");
+}
+
+function formatQuizDuration(minutes: number) {
+  if (!Number.isFinite(minutes) || minutes <= 0) return "Time limit unavailable";
+  let totalSeconds = Math.ceil(minutes * 60);
+  const hours = Math.floor(totalSeconds / 3600);
+  totalSeconds %= 3600;
+  const remainingMinutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  const parts = [
+    hours ? `${hours} ${hours === 1 ? "hour" : "hours"}` : "",
+    remainingMinutes ? `${remainingMinutes} ${remainingMinutes === 1 ? "minute" : "minutes"}` : "",
+    seconds ? `${seconds} ${seconds === 1 ? "second" : "seconds"}` : "",
+  ].filter(Boolean);
+  return parts.join(" ") || "Less than a second";
+}
+
+function formatRemainingQuizTime(seconds: number) {
+  if (!Number.isFinite(seconds)) return "Time remaining unavailable";
+  let remaining = Math.max(0, Math.ceil(seconds));
+  const hours = Math.floor(remaining / 3600);
+  remaining %= 3600;
+  const minutes = Math.floor(remaining / 60);
+  const remainingSeconds = remaining % 60;
+  const parts = [
+    hours ? `${hours} ${hours === 1 ? "hour" : "hours"}` : "",
+    minutes ? `${minutes} ${minutes === 1 ? "minute" : "minutes"}` : "",
+    remainingSeconds || (!hours && !minutes)
+      ? `${remainingSeconds} ${remainingSeconds === 1 ? "second" : "seconds"}`
+      : "",
+  ].filter(Boolean);
+  return parts.join(" ");
+}
+
+function getAssessmentPercentage(result: unknown) {
+  if (!result || typeof result !== "object") return null;
+  const record = result as Record<string, unknown>;
+  const score = Number(record.score);
+  const total = Number(
+    record.total_qns ?? record.total_questions ?? record.total_score ?? record.max_score,
+  );
+  if (Number.isFinite(score) && Number.isFinite(total) && total > 0) {
+    return (score / total) * 100;
+  }
+  const percentage = Number(record.percentage ?? record.score_percentage);
+  return Number.isFinite(percentage) ? percentage : null;
+}
+
+function passedAssessment(result: unknown) {
+  const percentage = getAssessmentPercentage(result);
+  return percentage !== null && percentage >= 50;
+}
+
+function getPassingQuizIds(savedState: {
+  completedQuizIds?: string[];
+  quizResults?: Record<string, unknown>;
+}) {
+  return (savedState.completedQuizIds ?? []).filter((id) =>
+    passedAssessment(savedState.quizResults?.[id]),
+  );
 }
 
 export type CourseStudyPageApi = {
@@ -51,7 +120,16 @@ export type CourseStudyPageApi = {
   getQuizzesForLesson: (lessonId: string) => Promise<Quiz[]>;
   getQuiz: (quizId: string) => Promise<Quiz | null>;
   markLessonComplete: (lessonId: string) => Promise<unknown>;
-  submitQuizAnswers: (quizId: string, answers: Record<string, unknown>) => Promise<unknown>;
+  getLessonProgress?: () => Promise<
+    Array<{ lesson_id?: string; completed_at?: string | null; completed?: boolean }>
+  >;
+  submitQuizAnswers: (
+    quizId: string,
+    answers: Record<string, unknown>,
+    attemptSessionId: string,
+  ) => Promise<unknown>;
+  getModuleAssignments?: (moduleId: string) => Promise<any[]>;
+  getAssignmentSubmissions?: (assignmentId: string) => Promise<any[]>;
 };
 
 export type CourseStudyPageCourse = Omit<Course, "level"> & { level?: Course["level"] };
@@ -62,6 +140,22 @@ export type CourseStudyPageData = {
   enrollmentProgress: number;
   ratingSummary: CourseRatingSummary;
 };
+
+type CourseStudyContentItem =
+  | { kind: "lesson"; lessonId: string; completed: boolean }
+  | { kind: "quiz"; lessonId: string; quiz: Quiz }
+  | {
+      kind: "assignment";
+      id: string;
+      moduleId: string;
+      lessonId?: string;
+      title: string;
+      description: string;
+      score: number | null;
+      totalScore: number | null;
+      passed: boolean;
+      submitted: boolean;
+    };
 
 export function StudyInterface({
   loaderData,
@@ -87,12 +181,42 @@ export function StudyInterface({
   const [selectedRating, setSelectedRating] = useState(loaderData.ratingSummary.my_rating ?? 0);
   const [ratingNote, setRatingNote] = useState(loaderData.ratingSummary.my_note ?? "");
   const [ratingSaved, setRatingSaved] = useState(false);
-  const [quizzes, setQuizzes] = useState<any[]>([]);
+  const [quizzes, setQuizzes] = useState<Quiz[]>([]);
+  const [quizzesByLesson, setQuizzesByLesson] = useState<Record<string, Quiz[]>>({});
+  const [quizErrorsByLesson, setQuizErrorsByLesson] = useState<Record<string, string>>({});
+  const [loadingCourseQuizzes, setLoadingCourseQuizzes] = useState(true);
+  const [courseAssignments, setCourseAssignments] = useState<
+    Extract<CourseStudyContentItem, { kind: "assignment" }>[]
+  >([]);
+  const [loadingCourseAssignments, setLoadingCourseAssignments] = useState(
+    Boolean(api.getModuleAssignments && api.getAssignmentSubmissions),
+  );
+  const [assignmentLoadError, setAssignmentLoadError] = useState<string | null>(null);
+  const [completedQuizIds, setCompletedQuizIds] = useState(
+    () => new Set(getPassingQuizIds(getLocalStudyState(course.slug))),
+  );
+  const [savedQuizResults, setSavedQuizResults] = useState<Record<string, unknown>>(
+    () => getLocalStudyState(course.slug).quizResults ?? {},
+  );
+  const [selectedCourseQuiz, setSelectedCourseQuiz] = useState(() => {
+    const savedState = getLocalStudyState(course.slug);
+    const quizId = savedState.currentQuizId;
+    return quizId && savedState.currentLessonId
+      ? { id: quizId, lessonId: savedState.currentLessonId }
+      : null;
+  });
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState<string | null>(null);
   const [activeQuiz, setActiveQuiz] = useState<any | null>(null);
   const [quizAnswers, setQuizAnswers] = useState<Record<string, string>>({});
   const [quizResult, setQuizResult] = useState<any>(null);
   const [loadingQuiz, setLoadingQuiz] = useState(false);
   const [quizError, setQuizError] = useState<string | null>(null);
+  const [quizSecondsRemaining, setQuizSecondsRemaining] = useState<number | null>(null);
+  const [quizDeadlineMs, setQuizDeadlineMs] = useState<number | null>(null);
+  const [currentQuizQuestionIndex, setCurrentQuizQuestionIndex] = useState(0);
+  const [isSubmitConfirmOpen, setIsSubmitConfirmOpen] = useState(false);
+  const quizSubmissionStarted = useRef(false);
+  const quizTimeoutSubmissionTriggered = useRef(false);
 
   // Video player state
   const [isPlaying, setIsPlaying] = useState(false);
@@ -102,6 +226,7 @@ export function StudyInterface({
   const [volume, setVolume] = useState(1);
   const [isMuted, setIsMuted] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fullscreenError, setFullscreenError] = useState<string | null>(null);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [showSettings, setShowSettings] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -148,16 +273,27 @@ export function StudyInterface({
   const lastKnownPositionRef = useRef(0);
 
   useEffect(() => {
-    const completedLessonIds = new Set(getLocalStudyState(course.slug).completedLessonIds ?? []);
-    setModules(
-      initialModules.map((module) => ({
-        ...module,
-        lessons: module.lessons.map((lesson: any) => ({
-          ...lesson,
-          completed: lesson.completed || completedLessonIds.has(lesson.id),
-        })),
-      })),
+    const syncFullscreenState = () => {
+      setIsFullscreen(document.fullscreenElement === playerContainerRef.current);
+    };
+    document.addEventListener("fullscreenchange", syncFullscreenState);
+    return () => document.removeEventListener("fullscreenchange", syncFullscreenState);
+  }, []);
+
+  useEffect(() => {
+    const savedState = getLocalStudyState(course.slug);
+    const completedIds = new Set(getPassingQuizIds(savedState));
+    setCompletedQuizIds(completedIds);
+    setSavedQuizResults(savedState.quizResults ?? {});
+    setSelectedCourseQuiz(
+      savedState.currentQuizId && savedState.currentLessonId
+        ? { id: savedState.currentQuizId, lessonId: savedState.currentLessonId }
+        : null,
     );
+  }, [course.slug]);
+
+  useEffect(() => {
+    setModules(initialModules);
     const hasYoutubeLesson = initialModules.some((module) =>
       module.lessons.some((lesson: any) =>
         /(?:youtube\.com|youtu\.be)/i.test(String(lesson.video_url ?? "")),
@@ -269,15 +405,185 @@ export function StudyInterface({
     [orderedModules],
   );
   const [currentLessonId, setCurrentLessonId] = useState<string | null>(null);
+  const selectedQuizId =
+    selectedCourseQuiz?.lessonId === currentLessonId ? selectedCourseQuiz.id : null;
+  const courseContentItems = useMemo<CourseStudyContentItem[]>(
+    () =>
+      orderedModules.flatMap((module) => [
+        ...module.lessons.flatMap((lesson: any) => {
+          const lessonId = String(lesson.id ?? "");
+          return [
+            {
+              kind: "lesson" as const,
+              lessonId,
+              completed: Boolean(lesson.completed),
+            },
+            ...(quizzesByLesson[lessonId] ?? []).map((quiz) => ({
+              kind: "quiz" as const,
+              lessonId,
+              quiz,
+            })),
+          ];
+        }),
+        ...courseAssignments
+          .filter((assignment) => assignment.moduleId === String(module.id ?? ""))
+          .map((assignment) => assignment),
+      ]),
+    [orderedModules, quizzesByLesson, courseAssignments],
+  );
+  const currentContentIndex = courseContentItems.findIndex((item) =>
+    item.kind === "quiz"
+      ? item.quiz.id === selectedQuizId && item.lessonId === currentLessonId
+      : item.kind === "assignment"
+        ? item.id === selectedAssignmentId
+        : item.lessonId === currentLessonId && !selectedQuizId && !selectedAssignmentId,
+  );
+  const firstIncompleteContentIndex = courseContentItems.findIndex((item) =>
+    item.kind === "quiz"
+      ? !completedQuizIds.has(item.quiz.id)
+      : item.kind === "assignment"
+        ? !item.passed
+        : !item.completed,
+  );
+  const nextContentIndex =
+    loadingCourseQuizzes || loadingCourseAssignments
+      ? 0
+      : firstIncompleteContentIndex < 0
+        ? courseContentItems.length
+        : firstIncompleteContentIndex;
+  const currentContentItem = courseContentItems[currentContentIndex] ?? null;
+  const isFinalContentItem =
+    currentContentIndex >= 0 && currentContentIndex === courseContentItems.length - 1;
+  const isFinalLesson = isFinalContentItem && currentContentItem?.kind === "lesson";
+  const isFinalAssessmentComplete =
+    isFinalContentItem &&
+    (currentContentItem?.kind === "quiz"
+      ? completedQuizIds.has(currentContentItem.quiz.id)
+      : currentContentItem?.kind === "assignment"
+        ? currentContentItem.passed
+        : false) &&
+    (!currentContentItem?.lessonId ||
+      Boolean(
+        lessonList.find((lesson: any) => String(lesson.id) === currentContentItem.lessonId)
+          ?.completed,
+      ));
 
   useEffect(() => {
-    if (lessonList.length > 0) {
-      const savedLessonId = getLocalStudyState(course.slug).currentLessonId;
-      const firstIncomplete = lessonList.find((lesson: any) => !lesson.completed);
-      const savedLesson = lessonList.find((lesson: any) => lesson.id === savedLessonId);
-      setCurrentLessonId(savedLesson?.id ?? firstIncomplete?.id ?? lessonList[0]?.id);
+    if (!api.getModuleAssignments || !api.getAssignmentSubmissions) {
+      setLoadingCourseAssignments(false);
+      return;
     }
-  }, [course.slug, lessonList]);
+
+    let active = true;
+    const loadAssignments = async () => {
+      setLoadingCourseAssignments(true);
+      setAssignmentLoadError(null);
+      try {
+        const assignmentsByModule = await Promise.all(
+          initialModules.map(async (module: any) => {
+            const moduleId = String(module.id ?? "");
+            const assignments = await api.getModuleAssignments!(moduleId);
+            return Promise.all(
+              assignments.map(async (assignment: any) => {
+                const id = String(assignment.id ?? "");
+                const submissions = await api.getAssignmentSubmissions!(id);
+                const latestSubmission = submissions[0] ?? null;
+                const scoreValue = latestSubmission ? latestSubmission.score : assignment.score;
+                const totalValue =
+                  assignment.total_score ??
+                  latestSubmission?.total_score ??
+                  latestSubmission?.total_score_possible;
+                const score = scoreValue == null || scoreValue === "" ? null : Number(scoreValue);
+                const totalScore =
+                  totalValue == null || totalValue === "" ? null : Number(totalValue);
+                return {
+                  kind: "assignment" as const,
+                  id,
+                  moduleId,
+                  lessonId: module.lessons?.length
+                    ? String(module.lessons[module.lessons.length - 1]?.id ?? "")
+                    : undefined,
+                  title: String(assignment.title ?? assignment.name ?? "Assignment"),
+                  description: String(assignment.questions ?? assignment.description ?? ""),
+                  score: score !== null && Number.isFinite(score) ? score : null,
+                  totalScore:
+                    totalScore !== null && Number.isFinite(totalScore) ? totalScore : null,
+                  passed:
+                    score !== null &&
+                    totalScore !== null &&
+                    Number.isFinite(score) &&
+                    Number.isFinite(totalScore) &&
+                    totalScore > 0 &&
+                    score / totalScore >= 0.5,
+                  submitted: Boolean(latestSubmission),
+                };
+              }),
+            );
+          }),
+        );
+        if (active) setCourseAssignments(assignmentsByModule.flat());
+      } catch (cause) {
+        if (!active) return;
+        setCourseAssignments([]);
+        setAssignmentLoadError(
+          cause instanceof Error
+            ? `Course assignments could not be checked: ${cause.message}`
+            : "Course assignments could not be checked. Try again before continuing.",
+        );
+      } finally {
+        if (active) setLoadingCourseAssignments(false);
+      }
+    };
+
+    const handleFocus = () => void loadAssignments();
+    void loadAssignments();
+    window.addEventListener("focus", handleFocus);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [api, initialModules]);
+
+  useEffect(() => {
+    if (
+      currentLessonId !== null ||
+      lessonList.length === 0 ||
+      loadingCourseQuizzes ||
+      loadingCourseAssignments
+    ) {
+      return;
+    }
+
+    const savedState = getLocalStudyState(course.slug);
+    const savedContentIndex = courseContentItems.findIndex((item) =>
+      item.kind === "quiz"
+        ? item.quiz.id === savedState.currentQuizId && item.lessonId === savedState.currentLessonId
+        : item.kind === "assignment"
+          ? item.id === savedState.currentAssignmentId
+          : item.lessonId === savedState.currentLessonId,
+    );
+    const firstIncompleteIndex = Math.min(nextContentIndex, courseContentItems.length - 1);
+    const initialItem =
+      savedContentIndex >= 0 && savedContentIndex <= firstIncompleteIndex
+        ? courseContentItems[savedContentIndex]
+        : courseContentItems[Math.max(firstIncompleteIndex, 0)];
+    if (!initialItem) return;
+    setCurrentLessonId(initialItem.lessonId ?? null);
+    setSelectedCourseQuiz(
+      initialItem.kind === "quiz"
+        ? { id: initialItem.quiz.id, lessonId: initialItem.lessonId }
+        : null,
+    );
+    setSelectedAssignmentId(initialItem.kind === "assignment" ? initialItem.id : null);
+  }, [
+    course.slug,
+    courseContentItems,
+    currentLessonId,
+    lessonList.length,
+    loadingCourseAssignments,
+    loadingCourseQuizzes,
+    nextContentIndex,
+  ]);
 
   useEffect(() => {
     if (orderedModules.length === 0) return;
@@ -305,16 +611,75 @@ export function StudyInterface({
 
   const currentLesson = useMemo(() => {
     if (!currentLessonId) return null;
-    return lessonList.find((l: any) => l.id === currentLessonId);
+    return lessonList.find((lesson: any) => String(lesson.id) === currentLessonId);
   }, [currentLessonId, lessonList]);
+
+  const getQuizzesForLesson = api.getQuizzesForLesson;
+  useEffect(() => {
+    let active = true;
+    const lessonIds = Array.from(
+      new Set(
+        initialModules.flatMap((module) =>
+          (Array.isArray(module.lessons) ? module.lessons : [])
+            .map((lesson: any) => String(lesson.id ?? ""))
+            .filter(Boolean),
+        ),
+      ),
+    );
+    setLoadingCourseQuizzes(true);
+
+    async function loadCourseQuizzes() {
+      const results = await Promise.all(
+        lessonIds.map(async (lessonId) => {
+          try {
+            return { lessonId, quizzes: await getQuizzesForLesson(lessonId), error: null };
+          } catch (cause) {
+            return {
+              lessonId,
+              quizzes: [] as Quiz[],
+              error:
+                cause instanceof Error ? cause.message : "Could not load this lesson's quizzes.",
+            };
+          }
+        }),
+      );
+      if (!active) return;
+      setQuizzesByLesson(
+        Object.fromEntries(results.map(({ lessonId, quizzes }) => [lessonId, quizzes])),
+      );
+      setQuizErrorsByLesson(
+        Object.fromEntries(
+          results.flatMap(({ lessonId, error }) => (error ? [[lessonId, error]] : [])),
+        ),
+      );
+      setLoadingCourseQuizzes(false);
+    }
+
+    void loadCourseQuizzes();
+    return () => {
+      active = false;
+    };
+  }, [getQuizzesForLesson, initialModules]);
 
   useEffect(() => {
     setActiveQuiz(null);
     setQuizAnswers({});
     setQuizResult(null);
     setQuizError(null);
+    setQuizDeadlineMs(null);
+    setCurrentQuizQuestionIndex(0);
+    setIsSubmitConfirmOpen(false);
     if (!currentLessonId) {
       setQuizzes([]);
+      return;
+    }
+    if (loadingCourseQuizzes) {
+      setQuizzes([]);
+      return;
+    }
+    if (Object.prototype.hasOwnProperty.call(quizzesByLesson, currentLessonId)) {
+      setQuizzes(quizzesByLesson[currentLessonId] ?? []);
+      setQuizError(quizErrorsByLesson[currentLessonId] ?? null);
       return;
     }
     let active = true;
@@ -333,7 +698,21 @@ export function StudyInterface({
     return () => {
       active = false;
     };
-  }, [currentLessonId]);
+  }, [api, currentLessonId, loadingCourseQuizzes, quizErrorsByLesson, quizzesByLesson]);
+
+  useEffect(() => {
+    if (!selectedQuizId || !completedQuizIds.has(selectedQuizId)) return;
+    const quiz = quizzesByLesson[currentLessonId ?? ""]?.find((item) => item.id === selectedQuizId);
+    if (!quiz) return;
+    setActiveQuiz({ title: quiz.title, questions: [] });
+    setQuizResult(
+      savedQuizResults[selectedQuizId] ?? {
+        message: "This quiz has already been completed.",
+      },
+    );
+    setQuizDeadlineMs(null);
+    setQuizSecondsRemaining(null);
+  }, [completedQuizIds, currentLessonId, quizzesByLesson, savedQuizResults, selectedQuizId]);
 
   useEffect(() => {
     if (!currentLessonId) return;
@@ -357,10 +736,6 @@ export function StudyInterface({
     () => lessonList.findIndex((l: any) => l.id === currentLessonId),
     [currentLessonId, lessonList],
   );
-  const nextLessonIndex = useMemo(() => {
-    const index = lessonList.findIndex((lesson: any) => !lesson.completed);
-    return index === -1 ? lessonList.length : index;
-  }, [lessonList]);
 
   const completed = lessonList.filter((lesson: any) => lesson.completed === true).length;
   const total = lessonList.length;
@@ -370,7 +745,6 @@ export function StudyInterface({
     lessonPct,
     enrollmentProgress,
     Number.isFinite(coursePct) ? Math.min(100, Math.max(0, coursePct)) : 0,
-    getLocalStudyProgress(course.slug),
   );
 
   useEffect(() => {
@@ -382,6 +756,9 @@ export function StudyInterface({
   const rawLessonType = currentLesson?.type?.toLowerCase() || "video";
   const lessonType =
     rawLessonType === "pdf" || rawLessonType === "ppt" ? "document" : rawLessonType;
+  const quizzesForPlayer = selectedQuizId
+    ? quizzes.filter((quiz) => quiz.id === selectedQuizId)
+    : quizzes;
 
   const getVideoInfo = (url: string | undefined) => {
     if (!url) return null;
@@ -709,35 +1086,45 @@ export function StudyInterface({
     setIsLoading(false);
   };
 
-  const completeCurrentLesson = async () => {
-    if (!currentLesson || currentLesson.completed) return true;
+  const completeLesson = async (lessonId: string) => {
+    const lesson = lessonList.find((item: any) => String(item.id) === lessonId);
+    if (!lesson || lesson.completed) return true;
     if (isCompleting) return false;
     setIsCompleting(true);
     setCompletionError(null);
-    const completedLessonIds = new Set(getLocalStudyState(course.slug).completedLessonIds ?? []);
-    completedLessonIds.add(currentLesson.id);
-    saveLocalStudyState(course.slug, { completedLessonIds: [...completedLessonIds] });
-    setModules((prevModules) =>
-      prevModules.map((mod) => ({
-        ...mod,
-        lessons: (mod.lessons ?? []).map((lesson: any) =>
-          lesson.id === currentLesson.id ? { ...lesson, completed: true } : lesson,
-        ),
-      })),
-    );
     try {
-      await api.markLessonComplete(currentLesson.id);
-      const lessonXp = Math.max(0, Number(currentLesson.xp_reward ?? currentLesson.xp ?? 0));
+      try {
+        await api.markLessonComplete(lessonId);
+      } catch (completionFailure) {
+        if (!api.getLessonProgress) throw completionFailure;
+        const progressRecords = await api.getLessonProgress();
+        const completionWasSaved = progressRecords.some(
+          (record) =>
+            String(record.lesson_id ?? "") === lessonId &&
+            Boolean(record.completed_at ?? record.completed),
+        );
+        if (!completionWasSaved) throw completionFailure;
+      }
+
+      setModules((prevModules) =>
+        prevModules.map((mod) => ({
+          ...mod,
+          lessons: (mod.lessons ?? []).map((lesson: { id: string; completed?: boolean }) =>
+            String(lesson.id) === lessonId ? { ...lesson, completed: true } : lesson,
+          ),
+        })),
+      );
+      const lessonXp = Math.max(0, Number(lesson.xp_value ?? 0));
       setXpRewardMessage(lessonXp > 0 ? `Lesson complete. +${lessonXp} XP` : "Lesson complete.");
       return true;
     } catch (completionFailure) {
       setCompletionError(
         completionFailure instanceof Error
-          ? completionFailure.message
-          : "Lesson progress could not be saved to the server. Your local progress was saved.",
+          ? `${completionFailure.message} Please retry to confirm lesson completion.`
+          : "Lesson completion could not be confirmed. Please retry.",
       );
-      setXpRewardMessage("Lesson marked complete locally. We could not sync it to the server yet.");
-      return true;
+      setXpRewardMessage(null);
+      return false;
     } finally {
       setIsCompleting(false);
     }
@@ -796,14 +1183,20 @@ export function StudyInterface({
     setIsMuted(newMuted);
   };
 
-  const toggleFullscreen = () => {
-    if (!playerContainerRef.current) return;
-    if (!document.fullscreenElement) {
-      playerContainerRef.current.requestFullscreen();
-      setIsFullscreen(true);
-    } else {
-      document.exitFullscreen();
-      setIsFullscreen(false);
+  const toggleFullscreen = async () => {
+    const player = playerContainerRef.current;
+    if (!player) return;
+    setFullscreenError(null);
+    try {
+      if (document.fullscreenElement === player) {
+        await document.exitFullscreen();
+      } else {
+        await player.requestFullscreen();
+      }
+    } catch (cause) {
+      setFullscreenError(
+        cause instanceof Error ? cause.message : "Fullscreen mode could not be changed.",
+      );
     }
   };
 
@@ -828,28 +1221,6 @@ export function StudyInterface({
     return `${mins}:${secs.toString().padStart(2, "0")}`;
   };
 
-  const handlePreviousLesson = () => {
-    if (currentLessonIndex > 0) {
-      const prevLesson = lessonList[currentLessonIndex - 1];
-      setCurrentLessonId(prevLesson.id);
-      resetPlayer();
-    }
-  };
-
-  const handleNextLesson = async () => {
-    if (currentLessonIndex < lessonList.length - 1) {
-      const completedCurrentLesson = await completeCurrentLesson();
-      if (!completedCurrentLesson) {
-        setCompletionError(
-          "Lesson progress could not be saved on this device. You can continue, but it may not persist.",
-        );
-      }
-      const nextLesson = lessonList[currentLessonIndex + 1];
-      setCurrentLessonId(nextLesson.id);
-      resetPlayer();
-    }
-  };
-
   const resetPlayer = () => {
     setIsPlaying(false);
     setProgress(0);
@@ -866,11 +1237,120 @@ export function StudyInterface({
     }
   };
 
+  const selectContentItem = (item: CourseStudyContentItem) => {
+    setSelectedCourseQuiz(
+      item.kind === "quiz" ? { id: item.quiz.id, lessonId: item.lessonId } : null,
+    );
+    setSelectedAssignmentId(item.kind === "assignment" ? item.id : null);
+    setActiveQuiz(null);
+    setQuizAnswers({});
+    setQuizResult(item.kind === "quiz" ? (savedQuizResults[item.quiz.id] ?? null) : null);
+    setQuizError(null);
+    setQuizSecondsRemaining(null);
+    setQuizDeadlineMs(null);
+    setCurrentQuizQuestionIndex(0);
+    setIsSubmitConfirmOpen(false);
+    setCurrentLessonId(item.lessonId ?? null);
+    saveLocalStudyState(course.slug, {
+      currentLessonId: item.lessonId ?? "",
+      currentQuizId: item.kind === "quiz" ? item.quiz.id : null,
+      currentAssignmentId: item.kind === "assignment" ? item.id : null,
+    });
+    if (item.kind === "quiz" && completedQuizIds.has(item.quiz.id)) {
+      setActiveQuiz({ title: item.quiz.title, questions: [] });
+      setQuizResult(
+        savedQuizResults[item.quiz.id] ?? {
+          message: "This quiz has already been completed.",
+        },
+      );
+    }
+    resetPlayer();
+  };
+
+  const handlePreviousLesson = () => {
+    if (currentContentIndex > 0) {
+      selectContentItem(courseContentItems[currentContentIndex - 1]);
+    }
+  };
+
+  const handleNextLesson = async () => {
+    if (
+      loadingCourseQuizzes ||
+      loadingCourseAssignments ||
+      assignmentLoadError ||
+      currentContentIndex < 0
+    ) {
+      return;
+    }
+    if (currentContentItem?.kind === "lesson" && quizErrorsByLesson[currentContentItem.lessonId]) {
+      return;
+    }
+    if (currentContentItem?.kind === "quiz" && !completedQuizIds.has(currentContentItem.quiz.id)) {
+      return;
+    }
+    if (currentContentItem?.kind === "assignment" && !currentContentItem.passed) return;
+
+    const lessonId = currentContentItem?.lessonId;
+    const hasLaterAssessmentForLesson =
+      Boolean(lessonId) &&
+      courseContentItems
+        .slice(currentContentIndex + 1)
+        .some((item) => item.kind !== "lesson" && item.lessonId === lessonId);
+    if (lessonId && !hasLaterAssessmentForLesson) {
+      const completedLinkedLesson = await completeLesson(lessonId);
+      if (!completedLinkedLesson) {
+        return;
+      }
+    }
+    if (!isFinalContentItem) {
+      selectContentItem(courseContentItems[currentContentIndex + 1]);
+    }
+  };
+
+  const saveQuizResult = (quizId: string, result: unknown) => {
+    const nextCompletedQuizIds = new Set(completedQuizIds);
+    if (passedAssessment(result)) nextCompletedQuizIds.add(quizId);
+    else nextCompletedQuizIds.delete(quizId);
+    const nextQuizResults = { ...savedQuizResults, [quizId]: result };
+    setCompletedQuizIds(nextCompletedQuizIds);
+    setSavedQuizResults(nextQuizResults);
+    try {
+      saveLocalStudyState(course.slug, {
+        currentQuizId: quizId,
+        currentAssignmentId: null,
+        completedQuizIds: [...nextCompletedQuizIds],
+        quizResults: nextQuizResults,
+      });
+    } catch (cause) {
+      setQuizError(
+        cause instanceof Error
+          ? `Quiz submitted, but its result could not be saved on this device: ${cause.message}`
+          : "Quiz submitted, but its result could not be saved on this device.",
+      );
+    }
+  };
+
   const startQuiz = async (quizId: string) => {
+    if (completedQuizIds.has(quizId)) {
+      const quiz = quizzes.find((item) => item.id === quizId);
+      setActiveQuiz({ title: quiz?.title ?? "Completed quiz", questions: [] });
+      setQuizResult(
+        savedQuizResults[quizId] ?? {
+          message: "This quiz has already been completed.",
+        },
+      );
+      return;
+    }
     setLoadingQuiz(true);
     setQuizError(null);
     setQuizAnswers({});
     setQuizResult(null);
+    setQuizSecondsRemaining(null);
+    setQuizDeadlineMs(null);
+    setCurrentQuizQuestionIndex(0);
+    setIsSubmitConfirmOpen(false);
+    quizSubmissionStarted.current = false;
+    quizTimeoutSubmissionTriggered.current = false;
     try {
       const quiz = await api.getQuiz(quizId);
       if (!quiz) {
@@ -878,7 +1358,16 @@ export function StudyInterface({
         setActiveQuiz(null);
         return;
       }
+      const durationMinutes = Number(quiz.durationMinutes);
+      if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) {
+        setQuizError("The quiz timer could not be initialized. Please try again.");
+        setActiveQuiz(null);
+        return;
+      }
       setActiveQuiz(quiz);
+      const deadline = Date.now() + durationMinutes * 60_000;
+      setQuizDeadlineMs(deadline);
+      setQuizSecondsRemaining(Math.ceil(durationMinutes * 60));
     } catch (cause) {
       setQuizError(cause instanceof Error ? cause.message : "Could not load this quiz.");
       setActiveQuiz(null);
@@ -888,18 +1377,49 @@ export function StudyInterface({
   };
 
   const submitQuiz = async () => {
-    if (!activeQuiz) return;
+    if (!activeQuiz || quizSubmissionStarted.current || quizResult) return;
+    const attemptSessionId = String(activeQuiz.attemptSessionId ?? "");
+    if (!attemptSessionId) {
+      setQuizError("This quiz session is missing its timer. Please start the quiz again.");
+      return;
+    }
+    quizSubmissionStarted.current = true;
     setLoadingQuiz(true);
     setQuizError(null);
     try {
-      const result = await api.submitQuizAnswers(activeQuiz.id, quizAnswers);
+      const result = await api.submitQuizAnswers(activeQuiz.id, quizAnswers, attemptSessionId);
       setQuizResult(result);
+      saveQuizResult(activeQuiz.id, result);
+      setIsSubmitConfirmOpen(false);
     } catch (cause) {
+      quizSubmissionStarted.current = false;
       setQuizError(cause instanceof Error ? cause.message : "Could not submit quiz answers.");
     } finally {
       setLoadingQuiz(false);
     }
   };
+
+  useEffect(() => {
+    if (!activeQuiz || quizResult || quizDeadlineMs === null) return;
+    const updateRemaining = () => {
+      setQuizSecondsRemaining(Math.max(0, Math.ceil((quizDeadlineMs - Date.now()) / 1000)));
+    };
+    updateRemaining();
+    const interval = window.setInterval(updateRemaining, 1000);
+    return () => window.clearInterval(interval);
+  }, [activeQuiz, quizDeadlineMs, quizResult]);
+
+  useEffect(() => {
+    if (
+      quizSecondsRemaining === 0 &&
+      activeQuiz &&
+      !quizResult &&
+      !quizTimeoutSubmissionTriggered.current
+    ) {
+      quizTimeoutSubmissionTriggered.current = true;
+      void submitQuiz();
+    }
+  }, [quizSecondsRemaining, activeQuiz, quizResult, loadingQuiz]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -911,10 +1431,89 @@ export function StudyInterface({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  const activeQuizQuestions: Quiz["questions"] = Array.isArray(activeQuiz?.questions)
+    ? activeQuiz.questions
+    : [];
+  const currentQuizQuestion = activeQuizQuestions[currentQuizQuestionIndex] ?? null;
+  const totalQuizQuestions = activeQuizQuestions.length;
+
   // Render the main showcase based on lesson type
   const renderShowcase = () => {
+    if (currentContentItem?.kind === "assignment") {
+      const assignment = currentContentItem;
+      const percentage =
+        assignment.score !== null && assignment.totalScore && assignment.totalScore > 0
+          ? Math.round((assignment.score / assignment.totalScore) * 100)
+          : null;
+      return (
+        <div className="absolute inset-0 overflow-y-auto bg-background text-foreground">
+          <div className="mx-auto flex min-h-full w-full max-w-3xl items-center justify-center p-5 sm:p-8">
+            <section className="w-full space-y-6 rounded-3xl border border-border bg-card p-6 shadow-xl sm:p-9">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                  Required course assignment
+                </p>
+                <h2 className="mt-2 text-2xl font-bold tracking-tight">{assignment.title}</h2>
+                {assignment.description && (
+                  <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
+                    {assignment.description}
+                  </p>
+                )}
+              </div>
+              {assignment.passed ? (
+                <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-5">
+                  <h3 className="font-semibold text-emerald-700 dark:text-emerald-300">
+                    Assignment passed
+                  </h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Score: {assignment.score} / {assignment.totalScore} ({percentage}%). You can
+                    continue to the next course item.
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-5">
+                  <h3 className="font-semibold">
+                    {percentage !== null
+                      ? "A score of at least 50% is required"
+                      : assignment.submitted
+                        ? "Your assignment is awaiting grading"
+                        : "Submit your assignment to continue"}
+                  </h3>
+                  {percentage !== null ? (
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Current score: {assignment.score} / {assignment.totalScore} ({percentage}%).
+                      Resubmit after reviewing your tutor’s feedback.
+                    </p>
+                  ) : assignment.score !== null ? (
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      The maximum score is missing, so the 50% pass threshold cannot be verified.
+                      Contact your tutor to configure the assignment score.
+                    </p>
+                  ) : assignment.submitted ? (
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Course progression stays locked until a score can be verified.
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      A passing grade of 50% or higher is required before you can move on.
+                    </p>
+                  )}
+                </div>
+              )}
+              {assignmentLoadError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {assignmentLoadError}
+                </p>
+              )}
+              {assignmentLinks.primary}
+            </section>
+          </div>
+        </div>
+      );
+    }
+
     // Audio type
-    if (lessonType === "audio" && audioUrl) {
+    if (lessonType === "audio" && audioUrl && !selectedQuizId) {
       return (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-6 bg-[#071a35] p-6 text-white">
           <div className="grid h-20 w-20 place-items-center rounded-full bg-[#60A5FA]/15 text-[#60A5FA]">
@@ -929,7 +1528,7 @@ export function StudyInterface({
     }
 
     // Document type
-    if (lessonType === "document") {
+    if (lessonType === "document" && !selectedQuizId) {
       const docResources = resources.filter((r) => r.type === "pdf" || r.type === "ppt");
       if (docResources.length > 0) {
         const activeDocument =
@@ -988,128 +1587,411 @@ export function StudyInterface({
       );
     }
 
-    // Quiz type - show in main player
-    if (lessonType === "quiz") {
+    // Quiz type - show one question at a time in the course player
+    if (lessonType === "quiz" || selectedQuizId) {
+      const currentQuizTitle = activeQuiz?.title ?? quizzesForPlayer[0]?.title ?? "Course quiz";
+      const selectedQuiz = quizzesForPlayer.find((quiz) => quiz.id === selectedQuizId);
+
       return (
-        <div className="absolute inset-0 flex flex-col items-center justify-center p-6 bg-[#071a35] text-white overflow-y-auto">
-          <div className="w-full max-w-2xl">
-            <div className="flex items-center justify-between mb-4">
-              <span className="text-xs text-white/50">Quiz</span>
-              <span className="text-xs bg-white/10 px-2 py-0.5 rounded-full">Ready</span>
-            </div>
-            {quizError && !activeQuiz && (
-              <div className="mb-3 rounded-2xl border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-200">
-                {quizError}
-              </div>
-            )}
-            {quizzes.length > 0 ? (
-              <div className="space-y-3">
-                {quizzes.map((quiz) => (
-                  <button
-                    key={quiz.id}
-                    onClick={() => void startQuiz(quiz.id)}
-                    className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-left transition hover:bg-white/10"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium">{quiz.title ?? "Course quiz"}</span>
-                      <span className="text-xs text-white/50">Start →</span>
-                    </div>
-                    <p className="mt-1 text-sm text-white/60 line-clamp-2">
-                      {quiz.description ?? "Test your understanding."}
+        <div className="absolute inset-0 overflow-y-auto bg-background text-foreground">
+          <div className="mx-auto flex min-h-full w-full max-w-3xl items-center justify-center p-4 sm:p-8">
+            <section className="w-full overflow-hidden rounded-3xl border border-border bg-card shadow-xl">
+              <header className="flex items-start justify-between gap-4 border-b border-border bg-muted/40 px-5 py-5 sm:px-8">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                    Course quiz
+                  </p>
+                  <h2 className="mt-1 truncate text-xl font-bold tracking-tight sm:text-2xl">
+                    {currentQuizTitle}
+                  </h2>
+                  {activeQuiz && !quizResult && totalQuizQuestions > 0 && (
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Question {currentQuizQuestionIndex + 1} of {totalQuizQuestions}
                     </p>
-                  </button>
-                ))}
-              </div>
-            ) : !quizError ? (
-              <div className="text-center text-white/60">No quizzes available for this lesson.</div>
-            ) : null}
-            {activeQuiz && (
-              <div className="mt-4 space-y-4">
-                {activeQuiz.questions.map((question: any, qi: number) => (
-                  <div key={question.id ?? qi} className="rounded-2xl border border-white/10 p-4">
-                    <div className="text-sm font-semibold">{`Q${qi + 1}. ${question.prompt}`}</div>
-                    <div className="mt-3 space-y-2">
-                      {question.choices.map((choice: any) => (
-                        <label
-                          key={choice.id}
-                          className="flex cursor-pointer items-center gap-3 rounded-xl border border-white/10 px-3 py-2 hover:bg-white/5 transition"
-                        >
-                          <input
-                            type="radio"
-                            name={question.id}
-                            value={choice.value ?? choice.id}
-                            checked={quizAnswers[question.id] === (choice.value ?? choice.id)}
-                            onChange={() =>
-                              setQuizAnswers((prev) => ({
-                                ...prev,
-                                [question.id]: choice.value ?? choice.id,
-                              }))
-                            }
-                            className="h-4 w-4 accent-primary shrink-0"
-                          />
-                          <span className="text-sm">{choice.label}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-                {quizError && (
-                  <div className="rounded-2xl border border-red-400/20 bg-red-400/10 p-4 text-sm text-red-200">
-                    {quizError}
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {quizSecondsRemaining !== null && !quizResult && (
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1.5 text-sm font-semibold tabular-nums ${quizSecondsRemaining <= 60 ? "text-destructive" : "text-muted-foreground"}`}
+                      aria-live="polite"
+                    >
+                      <Clock className="h-4 w-4" />
+                      Time left: {formatRemainingQuizTime(quizSecondsRemaining)}
+                    </span>
+                  )}
+                  <span className="rounded-full bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary">
+                    {quizResult
+                      ? passedAssessment(quizResult)
+                        ? "Passed"
+                        : "Retry required"
+                      : loadingQuiz
+                        ? "Starting"
+                        : activeQuiz
+                          ? "In progress"
+                          : "Ready to start"}
+                  </span>
+                </div>
+              </header>
+
+              {quizError && (!activeQuiz || !isSubmitConfirmOpen) && (
+                <div
+                  role="alert"
+                  className="mx-5 mt-5 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive sm:mx-8"
+                >
+                  {quizError}
+                </div>
+              )}
+              {loadingCourseQuizzes && (
+                <div className="px-5 py-12 text-center text-sm text-muted-foreground sm:px-8">
+                  Loading course quizzes...
+                </div>
+              )}
+              {loadingQuiz && !activeQuiz && (
+                <div className="px-5 py-12 text-center text-sm text-muted-foreground sm:px-8">
+                  Starting quiz...
+                </div>
+              )}
+              {selectedQuizId &&
+                completedQuizIds.has(selectedQuizId) &&
+                !activeQuiz &&
+                !quizResult &&
+                !loadingCourseQuizzes && (
+                  <div className="px-5 py-12 text-center text-sm text-muted-foreground sm:px-8">
+                    Loading your saved quiz results...
                   </div>
                 )}
-                {quizResult && (
-                  <div className="rounded-2xl border border-blue-400/20 bg-blue-400/5 p-4 text-sm text-blue-300">
-                    <div className="font-semibold">
-                      {quizResult?.is_passed || quizResult?.passed
-                        ? "Quiz passed"
-                        : "Quiz submitted"}
+              {selectedQuizId &&
+                selectedQuiz &&
+                !completedQuizIds.has(selectedQuizId) &&
+                !activeQuiz &&
+                !quizResult &&
+                !loadingQuiz && (
+                  <div className="space-y-6 p-5 sm:p-8">
+                    <div className="rounded-2xl border border-primary/20 bg-primary/5 p-5 sm:p-6">
+                      <p className="text-sm leading-6 text-muted-foreground">
+                        {selectedQuiz.description || "Check your understanding of this lesson."}
+                      </p>
+                      <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-2 text-sm font-medium">
+                        <Clock className="h-4 w-4 text-primary" />
+                        Time limit: {formatQuizDuration(selectedQuiz.durationMinutes)}
+                      </div>
                     </div>
-                    <div className="mt-1">
-                      {quizResult?.message ??
-                        (quizResult?.is_passed || quizResult?.passed
-                          ? "You passed this quiz."
-                          : "Your answers have been submitted.")}
+
+                    <div>
+                      <h3 className="font-semibold">Before you start</h3>
+                      <ul className="mt-3 list-inside list-disc space-y-2 text-sm leading-6 text-muted-foreground">
+                        <li>Your timer begins when you select Start quiz.</li>
+                        <li>Answer one question at a time; use Previous and Next to review.</li>
+                        <li>
+                          A passing result is final and cannot be retaken. If you score below 50%,
+                          you can try again.
+                        </li>
+                        <li>Your answers are submitted automatically when time runs out.</li>
+                      </ul>
+                    </div>
+
+                    <Button type="button" onClick={() => void startQuiz(selectedQuiz.id)}>
+                      <Play />
+                      Start quiz
+                    </Button>
+                  </div>
+                )}
+              {!selectedQuizId &&
+                !activeQuiz &&
+                !quizResult &&
+                !loadingQuiz &&
+                quizzesForPlayer.length > 0 && (
+                  <div className="space-y-3 p-5 sm:p-8">
+                    {quizzesForPlayer.map((quiz) => {
+                      const quizCompleted = completedQuizIds.has(quiz.id);
+                      return (
+                        <button
+                          key={quiz.id}
+                          type="button"
+                          onClick={() => {
+                            if (!currentLessonId) return;
+                            selectContentItem({
+                              kind: "quiz",
+                              lessonId: currentLessonId,
+                              quiz,
+                            });
+                          }}
+                          className="w-full rounded-2xl border border-border bg-background p-4 text-left shadow-sm transition hover:border-primary/40 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="font-semibold">{quiz.title ?? "Course quiz"}</span>
+                            <span className="shrink-0 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+                              {quizCompleted ? "View results" : "Start quiz"}
+                            </span>
+                          </div>
+                          <p className="mt-2 text-sm text-muted-foreground">
+                            {quizCompleted
+                              ? "This quiz has already been completed."
+                              : (quiz.description ?? "Test your understanding.")}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              {!activeQuiz &&
+                !quizResult &&
+                !quizError &&
+                !loadingCourseQuizzes &&
+                !loadingQuiz &&
+                quizzesForPlayer.length === 0 && (
+                  <div className="px-5 py-12 text-center text-sm text-muted-foreground sm:px-8">
+                    No quizzes are available for this lesson.
+                  </div>
+                )}
+
+              {activeQuiz && !quizResult && totalQuizQuestions === 0 && (
+                <div className="p-5 text-center text-sm text-muted-foreground sm:p-8">
+                  This quiz has no questions available.
+                </div>
+              )}
+
+              {activeQuiz && !quizResult && currentQuizQuestion && (
+                <div className="p-5 sm:p-8">
+                  <div
+                    className="mb-6 h-2 overflow-hidden rounded-full bg-muted"
+                    role="progressbar"
+                    aria-label="Quiz progress"
+                    aria-valuemin={1}
+                    aria-valuemax={totalQuizQuestions}
+                    aria-valuenow={currentQuizQuestionIndex + 1}
+                  >
+                    <div
+                      className="h-full rounded-full bg-primary transition-[width] duration-300"
+                      style={{
+                        width: `${((currentQuizQuestionIndex + 1) / totalQuizQuestions) * 100}%`,
+                      }}
+                    />
+                  </div>
+
+                  <article
+                    key={currentQuizQuestion.id ?? currentQuizQuestionIndex}
+                    className="min-h-64 rounded-2xl border border-border bg-background p-5 shadow-sm sm:p-7"
+                    aria-live="polite"
+                  >
+                    <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+                      Question {currentQuizQuestionIndex + 1}
+                    </p>
+                    <h3 className="mt-3 text-lg font-semibold leading-relaxed sm:text-xl">
+                      {currentQuizQuestion.prompt}
+                    </h3>
+                    <div className="mt-6 space-y-3">
+                      {Array.isArray(currentQuizQuestion.choices) &&
+                      currentQuizQuestion.choices.length > 0 ? (
+                        currentQuizQuestion.choices.map((choice) => {
+                          const answer = choice.value ?? choice.id;
+                          const selected = quizAnswers[currentQuizQuestion.id] === answer;
+                          return (
+                            <label
+                              key={choice.id}
+                              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition ${
+                                selected
+                                  ? "border-primary bg-primary/5 shadow-sm"
+                                  : "border-border bg-card hover:border-primary/40 hover:bg-muted/40"
+                              }`}
+                            >
+                              <input
+                                type="radio"
+                                name={currentQuizQuestion.id}
+                                value={answer}
+                                checked={selected}
+                                disabled={Boolean(quizResult) || loadingQuiz}
+                                onChange={() =>
+                                  setQuizAnswers((previous) => ({
+                                    ...previous,
+                                    [currentQuizQuestion.id]: answer,
+                                  }))
+                                }
+                                className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+                              />
+                              <span className="text-sm leading-relaxed">{choice.label}</span>
+                            </label>
+                          );
+                        })
+                      ) : (
+                        <textarea
+                          aria-label={`Answer to question ${currentQuizQuestionIndex + 1}`}
+                          value={quizAnswers[currentQuizQuestion.id] ?? ""}
+                          disabled={Boolean(quizResult) || loadingQuiz}
+                          onChange={(event) =>
+                            setQuizAnswers((previous) => ({
+                              ...previous,
+                              [currentQuizQuestion.id]: event.target.value,
+                            }))
+                          }
+                          rows={4}
+                          className="w-full resize-y rounded-xl border border-input bg-background px-4 py-3 text-sm outline-none transition placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+                          placeholder="Type your answer..."
+                        />
+                      )}
+                    </div>
+                  </article>
+
+                  {quizError && (
+                    <div
+                      role="alert"
+                      className="mt-4 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+                    >
+                      {quizError}
+                    </div>
+                  )}
+                  {quizSecondsRemaining === 0 && (
+                    <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+                      Time is up. Your answers are being submitted.
+                    </div>
+                  )}
+
+                  <footer className="mt-6 flex flex-wrap items-center justify-between gap-3">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setCurrentQuizQuestionIndex((index) => index - 1)}
+                      disabled={
+                        currentQuizQuestionIndex === 0 || loadingQuiz || quizSecondsRemaining === 0
+                      }
+                    >
+                      <ChevronLeft />
+                      Previous
+                    </Button>
+                    <span className="text-sm font-medium text-muted-foreground">
+                      {currentQuizQuestionIndex + 1} / {totalQuizQuestions}
+                    </span>
+                    {currentQuizQuestionIndex < totalQuizQuestions - 1 ? (
+                      <Button
+                        type="button"
+                        onClick={() => setCurrentQuizQuestionIndex((index) => index + 1)}
+                        disabled={loadingQuiz || quizSecondsRemaining === 0}
+                      >
+                        Next
+                        <ChevronRight />
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        onClick={() => setIsSubmitConfirmOpen(true)}
+                        disabled={loadingQuiz || quizSecondsRemaining === 0}
+                      >
+                        Submit quiz
+                        <Check />
+                      </Button>
+                    )}
+                  </footer>
+
+                  {quizSecondsRemaining === 0 && quizError && (
+                    <div className="mt-3 flex justify-end">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => void submitQuiz()}
+                        disabled={loadingQuiz}
+                      >
+                        Retry submission
+                      </Button>
+                    </div>
+                  )}
+
+                  <AlertDialog
+                    open={isSubmitConfirmOpen}
+                    onOpenChange={(open) => {
+                      if (!loadingQuiz) setIsSubmitConfirmOpen(open);
+                    }}
+                  >
+                    <AlertDialogContent
+                      portalContainer={isFullscreen ? playerContainerRef.current : null}
+                    >
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Submit your quiz?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          Submitting is final. After it succeeds, you cannot change your answers or
+                          retake this quiz.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      {quizError && isSubmitConfirmOpen && (
+                        <p role="alert" className="text-sm text-destructive">
+                          {quizError}
+                        </p>
+                      )}
+                      <AlertDialogFooter>
+                        <AlertDialogCancel disabled={loadingQuiz}>Keep working</AlertDialogCancel>
+                        <Button
+                          type="button"
+                          onClick={() => void submitQuiz()}
+                          disabled={loadingQuiz}
+                        >
+                          {loadingQuiz ? "Submitting..." : "Submit final answers"}
+                        </Button>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                </div>
+              )}
+
+              {quizResult && (
+                <div className="p-5 sm:p-8">
+                  <div className="rounded-2xl border border-primary/20 bg-primary/5 p-5 sm:p-7">
+                    <div className="flex items-start gap-3">
+                      <span
+                        className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${
+                          passedAssessment(quizResult)
+                            ? "bg-emerald-500/10 text-emerald-600"
+                            : "bg-destructive/10 text-destructive"
+                        }`}
+                      >
+                        {passedAssessment(quizResult) ? (
+                          <Check className="h-5 w-5" />
+                        ) : (
+                          <X className="h-5 w-5" />
+                        )}
+                      </span>
+                      <div>
+                        <h3 className="text-lg font-semibold">
+                          {passedAssessment(quizResult) ? "Quiz passed" : "Quiz not passed"}
+                        </h3>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {passedAssessment(quizResult)
+                            ? (quizResult?.message ?? "You passed this quiz.")
+                            : "A score of at least 50% is required to continue. Retry the quiz to proceed."}
+                        </p>
+                      </div>
                     </div>
                     {quizResult?.score !== undefined && (
-                      <div className="mt-2 font-bold">
-                        Score: {quizResult.score}
-                        {typeof quizResult.score === "number" && quizResult.score <= 1
-                          ? "%"
-                          : typeof quizResult.score === "number" && quizResult.score <= 100
-                            ? "%"
+                      <div className="mt-5 border-t border-border pt-4">
+                        <p className="text-2xl font-bold">
+                          Score: {quizResult.score}
+                          {(quizResult?.total_qns ??
+                          quizResult?.total_questions ??
+                          quizResult?.total_score ??
+                          quizResult?.max_score)
+                            ? ` / ${quizResult.total_qns ?? quizResult.total_questions ?? quizResult.total_score ?? quizResult.max_score} (${Math.round(getAssessmentPercentage(quizResult) ?? 0)}%)`
                             : ""}
+                        </p>
                       </div>
                     )}
-                    {quizResult?.total_qns !== undefined && (
-                      <div className="mt-1 text-xs text-blue-200/80">
-                        Questions: {quizResult.total_qns}
-                      </div>
+                    {(quizResult?.total_qns ?? quizResult?.total_questions) !== undefined && (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        Questions: {quizResult.total_qns ?? quizResult.total_questions}
+                      </p>
+                    )}
+                    {!passedAssessment(quizResult) && selectedQuizId && (
+                      <Button
+                        type="button"
+                        className="mt-5"
+                        onClick={() => void startQuiz(selectedQuizId)}
+                        disabled={loadingQuiz}
+                      >
+                        {loadingQuiz ? "Starting..." : "Retry quiz"}
+                      </Button>
                     )}
                   </div>
-                )}
-                <div className="flex flex-wrap gap-3">
-                  <button
-                    onClick={submitQuiz}
-                    disabled={loadingQuiz}
-                    className="rounded-xl bg-primary px-5 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
-                  >
-                    {loadingQuiz ? "Submitting..." : "Submit answers"}
-                  </button>
-                  <button
-                    onClick={() => {
-                      setActiveQuiz(null);
-                      setQuizAnswers({});
-                      setQuizResult(null);
-                      setQuizError(null);
-                    }}
-                    className="rounded-xl border border-white/10 px-5 py-2 text-sm font-medium hover:bg-white/5"
-                  >
-                    Back to quizzes
-                  </button>
                 </div>
-              </div>
-            )}
+              )}
+            </section>
           </div>
         </div>
       );
@@ -1453,11 +2335,11 @@ export function StudyInterface({
                     </summary>
                     <ul>
                       {(Array.isArray(m.lessons) ? m.lessons : []).map((l: any) => {
-                        const lessonIndex = lessonList.findIndex(
-                          (lesson: any) => lesson.id === l.id,
+                        const contentIndex = courseContentItems.findIndex(
+                          (item) => item.kind === "lesson" && item.lessonId === String(l.id),
                         );
-                        const isCurrent = l.id === currentLessonId;
-                        const isLocked = !l.completed && lessonIndex > nextLessonIndex;
+                        const isCurrent = l.id === currentLessonId && !selectedQuizId;
+                        const isLocked = loadingCourseQuizzes || contentIndex > nextContentIndex;
                         const lessonDuration =
                           l.duration || l.estimated_duration || l.video_duration || 0;
                         const lessonDurationLabel =
@@ -1474,8 +2356,11 @@ export function StudyInterface({
                               aria-current={isCurrent ? "true" : undefined}
                               onClick={() => {
                                 if (isLocked) return;
-                                setCurrentLessonId(l.id);
-                                resetPlayer();
+                                selectContentItem({
+                                  kind: "lesson",
+                                  lessonId: String(l.id),
+                                  completed: Boolean(l.completed),
+                                });
                               }}
                               className={`student-study-lesson ${isCurrent ? "is-current" : ""} ${isLocked ? "is-locked" : ""} ${
                                 isCurrent
@@ -1518,9 +2403,119 @@ export function StudyInterface({
                                 {lessonDurationLabel}
                               </span>
                             </button>
+                            {(quizzesByLesson[String(l.id)]?.length ?? 0) > 0 ||
+                            quizErrorsByLesson[String(l.id)] ? (
+                              <ul className="ml-5 border-l border-border">
+                                {(quizzesByLesson[String(l.id)] ?? []).map((quiz) => {
+                                  const quizSelected = selectedQuizId === quiz.id;
+                                  const quizContentIndex = courseContentItems.findIndex(
+                                    (item) =>
+                                      item.kind === "quiz" &&
+                                      item.quiz.id === quiz.id &&
+                                      item.lessonId === String(l.id),
+                                  );
+                                  const isQuizLocked =
+                                    loadingCourseQuizzes || quizContentIndex > nextContentIndex;
+                                  const isQuizCompleted = completedQuizIds.has(quiz.id);
+                                  return (
+                                    <li key={quiz.id}>
+                                      <button
+                                        type="button"
+                                        disabled={isQuizLocked}
+                                        aria-current={quizSelected ? "true" : undefined}
+                                        onClick={() =>
+                                          selectContentItem({
+                                            kind: "quiz",
+                                            lessonId: String(l.id),
+                                            quiz,
+                                          })
+                                        }
+                                        className={`student-study-lesson pl-4 ${
+                                          quizSelected
+                                            ? "is-current font-semibold text-primary"
+                                            : ""
+                                        } ${isQuizLocked ? "is-locked cursor-not-allowed opacity-45" : "text-foreground/80"}`}
+                                      >
+                                        <span
+                                          className={`grid h-[18px] w-[18px] shrink-0 place-items-center rounded-sm ${
+                                            isQuizCompleted
+                                              ? "bg-primary text-primary-foreground"
+                                              : "border border-border text-muted-foreground"
+                                          }`}
+                                        >
+                                          <Check className="h-3 w-3" />
+                                        </span>
+                                        <span className="min-w-0 flex-1 truncate">
+                                          {quiz.title || "Course quiz"}
+                                        </span>
+                                        <span className="student-study-lesson-type">quiz</span>
+                                        <span className="whitespace-nowrap text-[10px] tabular-nums text-muted-foreground">
+                                          {isQuizCompleted ? "Done" : `${quiz.durationMinutes} min`}
+                                        </span>
+                                      </button>
+                                    </li>
+                                  );
+                                })}
+                                {quizErrorsByLesson[String(l.id)] && (
+                                  <li role="status" className="px-4 py-2 text-xs text-destructive">
+                                    Quizzes could not be loaded.
+                                  </li>
+                                )}
+                              </ul>
+                            ) : null}
                           </li>
                         );
                       })}
+                      {courseAssignments
+                        .filter((assignment) => assignment.moduleId === String(m.id ?? ""))
+                        .map((assignment) => {
+                          const assignmentContentIndex = courseContentItems.findIndex(
+                            (item) => item.kind === "assignment" && item.id === assignment.id,
+                          );
+                          const assignmentSelected = selectedAssignmentId === assignment.id;
+                          const assignmentLocked =
+                            loadingCourseAssignments || assignmentContentIndex > nextContentIndex;
+                          return (
+                            <li key={assignment.id}>
+                              <button
+                                type="button"
+                                disabled={assignmentLocked}
+                                aria-current={assignmentSelected ? "true" : undefined}
+                                onClick={() => selectContentItem(assignment)}
+                                className={`student-study-lesson pl-4 ${
+                                  assignmentSelected ? "is-current font-semibold text-primary" : ""
+                                } ${assignmentLocked ? "is-locked cursor-not-allowed opacity-45" : "text-foreground/80"}`}
+                              >
+                                <span
+                                  className={`grid h-[18px] w-[18px] shrink-0 place-items-center rounded-sm ${
+                                    assignment.passed
+                                      ? "bg-primary text-primary-foreground"
+                                      : "border border-border text-muted-foreground"
+                                  }`}
+                                >
+                                  {assignment.passed ? (
+                                    <Check className="h-3 w-3" />
+                                  ) : assignmentLocked ? (
+                                    <Lock className="h-3 w-3" />
+                                  ) : (
+                                    <FileText className="h-3 w-3" />
+                                  )}
+                                </span>
+                                <span className="min-w-0 flex-1 truncate">{assignment.title}</span>
+                                <span className="student-study-lesson-type">assignment</span>
+                                <span className="whitespace-nowrap text-[10px] text-muted-foreground">
+                                  {assignment.passed
+                                    ? "Passed"
+                                    : assignment.score !== null && assignment.totalScore
+                                      ? "Failed"
+                                      : assignment.submitted
+                                        ? "Awaiting grade"
+                                        : "Required"}
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
                     </ul>
                   </details>
                 ))}
@@ -1538,6 +2533,28 @@ export function StudyInterface({
                 className="relative flex h-full w-full overflow-hidden rounded-xl bg-black text-white shadow-xl shadow-black/15 fullscreen:rounded-none"
               >
                 <div className="relative min-w-0 flex-1">{renderShowcase()}</div>
+                {fullscreenError && (
+                  <p
+                    role="alert"
+                    className="absolute bottom-16 right-3 z-40 max-w-xs rounded-lg bg-destructive px-3 py-2 text-xs text-destructive-foreground shadow-lg"
+                  >
+                    {fullscreenError}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void toggleFullscreen()}
+                  aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                  aria-pressed={isFullscreen}
+                  title={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                  className="absolute bottom-3 right-3 z-40 grid h-10 w-10 place-items-center rounded-full border border-white/20 bg-black/60 text-white shadow-lg backdrop-blur transition hover:bg-black/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                >
+                  {isFullscreen ? (
+                    <Minimize className="h-5 w-5" />
+                  ) : (
+                    <Maximize className="h-5 w-5" />
+                  )}
+                </button>
               </div>
             </section>
 
@@ -1571,6 +2588,23 @@ export function StudyInterface({
               </nav>
 
               <div className="student-study-course-info" role="tabpanel">
+                {loadingCourseAssignments && (
+                  <div
+                    role="status"
+                    className="mb-4 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+                  >
+                    Checking required assignment grades before continuing...
+                  </div>
+                )}
+                {assignmentLoadError && (
+                  <div
+                    role="alert"
+                    className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+                  >
+                    {assignmentLoadError} Course progression is paused until the assessment status
+                    can be verified.
+                  </div>
+                )}
                 {completionError && (
                   <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
                     {completionError}
@@ -1876,29 +2910,50 @@ export function StudyInterface({
           <footer className="student-study-footer">
             <button
               onClick={handlePreviousLesson}
-              disabled={currentLessonIndex <= 0}
+              disabled={loadingCourseQuizzes || currentContentIndex <= 0}
               className="student-study-previous"
             >
               <ChevronLeft className="h-4 w-4" />
               Previous
             </button>
             <div className="text-center text-xs font-medium text-muted-foreground">
-              {total > 0 && currentLesson
-                ? `Lesson ${currentLessonIndex + 1} of ${total}`
-                : "Lesson overview"}
+              {currentContentItem?.kind === "quiz"
+                ? `Quiz · Content ${currentContentIndex + 1} of ${courseContentItems.length}`
+                : currentContentItem?.kind === "assignment"
+                  ? `Assignment · Content ${currentContentIndex + 1} of ${courseContentItems.length}`
+                  : total > 0 && currentLesson
+                    ? `Lesson ${currentLessonIndex + 1} of ${total}`
+                    : "Lesson overview"}
               {dbDuration > 0 && ` · ${formatTime(Number(dbDuration))}`}
             </div>
             <button
               onClick={handleNextLesson}
               disabled={
                 isCompleting ||
-                currentLessonIndex < 0 ||
-                currentLessonIndex >= lessonList.length - 1
+                loadingCourseQuizzes ||
+                loadingCourseAssignments ||
+                Boolean(assignmentLoadError) ||
+                currentContentIndex < 0 ||
+                (isFinalLesson && currentContentItem?.completed) ||
+                isFinalAssessmentComplete ||
+                (currentContentItem?.kind === "lesson" &&
+                  Boolean(quizErrorsByLesson[currentContentItem.lessonId])) ||
+                (currentContentItem?.kind === "quiz" &&
+                  !completedQuizIds.has(currentContentItem.quiz.id)) ||
+                (currentContentItem?.kind === "assignment" && !currentContentItem.passed)
               }
               className="student-study-next"
             >
-              Next
-              <ChevronRight className="h-4 w-4" />
+              {isFinalContentItem
+                ? isFinalLesson && currentContentItem?.kind === "lesson"
+                  ? currentContentItem.completed
+                    ? "Completed"
+                    : "Complete lesson"
+                  : isFinalAssessmentComplete
+                    ? "Completed"
+                    : "Complete course"
+                : "Next"}
+              {!isFinalContentItem && <ChevronRight className="h-4 w-4" />}
             </button>
           </footer>
         </div>

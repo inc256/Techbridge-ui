@@ -200,6 +200,7 @@ export function PortalShell({
     { label: "Home", to: "/student/dashboard", icon: <Home aria-hidden="true" /> },
     { label: "Courses", to: "/student/explore", icon: <BookOpen aria-hidden="true" /> },
     { label: "Forums", to: "/student/forum", icon: <MessageCircle aria-hidden="true" /> },
+    { label: "Certificates", to: "/student/certificates", icon: <Award aria-hidden="true" /> },
     { label: "Profile", to: "/student/profile", icon: <User aria-hidden="true" /> },
   ];
 

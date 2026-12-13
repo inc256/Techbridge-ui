@@ -1,3 +1,4 @@
+import { startApiRequestTimer } from "../../../api-timing";
 import { updateSupabaseUserMetadata, uploadProfileImageToStorage } from "../../../supabase-storage";
 import { getApiBaseUrl } from "../../../api-base";
 import { getSupabaseConfig as getSharedSupabaseConfig } from "../../../supabase-config";
@@ -627,6 +628,7 @@ export async function apiRequest<T>(
     }
   }
 
+  const logTiming = startApiRequestTimer("admin", method, path);
   let response: Response;
   try {
     response = await fetch(`${API_BASE}${path.startsWith("/") ? path : `/${path}`}`, {
@@ -634,9 +636,11 @@ export async function apiRequest<T>(
       headers,
     });
   } catch (networkError) {
+    logTiming("network-error");
     console.error(`Network error for ${path}:`, networkError);
     throw new Error("Unable to reach the server. Check your connection and try again.");
   }
+  logTiming(response.status);
 
   if (!response.ok) {
     if (response.status === 401 && !retried && !isPublicRequest) {

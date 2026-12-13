@@ -152,8 +152,11 @@ async function loadTutorQuiz(quizId: string): Promise<Quiz> {
   const quiz = await getTutorLearningQuiz(quizId);
   return {
     id: quiz.id,
-    title: quiz.objectives || "Knowledge check",
+    title: quiz.title || "Course quiz",
     description: quiz.objectives,
+    durationMinutes: quiz.durationMinutes,
+    attemptSessionId: quiz.attemptSessionId,
+    startedAt: quiz.startedAt,
     questions: quiz.questions.map((question) => ({
       id: question.id,
       prompt: question.question,
@@ -173,13 +176,15 @@ const tutorStudyPageApi: CourseStudyPageApi = {
   getQuizzesForLesson: async (lessonId) =>
     (await getTutorLessonQuizzes(lessonId)).map((quiz) => ({
       id: quiz.id,
-      title: quiz.objectives || "Knowledge check",
+      title: quiz.title || "Course quiz",
       description: quiz.objectives,
+      durationMinutes: quiz.durationMinutes,
       questions: [],
     })),
   getQuiz: async (quizId) => loadTutorQuiz(quizId),
   markLessonComplete: completeTutorLearnerLesson,
-  submitQuizAnswers: (quizId, answers) => submitTutorLearningQuiz(quizId, answers),
+  submitQuizAnswers: (quizId, answers, attemptSessionId) =>
+    submitTutorLearningQuiz(quizId, answers, attemptSessionId),
 };
 
 export const Route = createFileRoute("/tutor/learning/$slug")({

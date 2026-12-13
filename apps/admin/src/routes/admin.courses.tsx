@@ -38,6 +38,7 @@ interface Course {
   status: "draft" | "published" | "cancelled";
   price: string | number;
   currency: string | null;
+  certificate: boolean;
   summary: string;
   description: string;
   created_at: string;
@@ -75,6 +76,7 @@ function mapApiCourse(course: any, categories: Category[]): Course {
     level: normalizeCourseLevel(course.level),
     status: normalizeCourseStatus(course.status),
     currency: course.currency || null,
+    certificate: Boolean(course.certificate),
     price: Number(course.price || 0),
     summary: course.summary || "",
     description: course.description || "",
@@ -98,6 +100,7 @@ interface CourseForm {
   price: string;
   currency: string;
   category_id: string;
+  certificate: boolean;
 }
 
 // ===================== API FUNCTIONS =====================
@@ -213,6 +216,7 @@ function AdminCourses() {
     price: "0",
     currency: "",
     category_id: "",
+    certificate: false,
   });
 
   const showToast = (msg: string, ok: boolean = true) => {
@@ -271,6 +275,7 @@ function AdminCourses() {
       price: course.price?.toString() || "0",
       currency: course.currency || "",
       category_id: course.category_id || "",
+      certificate: course.certificate,
     });
     setModal("edit");
     setOpenDropdown(null);
@@ -302,6 +307,7 @@ function AdminCourses() {
         currency: form.currency || null,
         status: form.status,
         category_id: form.category_id || null,
+        certificate: form.certificate,
       };
 
       if (!active) throw new Error("Select a course before saving changes.");
@@ -846,6 +852,15 @@ function AdminCourses() {
                 ))}
               </select>
             </div>
+            <label className="flex items-center gap-3 rounded-lg border border-gray-200 px-3 py-3 text-sm text-gray-700 dark:border-gray-700 dark:text-gray-200">
+              <input
+                type="checkbox"
+                checked={form.certificate}
+                onChange={handleChange("certificate")}
+                className="h-4 w-4 accent-blue-600"
+              />
+              Automatically issue a certificate when every course lesson is complete
+            </label>
             <div className="flex gap-3 pt-2 justify-end">
               <button
                 onClick={() => setModal(null)}

@@ -2,10 +2,12 @@
 import { AlertCircle, EllipsisVertical, FileText } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
+  getAssignmentSubmissionDownloadUrl,
   getAssignmentSubmissions,
   getCourseModules,
+  getModuleAssignments,
   getMyEnrollments,
-  submitAssignment,
+  uploadAssignmentSubmission,
 } from "@/lib/api";
 export const Route = createFileRoute("/student/assignments")({
   component: Assignments,
@@ -22,6 +24,10 @@ interface AssignmentWithStatus {
   status: AssignmentStatus;
   type: string;
   description?: string;
+  submissionId?: string;
+  score?: number | null;
+  totalScore?: number | null;
+  canResubmit: boolean;
 }
 
 function getTimeLeft(due: string) {
@@ -93,6 +99,8 @@ function Assignments() {
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<AssignmentTab>("all");
   const [submittingId, setSubmittingId] = useState<string | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<Record<string, File | undefined>>({});
+  const [openingSubmissionId, setOpeningSubmissionId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -149,19 +157,37 @@ function Assignments() {
               submissions = [];
             }
             const latestSubmission = Array.isArray(submissions) ? submissions[0] : null;
-            const score = latestSubmission?.score ?? assignment?.score;
+            const score = latestSubmission ? latestSubmission.score : assignment?.score;
+            const totalScore =
+              assignment?.total_score ??
+              latestSubmission?.total_score ??
+              latestSubmission?.total_score_possible;
+            const numericScore = score == null ? null : Number(score);
+            const numericTotalScore = totalScore == null ? null : Number(totalScore);
+            const status = normalizeStatus(
+              latestSubmission?.status ?? assignment?.status,
+              Boolean(latestSubmission),
+              score,
+            );
             return {
               id,
               title: String(assignment?.title ?? assignment?.name ?? "Assignment"),
               course: String(course?.title ?? "Course"),
               due: String(assignment?.due_date ?? assignment?.due ?? assignment?.deadline ?? "TBD"),
-              status: normalizeStatus(
-                assignment?.status ?? latestSubmission?.status,
-                Boolean(latestSubmission),
-                score,
-              ),
+              status,
               type: String(module?.title ?? assignment?.module_title ?? "Module"),
-              description: assignment?.description ? String(assignment.description) : undefined,
+              description: assignment?.questions ? String(assignment.questions) : undefined,
+              submissionId: latestSubmission?.id ? String(latestSubmission.id) : undefined,
+              score: numericScore,
+              totalScore: numericTotalScore,
+              canResubmit:
+                status === "assessed" &&
+                numericScore !== null &&
+                numericTotalScore !== null &&
+                Number.isFinite(numericScore) &&
+                Number.isFinite(numericTotalScore) &&
+                numericTotalScore > 0 &&
+                numericScore / numericTotalScore < 0.5,
             } satisfies AssignmentWithStatus;
           }),
         );
@@ -199,25 +225,52 @@ function Assignments() {
   );
 
   async function handleSubmit(assignmentId: string) {
-    const uploadUrl = window.prompt("Paste the uploaded file URL for this assignment submission:");
-    if (!uploadUrl) return;
-    const trimmed = uploadUrl.trim();
-    if (!trimmed) return;
+    const file = selectedFiles[assignmentId];
+    if (!file) {
+      setError("Choose a file before submitting the assignment.");
+      return;
+    }
     setSubmittingId(assignmentId);
     setError(null);
     try {
-      await submitAssignment(assignmentId, trimmed);
+      const response = await uploadAssignmentSubmission(assignmentId, file);
+      const submission = response?.submission ?? response;
       setAssignments((current) =>
         current.map((assignment) =>
-          assignment.id === assignmentId && assignment.status === "pending"
-            ? { ...assignment, status: "submitted" }
+          assignment.id === assignmentId &&
+          (assignment.status === "pending" || assignment.canResubmit)
+            ? {
+                ...assignment,
+                status: "submitted",
+                submissionId: String(submission?.id ?? ""),
+                score: null,
+                canResubmit: false,
+              }
             : assignment,
         ),
       );
+      setSelectedFiles((current) => ({ ...current, [assignmentId]: undefined }));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not submit assignment.");
     } finally {
       setSubmittingId(null);
+    }
+  }
+
+  async function openSubmission(submissionId: string) {
+    const popup = window.open("about:blank", "_blank");
+    if (popup) popup.opener = null;
+    setOpeningSubmissionId(submissionId);
+    setError(null);
+    try {
+      const url = await getAssignmentSubmissionDownloadUrl(submissionId);
+      if (popup) popup.location.href = url;
+      else setError("Allow pop-ups to open your submitted file.");
+    } catch (cause) {
+      popup?.close();
+      setError(cause instanceof Error ? cause.message : "Could not open the submitted file.");
+    } finally {
+      setOpeningSubmissionId(null);
     }
   }
 
@@ -282,18 +335,21 @@ function Assignments() {
         <div className="flex flex-col gap-3 sm:gap-4">
           {visibleAssignments.map((assignment) => {
             const due = getTimeLeft(assignment.due);
+            const canSubmit = assignment.status === "pending" || assignment.canResubmit;
             const actionLabel =
-              assignment.status === "pending"
+              canSubmit
                 ? submittingId === assignment.id
                   ? "Submitting..."
-                  : "Submit"
+                  : assignment.canResubmit
+                    ? "Resubmit"
+                    : "Submit"
                 : assignment.status === "declined"
                   ? "Declined"
                   : assignment.status === "assessed"
                     ? "Assessed"
                     : "Submitted";
             const actionClass =
-              assignment.status === "pending"
+              canSubmit
                 ? "bg-[#013a23] text-white hover:bg-[#024b2e]"
                 : assignment.status === "declined"
                   ? "bg-[#ff0000] text-white"
@@ -323,6 +379,40 @@ function Assignments() {
                       {assignment.description}
                     </p>
                   )}
+                  {assignment.status === "assessed" && assignment.score != null && (
+                    <p
+                      className={`mb-2 text-sm font-semibold ${
+                        assignment.canResubmit
+                          ? "text-destructive"
+                          : "text-emerald-700 dark:text-emerald-300"
+                      }`}
+                    >
+                      Score: {assignment.score}
+                      {assignment.totalScore != null && assignment.totalScore > 0
+                        ? ` / ${assignment.totalScore} (${Math.round((assignment.score / assignment.totalScore) * 100)}%)`
+                        : ""}
+                      {assignment.canResubmit ? " · 50% required to pass" : ""}
+                    </p>
+                  )}
+                  {assignment.status === "assessed" &&
+                    assignment.score != null &&
+                    (!assignment.totalScore || assignment.totalScore <= 0) && (
+                      <p className="mb-2 text-sm text-destructive">
+                        Maximum marks are missing. Contact your tutor so your 50% pass result can be verified.
+                      </p>
+                    )}
+                  {assignment.submissionId && (
+                    <button
+                      type="button"
+                      onClick={() => void openSubmission(assignment.submissionId!)}
+                      disabled={openingSubmissionId === assignment.submissionId}
+                      className="mb-2 self-start text-xs font-medium text-blue-700 underline disabled:opacity-60 dark:text-blue-300"
+                    >
+                      {openingSubmissionId === assignment.submissionId
+                        ? "Opening file..."
+                        : "View submitted file"}
+                    </button>
+                  )}
                   <span
                     className={`inline-flex self-start rounded px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wide sm:text-xs ${
                       due.expired
@@ -334,9 +424,31 @@ function Assignments() {
                   </span>
                 </div>
                 <div className="mt-2.5 flex w-full items-center justify-end gap-3 sm:mt-0 sm:w-auto sm:gap-4">
+                  {canSubmit && (
+                    <label className="max-w-[200px] text-xs text-muted-foreground">
+                      <span className="sr-only">Choose assignment file</span>
+                      <input
+                        type="file"
+                        accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.jpg,.jpeg,.png,.zip"
+                        onChange={(event) => {
+                          const file = event.currentTarget.files?.[0];
+                          setSelectedFiles((current) => ({
+                            ...current,
+                            [assignment.id]: file,
+                          }));
+                        }}
+                        className="block w-full text-xs file:mr-2 file:rounded-md file:border-0 file:bg-gray-100 file:px-2 file:py-1.5 file:text-xs file:font-medium file:text-gray-700"
+                      />
+                      {selectedFiles[assignment.id]?.name ?? "Select a file"}
+                    </label>
+                  )}
                   <button
                     type="button"
-                    disabled={assignment.status !== "pending" || submittingId === assignment.id}
+                    disabled={
+                      !canSubmit ||
+                      submittingId === assignment.id ||
+                      !selectedFiles[assignment.id]
+                    }
                     onClick={() => void handleSubmit(assignment.id)}
                     className={`min-w-[110px] rounded-md px-4 py-2.5 text-sm font-semibold transition-colors disabled:cursor-default sm:min-w-[160px] sm:rounded-lg sm:px-6 sm:py-3 sm:text-base ${actionClass}`}
                   >

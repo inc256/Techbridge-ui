@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CourseThumb } from "@/components/course-thumb";
+import { logDashboardTiming } from "../../../api-timing";
 import { getPublishedTutorCourses, getTutorAnalytics, type Course } from "@/lib/api";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/lib/auth";
@@ -104,6 +105,7 @@ export function TutorDashboard() {
         active = false;
       };
     }
+    const startedAt = performance.now();
     Promise.all([getPublishedTutorCourses(user.id), getTutorAnalytics()])
       .then(([items, analytics]) => {
         if (!active) return;
@@ -129,6 +131,7 @@ export function TutorDashboard() {
         if (active) setError(cause instanceof Error ? cause.message : "Could not load courses.");
       })
       .finally(() => {
+        logDashboardTiming("tutor", "dashboard", startedAt);
         if (active) setLoading(false);
       });
     return () => {

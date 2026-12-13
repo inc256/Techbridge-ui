@@ -14,10 +14,18 @@ import {
   Filter,
   Grid3x3,
   List,
+  Save,
+  Zap,
 } from "lucide-react";
 import { useEffect, useState, useCallback } from "react";
 // Import the authenticated apiRequest from lib/api
-import { apiRequest } from "@/lib/api";
+import {
+  apiRequest,
+  getAdminXpSettings,
+  updateAdminXpSettings,
+  type AdminXpAction,
+  type AdminXpSetting,
+} from "@/lib/api";
 
 export const Route = createFileRoute("/admin/categories")({
   component: AdminCategories,
@@ -38,6 +46,47 @@ interface Category {
 interface Toast {
   msg: string;
   ok: boolean;
+}
+
+const xpActions: Array<{ id: AdminXpAction; label: string; description: string }> = [
+  {
+    id: "lesson_completion",
+    label: "Lesson completion",
+    description: "Awarded when a learner completes a lesson for the first time.",
+  },
+  {
+    id: "course_completion",
+    label: "Course completion",
+    description: "Awarded once when a learner completes a course.",
+  },
+  {
+    id: "discussion_post",
+    label: "Forum post or reply",
+    description: "Awarded for each new forum post or reply.",
+  },
+  {
+    id: "lesson_comment",
+    label: "Lesson comment",
+    description: "Awarded for each new lesson comment.",
+  },
+];
+
+function xpSettingsToForm(results: AdminXpSetting[]): Record<AdminXpAction, string> {
+  const form: Record<AdminXpAction, string> = {
+    lesson_completion: "",
+    course_completion: "",
+    discussion_post: "",
+    lesson_comment: "",
+  };
+  for (const result of results) {
+    if (Object.prototype.hasOwnProperty.call(form, result.action)) {
+      form[result.action] = String(result.points);
+    }
+  }
+  if (Object.values(form).some((value) => value === "")) {
+    throw new Error("The API did not return all four XP reward settings.");
+  }
+  return form;
 }
 
 // ===================== API FUNCTIONS =====================
@@ -217,6 +266,16 @@ function AdminCategories() {
     slug: "",
     description: "",
   });
+  const [xpForm, setXpForm] = useState<Record<AdminXpAction, string>>({
+    lesson_completion: "",
+    course_completion: "",
+    discussion_post: "",
+    lesson_comment: "",
+  });
+  const [xpLoading, setXpLoading] = useState(false);
+  const [xpLoaded, setXpLoaded] = useState(false);
+  const [xpSaving, setXpSaving] = useState(false);
+  const [xpError, setXpError] = useState<string | null>(null);
 
   const showToast = (msg: string, ok: boolean = true) => {
     setToast({ msg, ok });
@@ -241,6 +300,52 @@ function AdminCategories() {
   useEffect(() => {
     loadCategories();
   }, [loadCategories]);
+
+  const loadXpSettings = useCallback(async () => {
+    setXpLoading(true);
+    setXpError(null);
+    try {
+      const response = await getAdminXpSettings();
+      setXpForm(xpSettingsToForm(response.results));
+      setXpLoaded(true);
+    } catch (cause) {
+      setXpError(cause instanceof Error ? cause.message : "Could not load XP reward settings.");
+    } finally {
+      setXpLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadXpSettings();
+  }, [loadXpSettings]);
+
+  const saveXpSettings = async () => {
+    if (
+      Object.values(xpForm).some(
+        (value) => !/^\d+$/.test(value) || Number(value) < 0 || Number(value) > 10000,
+      )
+    ) {
+      setXpError("Enter whole-number XP values from 0 to 10,000.");
+      return;
+    }
+
+    setXpSaving(true);
+    setXpError(null);
+    try {
+      const response = await updateAdminXpSettings({
+        lesson_completion: Number(xpForm.lesson_completion),
+        course_completion: Number(xpForm.course_completion),
+        discussion_post: Number(xpForm.discussion_post),
+        lesson_comment: Number(xpForm.lesson_comment),
+      });
+      setXpForm(xpSettingsToForm(response.results));
+      showToast("XP reward settings saved. Changes apply to future awards.");
+    } catch (cause) {
+      setXpError(cause instanceof Error ? cause.message : "Could not save XP reward settings.");
+    } finally {
+      setXpSaving(false);
+    }
+  };
 
   const openAddModal = () => {
     setForm({ name: "", slug: "", description: "" });
@@ -357,10 +462,10 @@ function AdminCategories() {
       <div className="flex flex-col xs:flex-row xs:items-center justify-between gap-3 pt-2">
         <div>
           <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-gray-900 dark:text-white">
-            Categories
+            Categories &amp; XPs
           </h1>
           <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-0.5 sm:mt-1">
-            Manage the course categories exposed by the API
+            Manage course categories and XP rewards for learning and community activities
           </p>
         </div>
         <div className="flex gap-2 sm:gap-3">
@@ -398,6 +503,99 @@ function AdminCategories() {
           iconColor="purple"
         />
       </div>
+
+      <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800 sm:p-5">
+        <div className="flex items-start gap-3">
+          <div className="rounded-lg bg-amber-50 p-2 text-amber-600 dark:bg-amber-900/20 dark:text-amber-400">
+            <Zap className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-semibold text-gray-900 dark:text-white">Activity XP rewards</h2>
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400 sm:text-sm">
+              Set points for supported learning and community activities. Zero disables a reward;
+              changes apply to future awards only. Quiz XP is set on each quiz, and assignment XP
+              is assigned when grading.
+            </p>
+          </div>
+        </div>
+        {xpError && (
+          <p
+            role="alert"
+            className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
+          >
+            {xpError}
+          </p>
+        )}
+        {xpLoading && !xpLoaded ? (
+          <div className="py-6 text-center text-sm text-gray-500" role="status">
+            Loading XP reward settings…
+          </div>
+        ) : !xpLoaded ? (
+          <button
+            type="button"
+            onClick={() => void loadXpSettings()}
+            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
+          >
+            Try again
+          </button>
+        ) : (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveXpSettings();
+            }}
+            className="space-y-4"
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              {xpActions.map((action) => (
+                <label
+                  key={action.id}
+                  htmlFor={`admin-xp-${action.id}`}
+                  className="rounded-xl border border-gray-200 p-4 dark:border-gray-700"
+                >
+                  <span className="block text-sm font-semibold text-gray-900 dark:text-white">
+                    {action.label}
+                  </span>
+                  <span className="mt-1 block text-xs text-gray-500 dark:text-gray-400">
+                    {action.description}
+                  </span>
+                  <span className="mt-3 flex items-center gap-2">
+                    <input
+                      id={`admin-xp-${action.id}`}
+                      type="number"
+                      min={0}
+                      max={10000}
+                      step={1}
+                      required
+                      value={xpForm[action.id]}
+                      disabled={xpSaving}
+                      onChange={(event) => {
+                        setXpError(null);
+                        setXpForm((current) => ({
+                          ...current,
+                          [action.id]: event.target.value,
+                        }));
+                      }}
+                      className="w-28 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+                    />
+                    <span className="text-sm text-gray-500 dark:text-gray-400">XP</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={xpSaving}
+                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Save className="h-4 w-4" aria-hidden="true" />
+                {xpSaving ? "Saving…" : "Save XP rewards"}
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
 
       {/* Search */}
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-3 sm:p-4 shadow-sm">

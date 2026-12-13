@@ -12,6 +12,7 @@ import {
   Zap,
 } from "lucide-react";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { logDashboardTiming } from "../../../api-timing";
 import { getAdminLmsAnalytics, type AdminLmsAnalytics } from "@/lib/api";
 
 export const Route = createFileRoute("/admin/")({
@@ -69,6 +70,7 @@ export function AdminDashboard() {
   const [error, setError] = useState<string | null>(null);
 
   const loadAnalytics = useCallback(async () => {
+    const startedAt = performance.now();
     setLoading(true);
     setError(null);
     try {
@@ -76,6 +78,7 @@ export function AdminDashboard() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load platform analytics.");
     } finally {
+      logDashboardTiming("admin", "dashboard", startedAt);
       setLoading(false);
     }
   }, []);

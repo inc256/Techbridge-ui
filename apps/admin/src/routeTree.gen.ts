@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as AdminAssignmentsRouteImport } from './routes/admin.assignments'
 import { Route as AdminAuditRouteImport } from './routes/admin.audit'
 import { Route as AdminAuditlogsRouteImport } from './routes/admin.auditlogs'
 import { Route as AdminBlogRouteImport } from './routes/admin.blog'
@@ -51,6 +52,11 @@ const AdminRoute = AdminRouteImport.update({
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAssignmentsRoute = AdminAssignmentsRouteImport.update({
+  id: '/assignments',
+  path: '/assignments',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminAuditRoute = AdminAuditRouteImport.update({
@@ -182,6 +188,7 @@ const AdminLearningCourseSlugRoute = AdminLearningCourseSlugRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
+  '/admin/assignments': typeof AdminAssignmentsRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/auditlogs': typeof AdminAuditlogsRoute
   '/admin/blog': typeof AdminBlogRoute
@@ -211,6 +218,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin/assignments': typeof AdminAssignmentsRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/auditlogs': typeof AdminAuditlogsRoute
   '/admin/blog': typeof AdminBlogRoute
@@ -241,6 +249,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
+  '/admin/assignments': typeof AdminAssignmentsRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/auditlogs': typeof AdminAuditlogsRoute
   '/admin/blog': typeof AdminBlogRoute
@@ -273,6 +282,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/admin'
+    | '/admin/assignments'
     | '/admin/audit'
     | '/admin/auditlogs'
     | '/admin/blog'
@@ -302,6 +312,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/admin/assignments'
     | '/admin/audit'
     | '/admin/auditlogs'
     | '/admin/blog'
@@ -331,6 +342,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/admin'
+    | '/admin/assignments'
     | '/admin/audit'
     | '/admin/auditlogs'
     | '/admin/blog'
@@ -385,6 +397,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/admin/'
       preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/assignments': {
+      id: '/admin/assignments'
+      path: '/assignments'
+      fullPath: '/admin/assignments'
+      preLoaderRoute: typeof AdminAssignmentsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/audit': {
@@ -582,6 +601,7 @@ const AdminLearningRouteWithChildren = AdminLearningRoute._addFileChildren(
 )
 
 interface AdminRouteChildren {
+  AdminAssignmentsRoute: typeof AdminAssignmentsRoute
   AdminAuditRoute: typeof AdminAuditRoute
   AdminAuditlogsRoute: typeof AdminAuditlogsRoute
   AdminBlogRoute: typeof AdminBlogRoute
@@ -608,6 +628,7 @@ interface AdminRouteChildren {
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
+  AdminAssignmentsRoute: AdminAssignmentsRoute,
   AdminAuditRoute: AdminAuditRoute,
   AdminAuditlogsRoute: AdminAuditlogsRoute,
   AdminBlogRoute: AdminBlogRoute,

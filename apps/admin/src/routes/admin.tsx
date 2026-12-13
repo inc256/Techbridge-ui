@@ -23,6 +23,8 @@ import {
   FolderOpen,
   Library,
   PenTool,
+  ClipboardList,
+  HelpCircle,
   Zap,
   Star,
   Globe,
@@ -68,7 +70,9 @@ const NAV_SECTIONS = [
     label: "Content",
     items: [
       { label: "Courses", to: "/admin/courses", icon: <BookOpen className="h-4 w-4" /> },
-      { label: "Categories", to: "/admin/categories", icon: <Layers className="h-4 w-4" /> },
+      { label: "Categories & XPs", to: "/admin/categories", icon: <Layers className="h-4 w-4" /> },
+      { label: "Assignments", to: "/admin/assignments", icon: <ClipboardList className="h-4 w-4" /> },
+      { label: "Quizzes", to: "/admin/quizzes", icon: <HelpCircle className="h-4 w-4" /> },
     ]
   },
   {

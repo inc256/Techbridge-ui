@@ -5,7 +5,9 @@ import {
   getCourses,
   getCourse,
   getCourseModules,
+  getAssignmentSubmissions,
   getLessonProgress,
+  getModuleAssignments,
   getQuiz,
   getQuizzesForLesson,
   markLessonComplete,
@@ -58,7 +60,10 @@ const studentStudyPageApi: CourseStudyPageApi = {
   getQuizzesForLesson,
   getQuiz,
   markLessonComplete,
+  getLessonProgress,
   submitQuizAnswers,
+  getModuleAssignments,
+  getAssignmentSubmissions,
 };
 
 function StudentStudyRoute() {

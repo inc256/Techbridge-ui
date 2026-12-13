@@ -561,10 +561,25 @@ async function getAdminQuiz(quizId: string): Promise<Quiz> {
   const quizResponse = asRecord(quizPayload);
   const quiz = asRecord(quizResponse.quiz ?? quizResponse);
   const questions = readApiItems(questionsPayload, "questions");
+  const sessionPayload = asRecord(
+    await apiRequest<unknown>(`/quizzes/${encodeURIComponent(quizId)}/attempts/start/`, {
+      method: "POST",
+    }),
+  );
+  const attemptSession = asRecord(sessionPayload.attempt_session ?? sessionPayload);
+  const attemptSessionId = readText(attemptSession.id);
+  const startedAt = readText(attemptSession.started_at);
+  if (!attemptSessionId || !startedAt) {
+    throw new Error("The API did not return a timed quiz attempt session.");
+  }
   return {
     id: readText(quiz.id, quizId),
-    title: readText(quiz.objectives, "Knowledge check"),
+    title: readText(quiz.title, readText(quiz.objectives, "Knowledge check")),
     description: readText(quiz.objectives),
+    durationMinutes:
+      readNumber(attemptSession.duration_minutes ?? quiz.duration_minutes) || 10,
+    attemptSessionId,
+    startedAt,
     questions: questions.map((question) => {
       const questionId = readText(question.id);
       const answers = Array.isArray(question.answers) ? question.answers : [];
@@ -600,8 +615,9 @@ export const adminStudyPageApi: CourseStudyPageApi = {
       "quizzes",
     ).map((quiz) => ({
       id: readText(quiz.id),
-      title: readText(quiz.objectives, "Knowledge check"),
+      title: readText(quiz.title, readText(quiz.objectives, "Knowledge check")),
       description: readText(quiz.objectives),
+      durationMinutes: readNumber(quiz.duration_minutes) || 10,
       questions: [],
     })),
   getQuiz: getAdminQuiz,
@@ -609,10 +625,10 @@ export const adminStudyPageApi: CourseStudyPageApi = {
     apiRequest<unknown>(`/lessons/${encodeURIComponent(lessonId)}/complete/`, {
       method: "POST",
     }),
-  submitQuizAnswers: (quizId, answers) =>
+  submitQuizAnswers: (quizId, answers, attemptSessionId) =>
     apiRequest<unknown>(`/quizzes/${encodeURIComponent(quizId)}/attempts/`, {
       method: "POST",
-      body: JSON.stringify({ answers }),
+      body: JSON.stringify({ answers, attempt_session_id: attemptSessionId }),
     }),
 };
 

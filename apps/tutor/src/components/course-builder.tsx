@@ -18,6 +18,13 @@ import {
   type WeeklyPlanWeek,
 } from "../lib/api";
 import { TutorPageSkeleton } from "./tutor-page-skeleton";
+import {
+  certificateStyles,
+  certificateTemplates,
+  normalizeCertificateTemplate,
+  renderCertificateMarkup,
+  type CertificateTemplateId,
+} from "../../../student/src/lib/certificate-designs";
 
 export type CourseBuilderApi = {
   createCourse: typeof createCourse;
@@ -80,6 +87,7 @@ type BuilderCourse = {
   price: string;
   currency: string;
   certificateEnabled: boolean;
+  certificateTemplateId: CertificateTemplateId;
   timeframeDays: string;
   weeklyPlan: WeeklyPlanWeek[];
 };
@@ -104,11 +112,7 @@ type CurriculumModule = {
 
 function isCurriculumLessonType(value: unknown): value is CurriculumLesson["type"] {
   return (
-    value === "Video" ||
-    value === "Audio" ||
-    value === "Text" ||
-    value === "Pdf" ||
-    value === "PPT"
+    value === "Video" || value === "Audio" || value === "Text" || value === "Pdf" || value === "PPT"
   );
 }
 
@@ -125,6 +129,7 @@ const emptyCourse: BuilderCourse = {
   price: "0",
   currency: "",
   certificateEnabled: false,
+  certificateTemplateId: "classic-completion",
   timeframeDays: "30",
   weeklyPlan: [],
 };
@@ -259,13 +264,7 @@ function StringListEditor({
   );
 }
 
-export function CourseBuilder({
-  courseId,
-  api,
-}: {
-  courseId?: string;
-  api: CourseBuilderApi;
-}) {
+export function CourseBuilder({ courseId, api }: { courseId?: string; api: CourseBuilderApi }) {
   const [step, setStep] = useState(0);
   const [course, setCourse] = useState(emptyCourse);
   const [editingId, setEditingId] = useState(courseId);
@@ -438,6 +437,9 @@ export function CourseBuilder({
             certificateEnabled: Boolean(
               data?.certificate ?? data?.certificate_enabled ?? data?.has_certificate ?? false,
             ),
+            certificateTemplateId: normalizeCertificateTemplate(
+              data?.certificate_template ?? data?.certificate_template_id,
+            ),
             timeframeDays: String(data?.timeframe_days ?? 30),
             weeklyPlan: normalizeWeeklyPlan(data?.weekly_plan),
           });
@@ -585,6 +587,7 @@ export function CourseBuilder({
       price,
       currency: course.currency.trim() || null,
       certificate: course.certificateEnabled,
+      certificate_template: course.certificateTemplateId,
       timeframe_days: timeframeDays,
     };
   }
@@ -757,7 +760,7 @@ export function CourseBuilder({
                       Offer a certificate
                     </span>
                     <span className="mt-1 block text-xs text-[#6b7280] dark:text-[#a6b8aa]">
-                      Issue certificates to eligible students for this course.
+                      Automatically issue a certificate when a student completes every lesson.
                     </span>
                   </span>
                   <input
@@ -767,6 +770,78 @@ export function CourseBuilder({
                     className="h-5 w-5 accent-[#22c55e]"
                   />
                 </label>
+
+                {course.certificateEnabled && (
+                  <section
+                    className="space-y-4 md:col-span-2"
+                    aria-labelledby="certificate-template-heading"
+                  >
+                    <style>{certificateStyles}</style>
+                    <div>
+                      <h2
+                        id="certificate-template-heading"
+                        className="text-sm font-semibold text-[#1f2937] dark:text-white"
+                      >
+                        Certificate design
+                      </h2>
+                      <p className="mt-1 text-xs text-[#6b7280] dark:text-[#a6b8aa]">
+                        Choose the A4 landscape design students will receive when they complete this
+                        course.
+                      </p>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {certificateTemplates.map((template) => (
+                        <label
+                          key={template.id}
+                          className={`cursor-pointer rounded-xl border p-3 transition ${
+                            course.certificateTemplateId === template.id
+                              ? "border-[#00a86b] bg-[#00c17a]/5 ring-2 ring-[#00c17a]/15"
+                              : "border-[#e5e7eb] hover:border-[#00c17a]/50 dark:border-[#293b30]"
+                          }`}
+                        >
+                          <span className="flex items-start gap-2">
+                            <input
+                              type="radio"
+                              name="certificate-template"
+                              value={template.id}
+                              checked={course.certificateTemplateId === template.id}
+                              onChange={() => update("certificateTemplateId", template.id)}
+                              className="mt-1 h-4 w-4 accent-[#00a86b]"
+                            />
+                            <span>
+                              <span className="block text-sm font-medium text-[#1f2937] dark:text-white">
+                                {template.name}
+                              </span>
+                              <span className="mt-0.5 block text-xs text-[#6b7280] dark:text-[#a6b8aa]">
+                                {template.description}
+                              </span>
+                            </span>
+                          </span>
+                          <div
+                            className="mt-3 overflow-hidden rounded-md border border-black/10"
+                            aria-hidden="true"
+                          >
+                            <div
+                              dangerouslySetInnerHTML={{
+                                __html: renderCertificateMarkup({
+                                  template: template.id,
+                                  studentName: "Student Name",
+                                  courseName: course.title || "Course Name",
+                                  date: new Intl.DateTimeFormat(undefined, {
+                                    day: "numeric",
+                                    month: "long",
+                                    year: "numeric",
+                                  }).format(new Date()),
+                                  year: String(new Date().getFullYear()),
+                                }),
+                              }}
+                            />
+                          </div>
+                        </label>
+                      ))}
+                    </div>
+                  </section>
+                )}
 
                 <label className="flex flex-col gap-2 md:col-span-2">
                   <span className="text-sm text-[#1f2937] dark:text-[#e5e7eb]">
@@ -1221,7 +1296,10 @@ export function CourseBuilder({
                 <section className="mt-6 space-y-4" aria-labelledby="weekly-plan-title">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 id="weekly-plan-title" className="text-sm font-semibold text-[#1f2937] dark:text-white">
+                      <h2
+                        id="weekly-plan-title"
+                        className="text-sm font-semibold text-[#1f2937] dark:text-white"
+                      >
                         Learning Plan
                       </h2>
                       <p className="mt-1 text-xs text-[#6b7280] dark:text-[#a6b8aa]">
@@ -1233,7 +1311,12 @@ export function CourseBuilder({
                       onClick={() =>
                         updateWeeklyPlan((weeks) => [
                           ...weeks,
-                          { week_number: weeks.length + 1, title: `Week ${weeks.length + 1}`, focus: "", tasks: [] },
+                          {
+                            week_number: weeks.length + 1,
+                            title: `Week ${weeks.length + 1}`,
+                            focus: "",
+                            tasks: [],
+                          },
                         ])
                       }
                       className="inline-flex items-center gap-2 rounded-lg border border-[#00c17a] px-3 py-2 text-sm font-medium text-[#047857] hover:bg-[#f0fdf4] dark:hover:bg-[#17251d]"
@@ -1247,14 +1330,21 @@ export function CourseBuilder({
                     </p>
                   )}
                   {course.weeklyPlan.map((week, weekIndex) => (
-                    <article key={week.week_number} className="space-y-3 rounded-lg border border-[#e5e7eb] p-4 dark:border-[#293b30]">
+                    <article
+                      key={week.week_number}
+                      className="space-y-3 rounded-lg border border-[#e5e7eb] p-4 dark:border-[#293b30]"
+                    >
                       <div className="flex items-center justify-between gap-3">
-                        <h3 className="text-sm font-semibold text-[#1f2937] dark:text-white">Week {week.week_number}</h3>
+                        <h3 className="text-sm font-semibold text-[#1f2937] dark:text-white">
+                          Week {week.week_number}
+                        </h3>
                         <button
                           type="button"
                           aria-label={`Remove week ${week.week_number}`}
                           onClick={() => {
-                            updateWeeklyPlan((weeks) => weeks.filter((_, index) => index !== weekIndex));
+                            updateWeeklyPlan((weeks) =>
+                              weeks.filter((_, index) => index !== weekIndex),
+                            );
                             setNewWeeklyTaskTitles({});
                             setNewWeeklySelections({});
                           }}
@@ -1267,9 +1357,11 @@ export function CourseBuilder({
                         aria-label={`Week ${week.week_number} title`}
                         value={week.title}
                         onChange={(event) =>
-                          updateWeeklyPlan((weeks) => weeks.map((item, index) =>
-                            index === weekIndex ? { ...item, title: event.target.value } : item,
-                          ))
+                          updateWeeklyPlan((weeks) =>
+                            weeks.map((item, index) =>
+                              index === weekIndex ? { ...item, title: event.target.value } : item,
+                            ),
+                          )
                         }
                         placeholder="Weekly goal title"
                         className="w-full rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm text-[#1f2937] outline-none focus:border-[#00c17a] dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
@@ -1278,9 +1370,11 @@ export function CourseBuilder({
                         aria-label={`Week ${week.week_number} focus`}
                         value={week.focus}
                         onChange={(event) =>
-                          updateWeeklyPlan((weeks) => weeks.map((item, index) =>
-                            index === weekIndex ? { ...item, focus: event.target.value } : item,
-                          ))
+                          updateWeeklyPlan((weeks) =>
+                            weeks.map((item, index) =>
+                              index === weekIndex ? { ...item, focus: event.target.value } : item,
+                            ),
+                          )
                         }
                         placeholder="What should students focus on this week?"
                         className="min-h-16 w-full rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm text-[#1f2937] outline-none focus:border-[#00c17a] dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
@@ -1292,13 +1386,20 @@ export function CourseBuilder({
                               aria-label={`Week ${week.week_number} task ${taskIndex + 1}`}
                               value={task.title}
                               onChange={(event) =>
-                                updateWeeklyPlan((weeks) => weeks.map((item, index) =>
-                                  index === weekIndex
-                                    ? { ...item, tasks: item.tasks.map((entry, entryIndex) =>
-                                      entryIndex === taskIndex ? { ...entry, title: event.target.value } : entry,
-                                    ) }
-                                    : item,
-                                ))
+                                updateWeeklyPlan((weeks) =>
+                                  weeks.map((item, index) =>
+                                    index === weekIndex
+                                      ? {
+                                          ...item,
+                                          tasks: item.tasks.map((entry, entryIndex) =>
+                                            entryIndex === taskIndex
+                                              ? { ...entry, title: event.target.value }
+                                              : entry,
+                                          ),
+                                        }
+                                      : item,
+                                  ),
+                                )
                               }
                               className="min-w-0 flex-1 rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm text-[#1f2937] outline-none focus:border-[#00c17a] dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
                             />
@@ -1306,11 +1407,18 @@ export function CourseBuilder({
                               type="button"
                               aria-label={`Remove week ${week.week_number} task ${taskIndex + 1}`}
                               onClick={() =>
-                                updateWeeklyPlan((weeks) => weeks.map((item, index) =>
-                                  index === weekIndex
-                                    ? { ...item, tasks: item.tasks.filter((_, entryIndex) => entryIndex !== taskIndex) }
-                                    : item,
-                                ))
+                                updateWeeklyPlan((weeks) =>
+                                  weeks.map((item, index) =>
+                                    index === weekIndex
+                                      ? {
+                                          ...item,
+                                          tasks: item.tasks.filter(
+                                            (_, entryIndex) => entryIndex !== taskIndex,
+                                          ),
+                                        }
+                                      : item,
+                                  ),
+                                )
                               }
                               className="text-[#9ca3af] transition hover:text-red-600"
                             >
@@ -1338,7 +1446,9 @@ export function CourseBuilder({
                           >
                             <option value="">Choose a module</option>
                             {savedModules.map((module) => (
-                              <option key={module.id} value={module.id}>{module.title}</option>
+                              <option key={module.id} value={module.id}>
+                                {module.title}
+                              </option>
                             ))}
                           </select>
                           <select
@@ -1358,10 +1468,14 @@ export function CourseBuilder({
                           >
                             <option value="">Whole module</option>
                             {modules
-                              .find((module) => module.id === newWeeklySelections[weekIndex]?.moduleId)
+                              .find(
+                                (module) => module.id === newWeeklySelections[weekIndex]?.moduleId,
+                              )
                               ?.lessons.filter((lesson) => lesson.id)
                               .map((lesson) => (
-                                <option key={lesson.id} value={lesson.id}>{lesson.title}</option>
+                                <option key={lesson.id} value={lesson.id}>
+                                  {lesson.title}
+                                </option>
                               ))}
                           </select>
                         </div>
@@ -1384,7 +1498,10 @@ export function CourseBuilder({
                           aria-label={`New task for week ${week.week_number}`}
                           value={newWeeklyTaskTitles[weekIndex] ?? ""}
                           onChange={(event) =>
-                            setNewWeeklyTaskTitles((current) => ({ ...current, [weekIndex]: event.target.value }))
+                            setNewWeeklyTaskTitles((current) => ({
+                              ...current,
+                              [weekIndex]: event.target.value,
+                            }))
                           }
                           onKeyDown={(event) => {
                             if (event.key === "Enter") {

@@ -72,8 +72,8 @@ const SECTIONS: Section[] = [
   { 
     key: 'categories', 
     icon: Layers, 
-    label: 'Categories', 
-    desc: 'Manage course categories and tags',
+    label: 'Categories & XPs',
+    desc: 'Manage course categories and activity XP rewards',
     color: '#8B5CF6', 
     bg: '#EDE9FE', 
     to: '/admin/categories',

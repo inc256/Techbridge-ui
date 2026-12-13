@@ -37,9 +37,11 @@ interface Lesson {
 
 interface Quiz {
   id: string;
+  title: string;
   objectives: string;
   lesson_id: string;
   xp_value: number;
+  duration_minutes: number;
 }
 
 interface QuizQuestion {
@@ -51,8 +53,10 @@ interface QuizQuestion {
 }
 
 interface QuizForm {
+  title: string;
   objectives: string;
   xp_value: string;
+  duration_minutes: string;
 }
 
 interface QuestionForm {
@@ -62,7 +66,12 @@ interface QuestionForm {
   correct_answer: string;
 }
 
-const EMPTY_QUIZ_FORM: QuizForm = { objectives: "", xp_value: "10" };
+const EMPTY_QUIZ_FORM: QuizForm = {
+  title: "",
+  objectives: "",
+  xp_value: "10",
+  duration_minutes: "10",
+};
 const EMPTY_QUESTION_FORM: QuestionForm = {
   question: "",
   question_no: "1",
@@ -96,12 +105,15 @@ async function getCourseLessons(courseId: string): Promise<Lesson[]> {
 }
 
 function normalizeQuiz(quiz: Quiz & { objectives: unknown }): Quiz {
+  const objectives = Array.isArray(quiz.objectives)
+    ? quiz.objectives.join("\n")
+    : String(quiz.objectives ?? "");
   return {
     ...quiz,
-    objectives: Array.isArray(quiz.objectives)
-      ? quiz.objectives.join("\n")
-      : String(quiz.objectives ?? ""),
+    title: String(quiz.title || objectives || "Course quiz"),
+    objectives,
     xp_value: Number(quiz.xp_value ?? 0),
+    duration_minutes: Number(quiz.duration_minutes ?? 10),
   };
 }
 
@@ -224,14 +236,19 @@ function AdminQuizzes() {
 
   const openEditQuiz = (quiz: Quiz) => {
     setEditingQuiz(quiz);
-    setQuizForm({ objectives: quiz.objectives, xp_value: String(quiz.xp_value) });
+    setQuizForm({
+      title: quiz.title,
+      objectives: quiz.objectives,
+      xp_value: String(quiz.xp_value),
+      duration_minutes: String(quiz.duration_minutes),
+    });
     setQuizEditorOpen(true);
     setNotice(null);
   };
 
   const saveQuiz = async () => {
-    if (!selectedLessonId || !quizForm.objectives.trim()) {
-      setError("Select a lesson and enter quiz objectives.");
+    if (!selectedLessonId || !quizForm.title.trim() || !quizForm.objectives.trim()) {
+      setError("Select a lesson and enter a quiz title and objectives.");
       return;
     }
     const xpValue = Number(quizForm.xp_value);
@@ -239,7 +256,17 @@ function AdminQuizzes() {
       setError("Quiz XP must be a non-negative whole number.");
       return;
     }
-    const payload = { objectives: quizForm.objectives.trim(), xp_value: xpValue };
+    const durationMinutes = Number(quizForm.duration_minutes);
+    if (!Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 240) {
+      setError("Quiz duration must be between 1 and 240 minutes.");
+      return;
+    }
+    const payload = {
+      title: quizForm.title.trim(),
+      objectives: quizForm.objectives.trim(),
+      xp_value: xpValue,
+      duration_minutes: durationMinutes,
+    };
     setSaving(true);
     setError(null);
     try {
@@ -508,7 +535,7 @@ function AdminQuizzes() {
         <section className="space-y-4 rounded-2xl border border-blue-200 bg-blue-50/50 p-4 dark:border-blue-900 dark:bg-blue-900/10">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold text-gray-900 dark:text-white">
-              {editingQuiz ? "Edit quiz objectives" : "New quiz"}
+              {editingQuiz ? "Edit quiz" : "New quiz"}
             </h2>
             <button
               type="button"
@@ -520,6 +547,18 @@ function AdminQuizzes() {
             </button>
           </div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            Quiz title
+            <input
+              value={quizForm.title}
+              onChange={(event) =>
+                setQuizForm((current) => ({ ...current, title: event.target.value }))
+              }
+              className={`${fieldClass} mt-1`}
+              maxLength={200}
+              required
+            />
+          </label>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
             Objectives
             <textarea
               value={quizForm.objectives}
@@ -530,19 +569,39 @@ function AdminQuizzes() {
               className={`${fieldClass} mt-1`}
             />
           </label>
-          <label className="block max-w-xs text-sm font-medium text-gray-700 dark:text-gray-300">
-            XP value
-            <input
-              type="number"
-              min="0"
-              step="1"
-              value={quizForm.xp_value}
-              onChange={(event) =>
-                setQuizForm((current) => ({ ...current, xp_value: event.target.value }))
-              }
-              className={`${fieldClass} mt-1`}
-            />
-          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+              Time limit (minutes)
+              <input
+                type="number"
+                min="1"
+                max="240"
+                step="1"
+                value={quizForm.duration_minutes}
+                onChange={(event) =>
+                  setQuizForm((current) => ({
+                    ...current,
+                    duration_minutes: event.target.value,
+                  }))
+                }
+                className={`${fieldClass} mt-1`}
+                required
+              />
+            </label>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+              XP value
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={quizForm.xp_value}
+                onChange={(event) =>
+                  setQuizForm((current) => ({ ...current, xp_value: event.target.value }))
+                }
+                className={`${fieldClass} mt-1`}
+              />
+            </label>
+          </div>
           <div className="flex justify-end gap-2">
             <button
               type="button"
@@ -692,10 +751,10 @@ function AdminQuizzes() {
                     className="min-w-0 flex-1 text-left"
                   >
                     <span className="block truncate text-sm font-medium text-gray-900 dark:text-white">
-                      {quiz.objectives || "Quiz"}
+                      {quiz.title || "Quiz"}
                     </span>
                     <span className="text-xs text-gray-500 dark:text-gray-400">
-                      {quiz.xp_value} XP
+                      {quiz.duration_minutes} min · {quiz.xp_value} XP
                     </span>
                   </button>
                   <button

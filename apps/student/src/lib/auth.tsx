@@ -92,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser: () => {},
           login: async () => ({}),
           logout: async () => {},
-          isLoading: false,
+          isLoading: true,
           isAuthenticated: false,
         }}
       >

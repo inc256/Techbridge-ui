@@ -11,7 +11,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CourseThumb } from "@/components/course-thumb";
 import { StudentCoursesSkeleton } from "@/components/student-courses-skeleton";
 import {
@@ -52,9 +52,11 @@ function Explore() {
   const [savedSlugs, setSavedSlugs] = useState<Set<string>>(new Set());
   const [showFilters, setShowFilters] = useState(true);
   const [loading, setLoading] = useState(true);
+  const [enrollmentsLoading, setEnrollmentsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [courseStatsError, setCourseStatsError] = useState<string | null>(null);
+  const courseCategoryNames = useRef<Map<string, string>>(new Map());
 
   useEffect(() => {
     setQ(routeSearch.q);
@@ -62,67 +64,103 @@ function Explore() {
 
   useEffect(() => {
     let active = true;
+
+    async function loadCourseStats(courses: Course[]) {
+      let failedCourseStats = false;
+      const coursesWithStats = await Promise.all(
+        courses.map(async (course) => {
+          if (!course.id || course.lessons > 0) return course;
+          try {
+            const stats = await getCourseCatalogStats(course.id);
+            const lessonCount = course.lessons > 0 ? course.lessons : stats.lessonCount;
+            return {
+              ...course,
+              lessons: lessonCount,
+              duration: course.duration || stats.duration,
+              raw: { ...course.raw, total_lessons: lessonCount },
+            };
+          } catch (cause) {
+            failedCourseStats = true;
+            console.error(`Could not load lesson details for course ${course.id}:`, cause);
+            return course;
+          }
+        }),
+      );
+      if (!active) return;
+      const coursesById = new Map(coursesWithStats.map((course) => [course.id, course]));
+      setCourses((current) =>
+        current.map((course) => {
+          const enriched = coursesById.get(course.id);
+          if (!enriched) return course;
+          return {
+            ...course,
+            lessons: enriched.lessons,
+            duration: enriched.duration,
+            raw: { ...course.raw, total_lessons: enriched.lessons },
+          };
+        }),
+      );
+      if (failedCourseStats)
+        setCourseStatsError("Some course lesson details could not be loaded.");
+    }
+
     async function loadCourses() {
       try {
-        const [availableCourses, categories] = await Promise.all([
-          getCourses(),
-          getCategories().catch((cause: unknown) => {
+        const availableCourses = await getCourses();
+        if (!active) return;
+        setCourses(
+          availableCourses.map((course) => {
+            const categoryId = String(course.raw?.category_id ?? "");
+            const categoryName = courseCategoryNames.current.get(categoryId);
+            return categoryName ? { ...course, category: categoryName } : course;
+          }),
+        );
+        setSavedSlugs(new Set(getLocalWishlistCourses().map((course) => course.slug)));
+        void loadCourseStats(availableCourses);
+
+        void getMyEnrollments(availableCourses)
+          .then((enrollments) => {
             if (active) {
+              setEnrolledSlugs(
+                new Set(
+                  enrollments.flatMap((enrollment) =>
+                    enrollment.course ? [enrollment.course.slug] : [],
+                  ),
+                ),
+              );
+            }
+          })
+          .catch((cause: unknown) => {
+            if (active)
+              setError(
+                cause instanceof Error ? cause.message : "Could not load your enrollments.",
+              );
+          })
+          .finally(() => {
+            if (active) setEnrollmentsLoading(false);
+          });
+
+        void getCategories()
+          .then((categories) => {
+            if (!active) return;
+            setCourseCategories(categories);
+            courseCategoryNames.current = new Map(
+              categories.map((category) => [category.id, category.name]),
+            );
+            setCourses((current) =>
+              current.map((course) => {
+                const categoryId = String(course.raw?.category_id ?? "");
+                const categoryName = courseCategoryNames.current.get(categoryId);
+                return categoryName ? { ...course, category: categoryName } : course;
+              }),
+            );
+          })
+          .catch((cause: unknown) => {
+            if (active)
               setCategoryError(
                 cause instanceof Error ? cause.message : "Could not load course categories.",
               );
-            }
-            return [];
-          }),
-        ]);
-        if (!active) return;
-        setCourseCategories(categories);
-        const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
-        const categorizedCourses = availableCourses.map((course) => {
-          const categoryId = String(course.raw?.category_id ?? "");
-          const categoryName = categoryNames.get(categoryId);
-          return categoryName ? { ...course, category: categoryName } : course;
-        });
-        let failedCourseStats = false;
-        const coursesWithStats = await Promise.all(
-          categorizedCourses.map(async (course) => {
-            if (!course.id || (course.lessons > 0 && course.duration)) return course;
-            try {
-              const stats = await getCourseCatalogStats(course.id);
-              const lessonCount = course.lessons > 0 ? course.lessons : stats.lessonCount;
-              return {
-                ...course,
-                lessons: lessonCount,
-                duration: course.duration || stats.duration,
-                raw: { ...course.raw, total_lessons: lessonCount },
-              };
-            } catch (cause) {
-              failedCourseStats = true;
-              console.error(`Could not load lesson details for course ${course.id}:`, cause);
-              return course;
-            }
-          }),
-        );
-        if (!active) return;
-        setCourses(coursesWithStats);
-        if (failedCourseStats)
-          setCourseStatsError("Some course lesson details could not be loaded.");
-        setSavedSlugs(new Set(getLocalWishlistCourses().map((course) => course.slug)));
-        try {
-          const enrollments = await getMyEnrollments(availableCourses);
-          if (active) {
-            setEnrolledSlugs(
-              new Set(
-                enrollments.flatMap((enrollment) =>
-                  enrollment.course ? [enrollment.course.slug] : [],
-                ),
-              ),
-            );
-          }
-        } catch (cause) {
-          if (active)
-            setError(cause instanceof Error ? cause.message : "Could not load your enrollments.");
-        }
+          });
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : "Could not load courses.");
       } finally {
@@ -181,7 +219,7 @@ function Explore() {
     }
 
     setFilteredCourses(filtered);
-  }, [courses, q, cat, level, sortBy]);
+  }, [courses, courseCategories, q, cat, level, sortBy]);
 
   const clearFilters = () => {
     setQ("");
@@ -363,7 +401,11 @@ function Explore() {
         aria-label="Course collections"
       >
         {[
-          { id: "my-courses" as const, label: "My Courses", count: myCourses.length },
+          {
+            id: "my-courses" as const,
+            label: "My Courses",
+            count: enrollmentsLoading ? "…" : myCourses.length,
+          },
           { id: "all" as const, label: "All Courses", count: filteredCourses.length },
           { id: "saved" as const, label: "Saved Courses", count: savedCourses.length },
           {
@@ -429,6 +471,10 @@ function Explore() {
           className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive"
         >
           {error}
+        </p>
+      ) : activeTab === "my-courses" && enrollmentsLoading ? (
+        <p className="py-12 text-center text-sm text-muted-foreground" role="status" aria-busy="true">
+          Loading your enrollments…
         </p>
       ) : visibleCourses.length === 0 ? (
         <div className="text-center py-12 sm:py-16 md:py-20">

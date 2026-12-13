@@ -15,14 +15,13 @@ import { CourseCard } from "@/components/course-card";
 import { CourseThumb } from "@/components/course-thumb";
 import { StudentDashboardSkeleton } from "@/components/student-dashboard-skeleton";
 import { WeeklyCoursePlan } from "@/components/weekly-course-plan";
+import { logDashboardTiming } from "../../../api-timing";
 import {
-  getCourseModules,
   getCourses,
-  getEnrollmentProgress,
-  getLessonProgress,
   getMyEnrollments,
   getProfile,
   getSavedLiveCourses,
+  getStudentAnalytics,
   type Course,
   type StudentEnrollment,
 } from "@/lib/api";
@@ -49,35 +48,6 @@ function asRecord(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
 }
 
-function normalizeProgressValue(value: unknown): number | null {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return Math.max(0, Math.min(100, value));
-  }
-  if (typeof value !== "string" || !value.trim()) return null;
-  const parsed = Number(value.replace("%", "").trim());
-  return Number.isFinite(parsed) ? Math.max(0, Math.min(100, parsed)) : null;
-}
-
-function findProgressValue(payload: unknown): number | null {
-  const record = asRecord(payload);
-  const nested = asRecord(record.progress);
-  const candidates = [
-    record.progress_percentage,
-    record.completion_percentage,
-    record.percent_complete,
-    record.average_progress_percent,
-    record.progress,
-    nested.percent,
-    nested.percentage,
-    nested.completed_percentage,
-  ];
-  for (const candidate of candidates) {
-    const progress = normalizeProgressValue(candidate);
-    if (progress != null) return progress;
-  }
-  return null;
-}
-
 function Dashboard() {
   const [activeTab, setActiveTab] = useState<DashboardTab>("in-progress");
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
@@ -91,67 +61,42 @@ function Dashboard() {
   useEffect(() => {
     let active = true;
     async function loadDashboard() {
+      const startedAt = performance.now();
       setLoading(true);
       setError(null);
       try {
-        const [availableCourses, profile] = await Promise.all([getCourses(), getProfile()]);
+        const [availableCourses, profile, analytics] = await Promise.all([
+          getCourses(),
+          getProfile(),
+          getStudentAnalytics(),
+        ]);
         const enrollmentList = await getMyEnrollments(availableCourses);
-        const progressRecords = await getLessonProgress().catch(() => []);
-        const completedLessonIds = new Set(
-          (Array.isArray(progressRecords) ? progressRecords : [])
-            .filter((record: unknown) => {
-              const value = asRecord(record);
-              return Boolean(value.completed_at ?? value.completed);
-            })
-            .map((record: unknown) => {
-              const value = asRecord(record);
-              const lesson = asRecord(value.lesson);
-              return String(value.lesson_id ?? lesson.id ?? "");
-            })
-            .filter(Boolean),
-        );
+        const analyticsRecord = asRecord(analytics);
+        if (!Array.isArray(analyticsRecord.course_progress)) {
+          throw new Error("Student analytics response did not include course progress.");
+        }
+        const courseProgress = new Map<string, number>();
+        for (const progress of analyticsRecord.course_progress) {
+          const record = asRecord(progress);
+          const course = asRecord(record.course);
+          if (typeof course.id === "string" && typeof record.completion_percent === "number") {
+            courseProgress.set(course.id, record.completion_percent);
+          }
+        }
+        const progressEntries = enrollmentList.map((enrollment) => {
+          if (!enrollment.course) return [enrollment.id, null] as const;
+          if (enrollment.status.toLowerCase() === "expired") {
+            return [enrollment.id, null] as const;
+          }
+          if (enrollment.status.toLowerCase() === "completed") return [enrollment.id, 100] as const;
 
-        const progressEntries = await Promise.all(
-          enrollmentList.map(async (enrollment) => {
-            if (!enrollment.course) return [enrollment.id, null] as const;
-            if (enrollment.status.toLowerCase() === "expired") {
-              return [enrollment.id, null] as const;
-            }
-            if (enrollment.status.toLowerCase() === "completed")
-              return [enrollment.id, 100] as const;
+          const directProgress = enrollment.progress ?? enrollment.course.progress;
+          if (typeof directProgress === "number" && Number.isFinite(directProgress)) {
+            return [enrollment.id, Math.max(0, Math.min(100, directProgress))] as const;
+          }
 
-            const directProgress = enrollment.progress ?? enrollment.course.progress;
-            if (typeof directProgress === "number" && Number.isFinite(directProgress)) {
-              return [enrollment.id, Math.max(0, Math.min(100, directProgress))] as const;
-            }
-
-            let liveProgress: number | null = null;
-            if (enrollment.id) {
-              const payload = await getEnrollmentProgress(enrollment.id);
-              liveProgress = findProgressValue(payload);
-            }
-
-            if (liveProgress == null) {
-              try {
-                const modules = await getCourseModules(enrollment.course.id);
-                const lessons = modules.flatMap((module) =>
-                  Array.isArray(module.lessons) ? module.lessons : [],
-                );
-                if (lessons.length > 0) {
-                  const completed = lessons.filter(
-                    (lesson) =>
-                      Boolean(lesson.completed) || completedLessonIds.has(String(lesson.id)),
-                  ).length;
-                  liveProgress = Math.round((completed / lessons.length) * 100);
-                }
-              } catch {
-                liveProgress = null;
-              }
-            }
-
-            return [enrollment.id, liveProgress ?? 0] as const;
-          }),
-        );
+          return [enrollment.id, courseProgress.get(enrollment.course.id) ?? 0] as const;
+        });
         if (!active) return;
         setCourses(availableCourses);
         setEnrollments(enrollmentList);
@@ -172,6 +117,7 @@ function Dashboard() {
           setError("We couldn't load your learning dashboard. Please try again.");
         }
       } finally {
+        logDashboardTiming("student", "dashboard", startedAt);
         if (active) setLoading(false);
       }
     }
@@ -240,15 +186,15 @@ function Dashboard() {
           destination: "course",
         }))
       : activeTab === "completed"
-      ? completed.map((enrollment) => ({
-          course: enrollment.course,
-          progress: getProgress(enrollment),
-          badge: "COMPLETED",
-          action: "View course",
-          actionDetail: enrollment.course.duration,
-          destination: "course",
-        }))
-      : [];
+        ? completed.map((enrollment) => ({
+            course: enrollment.course,
+            progress: getProgress(enrollment),
+            badge: "COMPLETED",
+            action: "View course",
+            actionDetail: enrollment.course.duration,
+            destination: "course",
+          }))
+        : [];
 
   const statsCards = [
     {
@@ -361,7 +307,9 @@ function Dashboard() {
             <div className="student-empty-courses">
               <BookOpen aria-hidden="true" />
               <p>
-                {activeTab === "in-progress" ? "No courses in progress yet." : "No completed courses yet."}
+                {activeTab === "in-progress"
+                  ? "No courses in progress yet."
+                  : "No completed courses yet."}
               </p>
               <p className="text-sm text-muted-foreground">
                 {activeTab === "completed"

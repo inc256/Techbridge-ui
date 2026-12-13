@@ -1,14 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { AlertCircle, ChevronDown, Plus, Search } from "lucide-react";
+import { AlertCircle, ChevronDown, Palette, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import {
-  getMyCertificates,
-  getPublishedTutorCourses,
-  getTutorStudents,
-  issueCertificate,
-} from "@/lib/api";
+import { getMyCertificates, getPublishedTutorCourses, patchCourse } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { TutorPageSkeleton } from "@/components/tutor-page-skeleton";
+import {
+  certificateStyles,
+  certificateTemplates,
+  normalizeCertificateTemplate,
+  renderCertificateMarkup,
+  type CertificateTemplateId,
+} from "../../../student/src/lib/certificate-designs";
 
 export const Route = createFileRoute("/tutor/certificates")({
   component: TutorCertificates,
@@ -23,6 +25,13 @@ type TutorCertificate = {
   email: string;
   issuedAt: string;
   status: "Valid" | "Revoked" | "Unknown";
+};
+
+type TutorCourseCertificate = {
+  id: string;
+  title: string;
+  certificateEnabled: boolean;
+  templateId: CertificateTemplateId;
 };
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -79,17 +88,15 @@ function TutorCertificates() {
   const [courseFilter, setCourseFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [certificates, setCertificates] = useState<TutorCertificate[]>([]);
-  const [courses, setCourses] = useState<Array<{ id: string; title: string }>>([]);
+  const [courses, setCourses] = useState<TutorCourseCertificate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showIssue, setShowIssue] = useState(false);
-  const [issueCourseId, setIssueCourseId] = useState("");
-  const [issueStudentId, setIssueStudentId] = useState("");
-  const [studentOptions, setStudentOptions] = useState<
-    Array<{ id: string; name: string; courseId: string }>
-  >([]);
-  const [issuing, setIssuing] = useState(false);
-  const [issueMessage, setIssueMessage] = useState("");
+  const [showConfigure, setShowConfigure] = useState(false);
+  const [selectedCourseId, setSelectedCourseId] = useState("");
+  const [certificateEnabled, setCertificateEnabled] = useState(false);
+  const [templateId, setTemplateId] = useState<CertificateTemplateId>("classic-completion");
+  const [savingConfiguration, setSavingConfiguration] = useState(false);
+  const [configurationMessage, setConfigurationMessage] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -111,7 +118,21 @@ function TutorCertificates() {
         const courseTitles = new Map<string, string>(
           publishedCourses.map((course) => [course.id, course.title]),
         );
-        setCourses(publishedCourses.map((course) => ({ id: course.id, title: course.title })));
+        setCourses(
+          publishedCourses.map((course) => ({
+            id: course.id,
+            title: course.title,
+            certificateEnabled: Boolean(
+              course.raw.certificate ??
+              course.raw.certificate_enabled ??
+              course.raw.has_certificate ??
+              false,
+            ),
+            templateId: normalizeCertificateTemplate(
+              course.raw.certificate_template ?? course.raw.certificate_template_id,
+            ),
+          })),
+        );
         setCertificates(
           records
             .map((certificate, index) => normalizeCertificate(certificate, courseTitles, index))
@@ -147,103 +168,47 @@ function TutorCertificates() {
     });
   }, [certificates, query, courseFilter, statusFilter]);
 
-  async function openIssueCertificate() {
-    setIssueMessage("");
-    setIssueCourseId(courseFilter !== "all" ? courseFilter : (courses[0]?.id ?? ""));
-    setIssueStudentId("");
-    setShowIssue(true);
-    try {
-      const records = await getTutorStudents(courses.map((course) => course.id));
-      const options = records.flatMap((record: unknown) => {
-        const enrollment = asRecord(record);
-        const userRecord = asRecord(enrollment.user);
-        const studentRecord = asRecord(
-          enrollment.student ??
-            enrollment.profile ??
-            enrollment.student_profile ??
-            enrollment.learner,
-        );
-        const profileRecord = asRecord(
-          studentRecord.profile ?? userRecord.profile ?? enrollment.student_profile,
-        );
-        const student = { ...studentRecord, ...userRecord, ...profileRecord };
-        const course = asRecord(
-          enrollment.course ?? enrollment.course_detail ?? enrollment.course_data,
-        );
-        const courseId = stringValue(
-          enrollment.course_id ?? course.id ?? enrollment.enrolled_course_id,
-        );
-        const id = stringValue(
-          enrollment.user_id ?? enrollment.student_id ?? student.user_id ?? student.id,
-        );
-        if (!id) return [];
-        const fullName = stringValue(
-          student.full_name ??
-            student.display_name ??
-            student.name ??
-            enrollment.user_name ??
-            enrollment.student_name,
-        );
-        const name =
-          fullName ||
-          [
-            stringValue(
-              student.first_name ??
-                student.given_name ??
-                enrollment.first_name ??
-                enrollment.student_first_name,
-            ),
-            stringValue(
-              student.second_name ??
-                student.last_name ??
-                student.family_name ??
-                enrollment.second_name ??
-                enrollment.last_name ??
-                enrollment.student_second_name ??
-                enrollment.student_last_name,
-            ),
-          ]
-            .filter(Boolean)
-            .join(" ") ||
-          stringValue(student.username) ||
-          stringValue(student.email) ||
-          "Student";
-        return [{ id, name, courseId }];
-      });
-      setStudentOptions(Array.from(new Map(options.map((option) => [option.id, option])).values()));
-    } catch (cause) {
-      setIssueMessage(cause instanceof Error ? cause.message : "Could not load students.");
-    }
+  function openConfigureCertificates() {
+    const course = courses.find((item) => item.id === courseFilter) ?? courses[0];
+    setConfigurationMessage("");
+    setSelectedCourseId(course?.id ?? "");
+    setCertificateEnabled(course?.certificateEnabled ?? false);
+    setTemplateId(course?.templateId ?? "classic-completion");
+    setShowConfigure(true);
   }
 
-  async function handleIssueCertificate() {
-    if (!issueCourseId || !issueStudentId) {
-      setIssueMessage("Choose both a course and a student.");
+  function selectConfigurationCourse(courseId: string) {
+    const course = courses.find((item) => item.id === courseId);
+    setSelectedCourseId(courseId);
+    setCertificateEnabled(course?.certificateEnabled ?? false);
+    setTemplateId(course?.templateId ?? "classic-completion");
+  }
+
+  async function saveCertificateConfiguration() {
+    if (!selectedCourseId) {
+      setConfigurationMessage("Choose a course before saving.");
       return;
     }
-    setIssuing(true);
-    setIssueMessage("");
+    setSavingConfiguration(true);
+    setConfigurationMessage("");
     try {
-      await issueCertificate({ course_id: issueCourseId, user_id: issueStudentId });
-      setIssueMessage("Certificate issued successfully.");
-      setShowIssue(false);
-      setLoading(true);
-      const records = await getMyCertificates();
-      if (user?.id) {
-        const courseTitles = new Map<string, string>(
-          courses.map((course) => [course.id, course.title]),
-        );
-        setCertificates(
-          records
-            .map((certificate, index) => normalizeCertificate(certificate, courseTitles, index))
-            .filter((certificate): certificate is TutorCertificate => certificate !== null),
-        );
-      }
+      await patchCourse(selectedCourseId, {
+        certificate: certificateEnabled,
+        certificate_template: templateId,
+      });
+      setCourses((current) =>
+        current.map((course) =>
+          course.id === selectedCourseId ? { ...course, certificateEnabled, templateId } : course,
+        ),
+      );
+      setConfigurationMessage("Certificate settings saved for this course.");
+      setShowConfigure(false);
     } catch (cause) {
-      setIssueMessage(cause instanceof Error ? cause.message : "Could not issue the certificate.");
+      setConfigurationMessage(
+        cause instanceof Error ? cause.message : "Could not save certificate settings.",
+      );
     } finally {
-      setLoading(false);
-      setIssuing(false);
+      setSavingConfiguration(false);
     }
   }
 
@@ -257,17 +222,24 @@ function TutorCertificates() {
         <div>
           <h1 className="text-2xl font-bold text-[#1a4d2e] dark:text-[#a7d8ae]">Certificates</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Issue and review course certificates.
+            Choose a certificate design for each course. Certificates are issued automatically when
+            students complete all course lessons.
           </p>
         </div>
         <button
           type="button"
-          onClick={() => void openIssueCertificate()}
+          onClick={openConfigureCertificates}
+          disabled={courses.length === 0}
           className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary-dark"
         >
-          <Plus className="h-4 w-4" /> Issue certificate
+          <Palette className="h-4 w-4" /> Choose certificate design
         </button>
       </div>
+      {configurationMessage && !showConfigure && (
+        <p role="status" className="text-sm text-green-700 dark:text-green-300">
+          {configurationMessage}
+        </p>
+      )}
       {error && (
         <div
           role="alert"
@@ -365,7 +337,7 @@ function TutorCertificates() {
           </div>
         )}
       </section>
-      {showIssue && (
+      {showConfigure && (
         <div
           className="fixed inset-0 z-[80] grid place-items-center bg-black/50 p-4"
           role="presentation"
@@ -373,21 +345,19 @@ function TutorCertificates() {
           <section
             role="dialog"
             aria-modal="true"
-            aria-labelledby="issue-certificate-title"
-            className="w-full max-w-md rounded-xl border border-border bg-card p-5 shadow-xl"
+            aria-labelledby="configure-certificate-title"
+            className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-border bg-card p-5 shadow-xl"
           >
-            <h2 id="issue-certificate-title" className="text-lg font-semibold text-foreground">
-              Issue certificate
+            <style>{certificateStyles}</style>
+            <h2 id="configure-certificate-title" className="text-lg font-semibold text-foreground">
+              Choose a course certificate
             </h2>
-            <div className="mt-4 space-y-4">
+            <div className="mt-4 space-y-5">
               <label className="block space-y-1.5">
                 <span className="text-sm font-medium text-foreground">Course</span>
                 <select
-                  value={issueCourseId}
-                  onChange={(event) => {
-                    setIssueCourseId(event.target.value);
-                    setIssueStudentId("");
-                  }}
+                  value={selectedCourseId}
+                  onChange={(event) => selectConfigurationCourse(event.target.value)}
                   className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground"
                 >
                   <option value="">Select a course</option>
@@ -398,46 +368,111 @@ function TutorCertificates() {
                   ))}
                 </select>
               </label>
-              <label className="block space-y-1.5">
-                <span className="text-sm font-medium text-foreground">Student</span>
-                <select
-                  value={issueStudentId}
-                  onChange={(event) => setIssueStudentId(event.target.value)}
-                  className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground"
-                >
-                  <option value="">Select a student</option>
-                  {studentOptions
-                    .filter(
-                      (student) =>
-                        !issueCourseId || !student.courseId || student.courseId === issueCourseId,
-                    )
-                    .map((student) => (
-                      <option key={student.id} value={student.id}>
-                        {student.name}
-                      </option>
-                    ))}
-                </select>
+              <label className="flex items-start gap-3 rounded-lg border border-border p-3">
+                <input
+                  type="checkbox"
+                  checked={certificateEnabled}
+                  onChange={(event) => setCertificateEnabled(event.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-primary"
+                />
+                <span>
+                  <span className="block text-sm font-medium text-foreground">
+                    Automatically issue a certificate on course completion
+                  </span>
+                  <span className="mt-1 block text-xs text-muted-foreground">
+                    Students receive this certificate after completing every lesson in the selected
+                    course.
+                  </span>
+                </span>
               </label>
-              {issueMessage && (
-                <p role="status" className="text-sm text-destructive">
-                  {issueMessage}
+              {certificateEnabled && (
+                <section className="space-y-3" aria-labelledby="certificate-design-title">
+                  <div>
+                    <h3
+                      id="certificate-design-title"
+                      className="text-sm font-semibold text-foreground"
+                    >
+                      Certificate design
+                    </h3>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Select the design students will receive for this course.
+                    </p>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {certificateTemplates.map((template) => (
+                      <label
+                        key={template.id}
+                        className={`cursor-pointer rounded-xl border p-3 transition ${
+                          templateId === template.id
+                            ? "border-primary bg-primary/5 ring-2 ring-primary/15"
+                            : "border-border hover:border-primary/50"
+                        }`}
+                      >
+                        <span className="flex items-start gap-2">
+                          <input
+                            type="radio"
+                            name="tutor-certificate-template"
+                            value={template.id}
+                            checked={templateId === template.id}
+                            onChange={() => setTemplateId(template.id)}
+                            className="mt-1 h-4 w-4 accent-primary"
+                          />
+                          <span>
+                            <span className="block text-sm font-medium text-foreground">
+                              {template.name}
+                            </span>
+                            <span className="mt-0.5 block text-xs text-muted-foreground">
+                              {template.description}
+                            </span>
+                          </span>
+                        </span>
+                        <div
+                          className="mt-3 overflow-hidden rounded-md border border-black/10"
+                          aria-hidden="true"
+                        >
+                          <div
+                            dangerouslySetInnerHTML={{
+                              __html: renderCertificateMarkup({
+                                template: template.id,
+                                studentName: "Student Name",
+                                courseName:
+                                  courses.find((course) => course.id === selectedCourseId)?.title ??
+                                  "Course Name",
+                                date: new Intl.DateTimeFormat(undefined, {
+                                  day: "numeric",
+                                  month: "long",
+                                  year: "numeric",
+                                }).format(new Date()),
+                                year: String(new Date().getFullYear()),
+                              }),
+                            }}
+                          />
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                </section>
+              )}
+              {configurationMessage && (
+                <p role="alert" className="text-sm text-destructive">
+                  {configurationMessage}
                 </p>
               )}
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowIssue(false)}
+                  onClick={() => setShowConfigure(false)}
                   className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-secondary"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleIssueCertificate()}
-                  disabled={issuing}
+                  onClick={() => void saveCertificateConfiguration()}
+                  disabled={savingConfiguration || !selectedCourseId}
                   className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary-dark disabled:opacity-50"
                 >
-                  {issuing ? "Issuing..." : "Issue"}
+                  {savingConfiguration ? "Saving..." : "Save course certificate"}
                 </button>
               </div>
             </div>

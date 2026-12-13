@@ -6,22 +6,25 @@ import {
   Clock3,
   Cloud,
   Flame,
+  Medal,
   RefreshCw,
+  Trophy,
+  Users,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { WeeklyCoursePlan } from "@/components/weekly-course-plan";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
-  getAssignmentSubmissions,
-  getCourseModules,
   getLessonProgress,
   getMyCertificates,
   getMyEnrollments,
   getStudentAnalytics,
+  getStudentClassrooms,
   getStudentXp,
-  getModuleAssignments,
   type Certificate,
+  type StudentClassroom,
   type StudentEnrollment,
 } from "@/lib/api";
 export const Route = createFileRoute("/student/achievements")({
@@ -111,6 +114,112 @@ h1{margin:40px 0 16px;font-family:Georgia,serif;font-size:42px}
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function AchievementsSkeleton() {
+  return (
+    <div
+      className="mx-auto flex w-full max-w-[1200px] flex-col gap-5"
+      aria-busy="true"
+      aria-label="Loading stats and activities"
+    >
+      <div className="grid grid-cols-2 gap-3 min-[601px]:gap-4 xl:grid-cols-4">
+        {Array.from({ length: 8 }, (_, index) => (
+          <div
+            key={index}
+            className="flex min-h-[122px] flex-col justify-between rounded-xl border border-border bg-card p-4 sm:p-5"
+          >
+            <div className="flex items-start justify-between">
+              <Skeleton className="h-9 w-20" />
+              <Skeleton className="h-6 w-6 rounded-full" />
+            </div>
+            <Skeleton className="h-4 w-3/4" />
+          </div>
+        ))}
+      </div>
+
+      <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
+        <div className="mb-4 flex items-center gap-3 border-b border-border pb-4">
+          <Skeleton className="h-10 w-10 rounded-lg" />
+          <div className="space-y-2">
+            <Skeleton className="h-5 w-56 max-w-full" />
+            <Skeleton className="h-4 w-64 max-w-full" />
+          </div>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          {[0, 1].map((course) => (
+            <div key={course} className="overflow-hidden rounded-lg border border-border">
+              <div className="flex items-center justify-between bg-secondary/50 px-4 py-3">
+                <Skeleton className="h-5 w-2/3" />
+                <Skeleton className="h-4 w-16" />
+              </div>
+              {[0, 1, 2].map((member) => (
+                <div
+                  key={member}
+                  className="flex items-center gap-3 border-t border-border px-4 py-3"
+                >
+                  <Skeleton className="h-5 w-8" />
+                  <Skeleton className="h-9 w-9 rounded-full" />
+                  <Skeleton className="h-4 min-w-0 flex-1" />
+                  <Skeleton className="h-4 w-16" />
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
+        <div className="mb-4 space-y-2">
+          <Skeleton className="h-6 w-48" />
+          <Skeleton className="h-4 w-72 max-w-full" />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {[0, 1].map((item) => (
+            <div key={item} className="space-y-3 rounded-lg border border-border p-4">
+              <Skeleton className="h-4 w-28" />
+              <Skeleton className="h-5 w-3/4" />
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-2/3" />
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_2fr]">
+        <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
+          <Skeleton className="mb-5 h-5 w-40" />
+          <div className="mb-3 grid grid-cols-7 gap-2">
+            {Array.from({ length: 7 }, (_, index) => (
+              <Skeleton key={index} className="h-4 w-full" />
+            ))}
+          </div>
+          <div className="grid grid-cols-7 gap-1 sm:gap-2">
+            {Array.from({ length: 35 }, (_, index) => (
+              <Skeleton key={index} className="h-9 w-full rounded-md sm:h-10" />
+            ))}
+          </div>
+        </section>
+
+        <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
+          <Skeleton className="mb-4 h-6 w-36 border-b border-border pb-3 sm:mb-5" />
+          {[0, 1].map((item) => (
+            <div
+              key={item}
+              className="flex flex-wrap items-center gap-3 border-b border-border py-4 sm:gap-4"
+            >
+              <Skeleton className="h-[50px] w-20 shrink-0 rounded-md" />
+              <div className="min-w-[140px] flex-1 space-y-2">
+                <Skeleton className="h-5 w-2/3" />
+                <Skeleton className="h-4 w-1/3" />
+              </div>
+              <Skeleton className="h-9 w-28 rounded-md" />
+            </div>
+          ))}
+        </section>
+      </div>
+    </div>
+  );
+}
+
 function Achievements() {
   const [previewCertificate, setPreviewCertificate] = useState<LiveCertificate | null>(null);
   const [certificates, setCertificates] = useState<LiveCertificate[]>([]);
@@ -121,6 +230,12 @@ function Achievements() {
   const [assignmentCompleted, setAssignmentCompleted] = useState(0);
   const [assignmentTotal, setAssignmentTotal] = useState(0);
   const [currentStreak, setCurrentStreak] = useState(0);
+  const [lessonsCompleted, setLessonsCompleted] = useState(0);
+  const [quizzesPassed, setQuizzesPassed] = useState(0);
+  const [quizAccuracy, setQuizAccuracy] = useState(0);
+  const [xpTotal, setXpTotal] = useState(0);
+  const [classrooms, setClassrooms] = useState<StudentClassroom[]>([]);
+  const [classroomError, setClassroomError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadAttempt, setReloadAttempt] = useState(0);
@@ -133,16 +248,23 @@ function Achievements() {
     async function loadAchievements() {
       setLoading(true);
       setError(null);
+      setClassroomError(null);
       try {
-        const [analytics, enrollments, lessonProgress, xpData, certificateList] = await Promise.all(
-          [
-            getStudentAnalytics().catch(() => null),
+        const classroomsPromise = getStudentClassrooms()
+          .then((results) => ({ results, error: null }))
+          .catch((cause) => ({
+            results: [] as StudentClassroom[],
+            error: cause instanceof Error ? cause.message : "Could not load your classmates.",
+          }));
+        const [analytics, enrollments, lessonProgress, xpData, certificateList, classroomResult] =
+          await Promise.all([
+            getStudentAnalytics(),
             getMyEnrollments().catch(() => []),
             getLessonProgress().catch(() => []),
             getStudentXp().catch(() => ({ events: [], totalPoints: 0 })),
             getMyCertificates().catch(() => []),
-          ],
-        );
+            classroomsPromise,
+          ]);
 
         const enrollmentRows = Array.isArray(enrollments) ? enrollments : [];
         let inProgress = 0;
@@ -160,6 +282,12 @@ function Achievements() {
           typeof analytics === "object" && analytics !== null
             ? (analytics as Record<string, unknown>)
             : {};
+        if (
+          typeof analyticsRecord.assignments_completed !== "number" ||
+          typeof analyticsRecord.assignments_total !== "number"
+        ) {
+          throw new Error("Student analytics response did not include assignment totals.");
+        }
         const analyticsCompleted = Number(
           analyticsRecord.courses_completed ?? analyticsRecord.completed_courses ?? completed,
         );
@@ -171,8 +299,10 @@ function Achievements() {
 
         const progressRows = Array.isArray(lessonProgress) ? lessonProgress.map(asRecord) : [];
         const activityDates = new Set<string>();
+        let completedLessonCount = 0;
         for (const record of progressRows) {
           if (!record.completed_at && !record.completed) continue;
+          completedLessonCount += 1;
           const rawDate = record.completed_at ?? record.updated_at ?? record.created_at;
           const date = rawDate ? new Date(rawDate) : null;
           if (date && !Number.isNaN(date.getTime())) {
@@ -197,55 +327,8 @@ function Achievements() {
           cursor.setDate(cursor.getDate() - 1);
         }
 
-        let completedAssignments = 0;
-        let totalAssignments = 0;
-        const moduleGroups = await Promise.all(
-          enrollmentRows
-            .filter((enrollmentValue) => {
-              const enrollment = asRecord(enrollmentValue);
-              return (
-                String(enrollment.status ?? "").toLowerCase() !== "expired" &&
-                Boolean(asRecord(enrollment.course).id)
-              );
-            })
-            .map(async (enrollmentValue) => {
-              const enrollment = asRecord(enrollmentValue);
-              const course = asRecord(enrollment.course);
-              try {
-                return await getCourseModules(String(course.id));
-              } catch {
-                return [];
-              }
-            }),
-        );
-        const modules = moduleGroups.flat().filter(Boolean);
-        const assignmentGroups = await Promise.all(
-          modules.map(async (moduleValue) => {
-            const module = asRecord(moduleValue);
-            try {
-              return await getModuleAssignments(String(module.id));
-            } catch {
-              return [];
-            }
-          }),
-        );
-        const assignments = assignmentGroups.flat();
-        totalAssignments = assignments.length;
-        if (assignments.length > 0) {
-          const submissionGroups = await Promise.all(
-            assignments.map(async (assignmentValue) => {
-              const assignment = asRecord(assignmentValue);
-              try {
-                return await getAssignmentSubmissions(String(assignment.id));
-              } catch {
-                return [];
-              }
-            }),
-          );
-          completedAssignments = submissionGroups.filter(
-            (submissions) => Array.isArray(submissions) && submissions.length > 0,
-          ).length;
-        }
+        const completedAssignments = Number(analyticsRecord.assignments_completed ?? 0);
+        const totalAssignments = Number(analyticsRecord.assignments_total ?? 0);
 
         const liveCertificates: LiveCertificate[] = (
           Array.isArray(certificateList) ? certificateList : []
@@ -267,6 +350,12 @@ function Achievements() {
         setAssignmentCompleted(completedAssignments);
         setAssignmentTotal(totalAssignments);
         setCurrentStreak(streak);
+        setLessonsCompleted(Number(analyticsRecord.lessons_completed ?? completedLessonCount));
+        setQuizzesPassed(Number(analyticsRecord.quizzes_passed ?? 0));
+        setQuizAccuracy(Number(analyticsRecord.quiz_accuracy_percent ?? 0));
+        setXpTotal(Number(analyticsRecord.xp_total ?? xpData.totalPoints ?? 0));
+        setClassrooms(classroomResult.results);
+        setClassroomError(classroomResult.error);
         setLearningDates(activityDates);
         setStreakDates(streakSet);
         setCertificates(liveCertificates);
@@ -284,6 +373,8 @@ function Achievements() {
       active = false;
     };
   }, [reloadAttempt]);
+
+  if (loading) return <AchievementsSkeleton />;
 
   const calendarDays = getCalendarDays(learningDates, streakDates);
 
@@ -332,6 +423,146 @@ function Achievements() {
           icon={Flame}
           accent
         />
+        <StatCard
+          value={loading ? "…" : String(lessonsCompleted)}
+          label="Lessons Completed"
+          icon={BookOpen}
+        />
+        <StatCard
+          value={loading ? "…" : String(quizzesPassed)}
+          label="Quizzes Passed"
+          icon={CheckCircle2}
+        />
+        <StatCard value={loading ? "…" : `${quizAccuracy}%`} label="Quiz Accuracy" icon={Medal} />
+        <StatCard
+          value={loading ? "…" : xpTotal.toLocaleString()}
+          label="XP Earned"
+          icon={Trophy}
+          accent
+        />
+      </section>
+
+      <section
+        className="rounded-xl border border-border bg-card p-4 sm:p-5"
+        aria-labelledby="classmates-title"
+      >
+        <header className="mb-4 flex items-center gap-3 border-b border-border pb-4">
+          <div className="grid h-10 w-10 place-items-center rounded-lg bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+            <Users className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div>
+            <h2
+              id="classmates-title"
+              className="text-base font-semibold text-foreground sm:text-lg"
+            >
+              Classmates &amp; leaderboard
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Students in your courses, ranked by total XP.
+            </p>
+          </div>
+        </header>
+        {classroomError && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+          >
+            <span>{classroomError}</span>
+            <button
+              type="button"
+              onClick={() => setReloadAttempt((attempt) => attempt + 1)}
+              className="inline-flex items-center gap-2 rounded-lg border border-destructive/30 px-3 py-2 font-medium"
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden="true" /> Try again
+            </button>
+          </div>
+        )}
+        {!loading && !classroomError && classrooms.length === 0 && (
+          <div className="py-8 text-center">
+            <Users className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden="true" />
+            <p className="mt-2 text-sm font-medium text-foreground">No classmates to show yet</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Enroll in a course to meet other students learning with you.
+            </p>
+          </div>
+        )}
+        <div className="grid gap-4 lg:grid-cols-2">
+          {classrooms.map((classroom) => (
+            <article
+              key={classroom.course_id}
+              className="overflow-hidden rounded-lg border border-border"
+              aria-label={`${classroom.course_title} classmates`}
+            >
+              <div className="flex items-center justify-between gap-3 bg-secondary/50 px-4 py-3">
+                <h3 className="font-semibold text-foreground">{classroom.course_title}</h3>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {classroom.members.length}{" "}
+                  {classroom.members.length === 1 ? "student" : "students"}
+                </span>
+              </div>
+              <ol className="divide-y divide-border">
+                {classroom.members.map((member) => (
+                  <li
+                    key={member.user_id}
+                    className={`flex items-center gap-3 px-4 py-3 ${
+                      member.is_me ? "bg-emerald-50/70 dark:bg-emerald-950/30" : ""
+                    }`}
+                  >
+                    <span
+                      className="w-8 shrink-0 text-center text-sm font-semibold text-muted-foreground"
+                      aria-label={`Rank ${member.rank}`}
+                    >
+                      {member.rank <= 3 ? (
+                        <Medal
+                          className={`mx-auto h-5 w-5 ${
+                            member.rank === 1
+                              ? "text-amber-500"
+                              : member.rank === 2
+                                ? "text-slate-400"
+                                : "text-amber-700"
+                          }`}
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        `#${member.rank}`
+                      )}
+                    </span>
+                    {member.avatar ? (
+                      <img
+                        src={member.avatar}
+                        alt=""
+                        className="h-9 w-9 rounded-full object-cover"
+                      />
+                    ) : (
+                      <span
+                        className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-secondary text-xs font-semibold text-foreground"
+                        aria-hidden="true"
+                      >
+                        {member.full_name
+                          .split(/\s+/)
+                          .slice(0, 2)
+                          .map((part) => part.charAt(0))
+                          .join("")
+                          .toUpperCase()}
+                      </span>
+                    )}
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
+                      {member.full_name}
+                      {member.is_me && (
+                        <span className="ml-2 text-xs font-normal text-muted-foreground">
+                          (You)
+                        </span>
+                      )}
+                    </span>
+                    <span className="shrink-0 text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+                      {member.xp_total.toLocaleString()} XP
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </article>
+          ))}
+        </div>
       </section>
 
       <WeeklyCoursePlan

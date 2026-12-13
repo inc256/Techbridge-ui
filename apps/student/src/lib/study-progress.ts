@@ -2,9 +2,13 @@ import { getStoredSession } from "./api";
 
 export type LocalStudyState = {
   currentLessonId?: string;
+  currentQuizId?: string | null;
+  currentAssignmentId?: string | null;
   progress?: number;
   positions?: Record<string, number>;
   completedLessonIds?: string[];
+  completedQuizIds?: string[];
+  quizResults?: Record<string, unknown>;
 };
 
 function getStudentId() {

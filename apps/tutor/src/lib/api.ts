@@ -1,3 +1,4 @@
+import { startApiRequestTimer } from "../../../api-timing";
 import {
   updateSupabaseUserMetadata,
   updateSupabaseUserProfile,
@@ -5,6 +6,7 @@ import {
 } from "../../../supabase-storage";
 import { getApiBaseUrl } from "../../../api-base";
 import { getSupabaseConfig as getSharedSupabaseConfig } from "../../../supabase-config";
+import type { CertificateTemplateId } from "../../../student/src/lib/certificate-designs";
 
 export type Course = {
   id: string;
@@ -66,7 +68,11 @@ export type TutorLearningEnrollment = {
 
 export type TutorLearningQuiz = {
   id: string;
+  title: string;
   objectives: string;
+  durationMinutes: number;
+  attemptSessionId: string;
+  startedAt: string;
   questions: Array<{
     id: string;
     question: string;
@@ -138,6 +144,47 @@ function asApiRecord(value: unknown): ApiRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as ApiRecord)
     : {};
+}
+
+export async function createTutorQuiz(
+  lessonId: string,
+  data: {
+    title: string;
+    objectives: string;
+    duration_minutes: number;
+    xp_value: number;
+  },
+) {
+  return apiRequest<any>(`/lessons/${encodeURIComponent(lessonId)}/quizzes/`, {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function createTutorQuizQuestion(
+  quizId: string,
+  data: { question: string; question_no: number },
+) {
+  return apiRequest<any>(`/quizzes/${encodeURIComponent(quizId)}/questions/`, {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function setTutorQuizQuestionOptions(
+  questionId: string,
+  data: { answers: string[]; correct_answer: string },
+) {
+  return apiRequest<any>(`/questions/${encodeURIComponent(questionId)}/options/`, {
+    method: "PUT",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteTutorQuiz(quizId: string) {
+  return apiRequest<any>(`/quizzes/${encodeURIComponent(quizId)}/`, {
+    method: "DELETE",
+  });
 }
 
 function getApiRecords(payload: unknown, ...collectionKeys: string[]): ApiRecord[] {
@@ -558,6 +605,7 @@ async function apiRequest<T>(path: string, init: RequestInit = {}, retried = fal
   }
 
   const url = `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`;
+  const logTiming = startApiRequestTimer("tutor", method, path);
 
   let response: Response;
   try {
@@ -566,10 +614,12 @@ async function apiRequest<T>(path: string, init: RequestInit = {}, retried = fal
       headers,
     });
   } catch (error) {
+    logTiming("network-error");
     throw new Error(
       `Could not connect to the API for ${method} ${path}: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
+  logTiming(response.status);
 
   if (!response.ok) {
     if (response.status === 401 && !retried) {
@@ -739,9 +789,7 @@ export async function getTutorCourses(): Promise<ApiCourse[]> {
   return normalizeCourses(await apiRequest<any>(`/courses/?status=${statuses}`));
 }
 
-export async function getTutorCourseInstructor(
-  courseId: string,
-): Promise<TutorCourseInstructor> {
+export async function getTutorCourseInstructor(courseId: string): Promise<TutorCourseInstructor> {
   const payload = await apiRequest<{ instructor?: TutorCourseInstructor }>(
     `/courses/${encodeURIComponent(courseId)}/instructor/`,
   );
@@ -820,9 +868,7 @@ export async function getTutorLearningProgressByCourse(): Promise<Record<string,
   const records = getApiRecords(analytics.course_progress);
   return Object.fromEntries(
     records.flatMap((record) => {
-      const courseId = String(
-        record.course_id ?? asApiRecord(record.course).id ?? "",
-      ).trim();
+      const courseId = String(record.course_id ?? asApiRecord(record.course).id ?? "").trim();
       if (!courseId) return [];
       const progress = Number(record.completion_percent);
       return [[courseId, Number.isFinite(progress) ? Math.min(100, Math.max(0, progress)) : 0]];
@@ -857,9 +903,18 @@ export async function getTutorLessonQuizzes(lessonId: string) {
   return getApiRecords(payload, "results", "quizzes")
     .map((quiz) => ({
       id: String(quiz.id ?? ""),
+      title: String(quiz.title ?? quiz.objectives ?? "Course quiz"),
       objectives: String(quiz.objectives ?? ""),
+      lessonId: String(quiz.lesson_id ?? lessonId),
+      durationMinutes: Number(quiz.duration_minutes ?? 10),
+      xpValue: Number(quiz.xp_value ?? 0),
     }))
     .filter((quiz) => Boolean(quiz.id));
+}
+
+export async function getTutorQuizQuestions(quizId: string) {
+  const payload = await apiRequest<unknown>(`/quizzes/${encodeURIComponent(quizId)}/questions/`);
+  return getApiRecords(payload, "results", "questions");
 }
 
 export async function getTutorLearningQuiz(quizId: string): Promise<TutorLearningQuiz> {
@@ -870,9 +925,24 @@ export async function getTutorLearningQuiz(quizId: string): Promise<TutorLearnin
   const quizResponse = asApiRecord(quizPayload);
   const quiz = asApiRecord(quizResponse.quiz ?? quizResponse);
   const questions = getApiRecords(questionsPayload, "results", "questions");
+  const sessionPayload = await apiRequest<unknown>(
+    `/quizzes/${encodeURIComponent(quizId)}/attempts/start/`,
+    { method: "POST" },
+  );
+  const sessionResponse = asApiRecord(sessionPayload);
+  const attemptSession = asApiRecord(sessionResponse.attempt_session ?? sessionResponse);
+  const attemptSessionId = String(attemptSession.id ?? "");
+  const startedAt = String(attemptSession.started_at ?? "");
+  if (!attemptSessionId || !startedAt) {
+    throw new Error("The API did not return a timed quiz attempt session.");
+  }
   return {
     id: String(quiz.id ?? quizId),
+    title: String(quiz.title ?? quiz.objectives ?? "Course quiz"),
     objectives: String(quiz.objectives ?? ""),
+    durationMinutes: Number(attemptSession.duration_minutes ?? quiz.duration_minutes ?? 10),
+    attemptSessionId,
+    startedAt,
     questions: questions
       .map((question) => ({
         id: String(question.id ?? ""),
@@ -885,11 +955,16 @@ export async function getTutorLearningQuiz(quizId: string): Promise<TutorLearnin
   };
 }
 
-export async function submitTutorLearningQuiz(quizId: string, answers: Record<string, unknown>) {
-  return apiRequest<unknown>(`/quizzes/${encodeURIComponent(quizId)}/attempts/`, {
+export async function submitTutorLearningQuiz(
+  quizId: string,
+  answers: Record<string, unknown>,
+  attemptSessionId: string,
+) {
+  const payload = await apiRequest<any>(`/quizzes/${encodeURIComponent(quizId)}/attempts/`, {
     method: "POST",
-    body: JSON.stringify({ answers }),
+    body: JSON.stringify({ answers, attempt_session_id: attemptSessionId }),
   });
+  return payload?.attempt ?? payload;
 }
 
 export async function getTutorModuleResourceUrl(moduleId: string, path: string): Promise<string> {
@@ -1069,6 +1144,7 @@ export type CourseWritePayload = {
   outcomes?: string[];
   requirements?: string[];
   certificate?: boolean;
+  certificate_template?: CertificateTemplateId;
   timeframe_days?: number;
   weekly_plan?: WeeklyPlanWeek[];
 };
@@ -1242,7 +1318,7 @@ export async function getQuizzesForCourse(courseId: string) {
 }
 
 export async function getQuizAttempts(quizId: string) {
-  const payload = await apiRequest<any>(`/quizzes/${quizId}/attempts/`);
+  const payload = await apiRequest<any>(`/quizzes/${encodeURIComponent(quizId)}/attempts/`);
   return (
     Array.isArray(payload) ? payload : (payload?.results ?? payload?.attempts ?? [])
   ) as any[];
@@ -1255,7 +1331,7 @@ export async function getModuleAssignments(moduleId: string) {
 
 export async function createModuleAssignment(
   moduleId: string,
-  data: { questions: unknown; total_score?: number | null },
+  data: { title: string; questions: string; total_score?: number | null },
 ) {
   return apiRequest<any>(`/modules/${encodeURIComponent(moduleId)}/assignments/`, {
     method: "POST",
@@ -1268,6 +1344,16 @@ export async function getAssignmentSubmissions(assignmentId: string) {
     `/assignments/${encodeURIComponent(assignmentId)}/submissions/`,
   );
   return Array.isArray(payload) ? payload : (payload?.results ?? payload?.submissions ?? []);
+}
+
+export async function getAssignmentSubmissionDownloadUrl(submissionId: string): Promise<string> {
+  const payload = await apiRequest<{ download_url?: string }>(
+    `/assignment-submissions/${encodeURIComponent(submissionId)}/download/`,
+  );
+  if (!payload?.download_url) {
+    throw new Error("The API did not return a submission download URL.");
+  }
+  return payload.download_url;
 }
 
 export async function reviewAssignmentSubmission(
@@ -1301,11 +1387,7 @@ export async function getCourseForum(courseId: string) {
       raw: forum,
     } satisfies TutorCourseForum;
   } catch (error) {
-    if (
-      error instanceof Error &&
-      "status" in error &&
-      error.status === 404
-    ) {
+    if (error instanceof Error && "status" in error && error.status === 404) {
       return null;
     }
     throw error;

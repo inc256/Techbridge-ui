@@ -4,19 +4,15 @@ import {
   RefreshCw, Save, CheckCircle, XCircle, ExternalLink, Server,
   ChevronRight, Settings as SettingsIcon, Bell, Users, 
   Activity, AlertTriangle, Info, Key, Link, Cloud,
-  Smartphone, Zap, Sparkles, Monitor, Code
+  Smartphone, Sparkles, Monitor, Code
 } from "lucide-react";
 import { useState, useEffect, useCallback } from "react";
 // Import the authenticated apiRequest from lib/api
 import {
   apiRequest,
-  getAdminXpSettings,
   getCurrentUser,
-  updateAdminXpSettings,
   updateProfileAvatar,
   uploadProfileImage,
-  type AdminXpAction,
-  type AdminXpSetting,
 } from "@/lib/api";
 import { ThemeSettings } from "@/components/theme-provider";
 
@@ -93,47 +89,6 @@ interface PlatformConfig {
 interface Toast {
   msg: string;
   ok: boolean;
-}
-
-const xpActions: Array<{ id: AdminXpAction; label: string; description: string }> = [
-  {
-    id: "lesson_completion",
-    label: "Lesson completion",
-    description: "Awarded when a learner completes a lesson for the first time.",
-  },
-  {
-    id: "course_completion",
-    label: "Course completion",
-    description: "Awarded once when a learner completes a course.",
-  },
-  {
-    id: "discussion_post",
-    label: "Forum post or reply",
-    description: "Awarded for each new forum post or reply.",
-  },
-  {
-    id: "lesson_comment",
-    label: "Lesson comment",
-    description: "Awarded for each new lesson comment.",
-  },
-];
-
-function xpSettingsToForm(results: AdminXpSetting[]): Record<AdminXpAction, string> {
-  const form: Record<AdminXpAction, string> = {
-    lesson_completion: "",
-    course_completion: "",
-    discussion_post: "",
-    lesson_comment: "",
-  };
-  for (const result of results) {
-    if (Object.prototype.hasOwnProperty.call(form, result.action)) {
-      form[result.action] = String(result.points);
-    }
-  }
-  if (Object.values(form).some((value) => value === "")) {
-    throw new Error("The API did not return all four XP reward settings.");
-  }
-  return form;
 }
 
 // ===================== COMPONENTS =====================
@@ -250,17 +205,6 @@ function AdminSettings() {
   const [saving, setSaving] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [xpForm, setXpForm] = useState<Record<AdminXpAction, string>>({
-    lesson_completion: "",
-    course_completion: "",
-    discussion_post: "",
-    lesson_comment: "",
-  });
-  const [xpLoading, setXpLoading] = useState(false);
-  const [xpLoaded, setXpLoaded] = useState(false);
-  const [xpSaving, setXpSaving] = useState(false);
-  const [xpError, setXpError] = useState<string | null>(null);
-
   // Profile form
   const [form, setForm] = useState({ 
     first_name: '', 
@@ -324,7 +268,7 @@ function AdminSettings() {
   }, []);
 
   useEffect(() => {
-    if (tab !== 'profile' && tab !== 'security' && tab !== 'xp' && !config) {
+    if (tab !== 'profile' && tab !== 'security' && !config) {
       loadConfig();
     }
   }, [tab]);
@@ -338,55 +282,6 @@ function AdminSettings() {
       })
       .catch(() => showToast('Could not load platform configuration', false))
       .finally(() => setCfgBusy(false));
-  };
-
-  const loadXpSettings = useCallback(async () => {
-    setXpLoading(true);
-    setXpError(null);
-    try {
-      const response = await getAdminXpSettings();
-      setXpForm(xpSettingsToForm(response.results));
-      setXpLoaded(true);
-    } catch (cause) {
-      setXpError(cause instanceof Error ? cause.message : "Could not load XP reward settings.");
-    } finally {
-      setXpLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (tab === "xp" && !xpLoaded && !xpLoading && !xpError) {
-      void loadXpSettings();
-    }
-  }, [tab, xpError, xpLoaded, xpLoading, loadXpSettings]);
-
-  const saveXpSettings = async () => {
-    const values = Object.values(xpForm);
-    if (
-      values.some(
-        (value) => !/^\d+$/.test(value) || Number(value) < 0 || Number(value) > 10000,
-      )
-    ) {
-      setXpError("Enter whole-number XP values from 0 to 10,000.");
-      return;
-    }
-
-    setXpSaving(true);
-    setXpError(null);
-    try {
-      const response = await updateAdminXpSettings({
-        lesson_completion: Number(xpForm.lesson_completion),
-        course_completion: Number(xpForm.course_completion),
-        discussion_post: Number(xpForm.discussion_post),
-        lesson_comment: Number(xpForm.lesson_comment),
-      });
-      setXpForm(xpSettingsToForm(response.results));
-      showToast("XP reward settings saved. Changes apply to future awards.");
-    } catch (cause) {
-      setXpError(cause instanceof Error ? cause.message : "Could not save XP reward settings.");
-    } finally {
-      setXpSaving(false);
-    }
   };
 
   const saveProfile = async (e: React.FormEvent) => {
@@ -514,7 +409,6 @@ function AdminSettings() {
     { id: 'payments', label: 'Payments', icon: CreditCard },
     { id: 'ai', label: 'AI Providers', icon: Bot },
     { id: 'api', label: 'API & CORS', icon: Shield },
-    { id: 'xp', label: 'XP Rewards', icon: Zap },
   ];
 
   // Toast
@@ -1203,96 +1097,6 @@ function AdminSettings() {
                   </Section>
                 </>
               ) : null}
-            </div>
-          )}
-
-          {tab === 'xp' && (
-            <div className="space-y-4 sm:space-y-6">
-              <h2 className="text-xl font-bold text-gray-900 dark:text-white">XP Rewards</h2>
-              <Section title="Learning activity rewards" icon={Zap}>
-                <p className="mb-5 text-sm text-gray-500 dark:text-gray-400">
-                  Set XP awarded for learning and community activity. A value of zero disables
-                  that reward. Changes apply to future awards and do not alter XP already earned.
-                </p>
-                {xpError && (
-                  <p
-                    role="alert"
-                    className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
-                  >
-                    {xpError}
-                  </p>
-                )}
-                {xpLoading && !xpLoaded ? (
-                  <div className="flex justify-center py-10" role="status">
-                    <div className="h-8 w-8 animate-spin rounded-full border-3 border-gray-200 border-t-blue-600 dark:border-gray-700" />
-                    <span className="sr-only">Loading XP reward settings</span>
-                  </div>
-                ) : !xpLoaded ? (
-                  <button
-                    type="button"
-                    onClick={() => void loadXpSettings()}
-                    className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
-                  >
-                    Try again
-                  </button>
-                ) : (
-                  <form
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      void saveXpSettings();
-                    }}
-                    className="space-y-4"
-                  >
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      {xpActions.map((action) => (
-                        <label
-                          key={action.id}
-                          htmlFor={`admin-xp-${action.id}`}
-                          className="rounded-xl border border-gray-200 p-4 dark:border-gray-700"
-                        >
-                          <span className="block text-sm font-semibold text-gray-900 dark:text-white">
-                            {action.label}
-                          </span>
-                          <span className="mt-1 block text-xs text-gray-500 dark:text-gray-400">
-                            {action.description}
-                          </span>
-                          <span className="mt-3 flex items-center gap-2">
-                            <input
-                              id={`admin-xp-${action.id}`}
-                              type="number"
-                              min={0}
-                              max={10000}
-                              step={1}
-                              required
-                              value={xpForm[action.id]}
-                              disabled={xpSaving}
-                              onChange={(event) => {
-                                setXpError(null);
-                                setXpForm((current) => ({
-                                  ...current,
-                                  [action.id]: event.target.value,
-                                }));
-                              }}
-                              className="w-28 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
-                            />
-                            <span className="text-sm text-gray-500 dark:text-gray-400">XP</span>
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                    <div className="flex justify-end">
-                      <button
-                        type="submit"
-                        disabled={xpSaving}
-                        className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        <Save className="h-4 w-4" aria-hidden="true" />
-                        {xpSaving ? 'Saving…' : 'Save XP rewards'}
-                      </button>
-                    </div>
-                  </form>
-                )}
-              </Section>
             </div>
           )}
 

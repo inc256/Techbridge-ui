@@ -3,9 +3,15 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { Award, Download, Share2, ExternalLink, Check, Sparkles, Users, Clock } from "lucide-react";
 import { useEffect, useState } from "react";
-import { getMyCertificates, getMe } from "@/lib/api";
+import { getMyCertificates, getCourse, getMe } from "@/lib/api";
 import type { Certificate } from "@/lib/api";
 import { StudentPageSkeleton } from "@/components/student-page-skeleton";
+import {
+  buildCertificateDocument,
+  certificateStyles,
+  normalizeCertificateTemplate,
+  renderCertificateMarkup,
+} from "@/lib/certificate-designs";
 
 export const Route = createFileRoute("/student/certificates")({
   component: Certificates,
@@ -27,17 +33,6 @@ const BGCSS = [
   "from-cyan-50 to-cyan-100/50",
 ];
 
-function escapeHtml(value: string) {
-  const escapedCharacters: Record<string, string> = {
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;",
-  };
-  return value.replace(/[&<>"']/g, (character) => escapedCharacters[character] ?? character);
-}
-
 function Certificates() {
   const [certificates, setCertificates] = useState<ExtendedCertificate[]>([]);
   const [user, setUser] = useState<any>(null);
@@ -53,7 +48,29 @@ function Certificates() {
           getMyCertificates(),
           getMe().catch(() => null),
         ]);
-        setCertificates(Array.isArray(certificateList) ? certificateList : []);
+        const certificatesWithTemplates = Array.isArray(certificateList) ? certificateList : [];
+        const missingTemplateCourseIds = [
+          ...new Set(
+            certificatesWithTemplates
+              .filter((certificate) => !certificate.certificateTemplateId && certificate.courseId)
+              .map((certificate) => certificate.courseId as string),
+          ),
+        ];
+        const courseTemplates = new Map(
+          await Promise.all(
+            missingTemplateCourseIds.map(async (courseId) => {
+              const course = await getCourse(courseId);
+              return [courseId, course.certificateTemplateId] as const;
+            }),
+          ),
+        );
+        setCertificates(
+          certificatesWithTemplates.map((certificate) => ({
+            ...certificate,
+            certificateTemplateId:
+              certificate.certificateTemplateId ?? courseTemplates.get(certificate.courseId ?? ""),
+          })),
+        );
         setUser(userData);
       } catch (err) {
         console.error("Failed to load certificates:", err);
@@ -79,51 +96,33 @@ function Certificates() {
   };
 
   const handleDownload = (cert: ExtendedCertificate) => {
-    if (cert.pdfUrl) {
-      window.open(cert.pdfUrl, "_blank");
+    const w = window.open("", "_blank");
+    if (!w) {
+      window.alert("Allow pop-ups to open the A4 certificate for download.");
       return;
     }
-    // Fallback print view
-    const w = window.open("", "_blank");
-    if (w) {
-      const name = escapeHtml(
-        cert.userName || cert.student_name || cert.recipient_name || user?.full_name || "Learner",
-      );
-      const title = escapeHtml(cert.title || "Certificate");
-      const issued = escapeHtml(
-        formatDate(cert.issuedAt || cert.issued || new Date().toISOString()),
-      );
-      const id = escapeHtml(cert.credentialId || cert.number || cert.id);
-
-      w.document.write(`
-        <!DOCTYPE html>
-        <html>
-          <head>
-            <title>Certificate</title>
-            <style>
-              body{font-family:Georgia,serif;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;background:#f5f5f0}
-              .c{border:3px solid #15803D;padding:60px;max-width:700px;text-align:center;background:#fff;border-radius:20px}
-              .gold{color:#D4A24E}
-              .blue{color:#15803D}
-            </style>
-          </head>
-          <body>
-            <div class="c">
-              <p style="font-size:11px;color:#9CA3AF;letter-spacing:.15em;text-transform:uppercase;margin-bottom:30px">Certificate of Completion</p>
-              <p style="color:#6B7280;margin:0">This certifies that</p>
-              <p style="font-size:36px;font-weight:700;margin:10px 0">${name}</p>
-              <p style="color:#6B7280;margin:0">has successfully completed</p>
-              <p style="font-size:22px;font-weight:700;color:#15803D;margin:10px 0">${title}</p>
-              <p style="color:#6B7280;font-size:12px;margin-top:30px;border-top:1px solid #e5e7eb;padding-top:20px">
-                Issued ${issued} | ID: ${id}
-              </p>
-            </div>
-            <script>window.print();</script>
-          </body>
-        </html>
-      `);
-      w.document.close();
-    }
+    const issuedAt = cert.issuedAt || cert.issued || new Date().toISOString();
+    const issuedDate = new Date(issuedAt);
+    const date = Number.isNaN(issuedDate.getTime())
+      ? formatDate(issuedAt)
+      : new Intl.DateTimeFormat(undefined, {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        }).format(issuedDate);
+    const html = buildCertificateDocument({
+      template: normalizeCertificateTemplate(cert.certificateTemplateId),
+      studentName:
+        cert.userName || cert.student_name || cert.recipient_name || userName || "Learner",
+      courseName: cert.title || "Course",
+      date,
+      year: String(
+        Number.isNaN(issuedDate.getTime()) ? new Date().getFullYear() : issuedDate.getFullYear(),
+      ),
+    });
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
   };
 
   const handleShare = async (cert: ExtendedCertificate) => {
@@ -197,7 +196,7 @@ function Certificates() {
         <div>
           <h2 className="text-xl sm:text-2xl md:text-3xl font-bold text-gray-900">Certificates</h2>
           <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
-            Certificates issued by your course team
+            Certificates for completed courses that offer them
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -248,8 +247,8 @@ function Certificates() {
 
       <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-200 p-4 sm:p-5 md:p-6 shadow-sm">
         <p className="text-xs sm:text-sm text-gray-500">
-          Certificates are issued manually by course staff after course completion. The API does not
-          provide public certificate verification or hosted PDF downloads.
+          Certificates are issued automatically after you complete every lesson in a course that
+          offers one. They remain available here for you to view, print, or share later.
         </p>
       </div>
 
@@ -264,7 +263,7 @@ function Certificates() {
               No certificates yet
             </h3>
             <p className="text-xs sm:text-sm text-gray-500 mt-1">
-              After completing a course, ask your tutor to issue your certificate.
+              Complete every lesson in a course that offers a certificate and it will appear here.
             </p>
             <Link
               to="/student/explore"
@@ -280,11 +279,15 @@ function Certificates() {
           {certificates.map((cert, index) => {
             const bgClass = BGCSS[index % BGCSS.length];
             const title = cert.title || "Certificate";
-            const issued = formatDate(cert.issuedAt || cert.issued || new Date().toISOString());
-            const id = cert.credentialId || cert.number || "TBS-2024";
             const name = cert.userName || cert.student_name || cert.recipient_name || userName;
-            const instructor = cert.instructor || "TechBridge Instructor";
-            const isValid = cert.isValid !== false;
+            const issuedAt = cert.issuedAt || cert.issued || new Date().toISOString();
+            const issuedDate = new Date(issuedAt);
+            const validIssuedDate = Number.isNaN(issuedDate.getTime()) ? new Date() : issuedDate;
+            const certificateDate = new Intl.DateTimeFormat(undefined, {
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+            }).format(validIssuedDate);
 
             return (
               <div
@@ -293,40 +296,19 @@ function Certificates() {
               >
                 {/* Certificate Card */}
                 <div className={`p-4 sm:p-6 bg-gradient-to-br ${bgClass}`}>
-                  <div className="bg-white rounded-xl p-4 sm:p-6 shadow-sm border border-gray-100">
-                    <div className="flex items-start justify-between mb-4">
-                      <div>
-                        <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-gray-400">
-                          Certificate of Completion
-                        </p>
-                      </div>
-                      <Award className="h-5 w-5 sm:h-6 sm:w-6 text-amber-500" />
-                    </div>
-
-                    <p className="text-[10px] sm:text-xs text-gray-500">This certifies that</p>
-                    <p className="text-lg sm:text-xl md:text-2xl font-bold text-gray-900 mt-0.5">
-                      {name}
-                    </p>
-
-                    <p className="text-[10px] sm:text-xs text-gray-500 mt-2">
-                      has successfully completed
-                    </p>
-                    <p className="text-base sm:text-lg md:text-xl font-semibold text-blue-600 mt-0.5">
-                      {title}
-                    </p>
-
-                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mt-4 pt-3 border-t border-gray-100">
-                      <div>
-                        <p className="text-[10px] sm:text-xs text-gray-400">Issued {issued}</p>
-                        <p className="text-[10px] sm:text-xs text-gray-400">ID: {id}</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-xs sm:text-sm font-medium text-gray-700">{instructor}</p>
-                        <p className="text-[10px] sm:text-xs text-gray-400">
-                          TechBridge Skills Hub
-                        </p>
-                      </div>
-                    </div>
+                  <style>{certificateStyles}</style>
+                  <div className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
+                    <div
+                      dangerouslySetInnerHTML={{
+                        __html: renderCertificateMarkup({
+                          template: normalizeCertificateTemplate(cert.certificateTemplateId),
+                          studentName: name,
+                          courseName: title,
+                          date: certificateDate,
+                          year: String(validIssuedDate.getFullYear()),
+                        }),
+                      }}
+                    />
                   </div>
                 </div>
 
@@ -342,7 +324,7 @@ function Certificates() {
                       className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 sm:px-3 py-1.5 sm:py-2 text-[10px] sm:text-xs font-medium hover:bg-gray-50 transition-colors active:scale-95 touch-manipulation"
                     >
                       <Download className="h-3 w-3" />
-                      <span className="hidden xs:inline">{cert.pdfUrl ? "Download" : "Print"}</span>
+                      <span className="hidden xs:inline">Download A4</span>
                     </button>
                     <button
                       onClick={() => handleShare(cert)}
