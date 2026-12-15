@@ -1,6 +1,5 @@
 // apps/student/src/routes/student.bookmarks.tsx
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { StudentPageSkeleton } from "@/components/student-page-skeleton";
 import {
   AlertCircle,
@@ -20,7 +19,7 @@ import { CourseThumb } from "@/components/course-thumb";
 
 export const Route = createFileRoute("/student/bookmarks")({
   component: Bookmarks,
-  pendingComponent: () => <StudentPageSkeleton />,
+  pendingComponent: () => <StudentPageSkeleton variant="bookmarks" />,
 });
 
 interface WishlistItem {
@@ -83,7 +82,7 @@ function Bookmarks() {
   };
 
   if (isLoading) {
-    return <StudentPageSkeleton />;
+    return <StudentPageSkeleton variant="bookmarks" />;
   }
 
   if (error) {

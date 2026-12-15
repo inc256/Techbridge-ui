@@ -1,3 +1,5 @@
+import { getUserFacingConnectionErrorMessage, getUserFacingErrorMessage } from "./error-messages";
+
 const PROFILE_IMAGE_BUCKET = "Profile_Images";
 
 type ProfileImageUploadOptions = {
@@ -41,7 +43,8 @@ export async function updateSupabaseUserProfile({
       }),
     });
   } catch (error) {
-    throw new Error(`Could not connect to Supabase Auth: ${error instanceof Error ? error.message : String(error)}`);
+    console.error("Profile update could not connect to the service:", error);
+    throw new Error(getUserFacingConnectionErrorMessage());
   }
 
   const responseText = await response.text();
@@ -53,14 +56,15 @@ export async function updateSupabaseUserProfile({
     } catch {
       if (responseText) detail = responseText;
     }
-    throw new Error(`Could not save profile metadata: ${typeof detail === "string" ? detail : JSON.stringify(detail)}`);
+    console.error(`Profile update failed (${response.status}).`);
+    throw new Error(getUserFacingErrorMessage(detail, response.status));
   }
 
   let payload: unknown;
   try {
     payload = JSON.parse(responseText);
   } catch {
-    throw new Error("Supabase Auth returned an invalid profile response.");
+    throw new Error("We couldn't confirm your profile update. Please try again.");
   }
   if (
     !payload
@@ -69,7 +73,7 @@ export async function updateSupabaseUserProfile({
     || !payload.user_metadata
     || typeof payload.user_metadata !== "object"
   ) {
-    throw new Error("Supabase Auth did not return updated profile metadata.");
+    throw new Error("We couldn't confirm your profile update. Please try again.");
   }
   return {
     metadata: payload.user_metadata as Record<string, unknown>,
@@ -124,7 +128,8 @@ export async function uploadProfileImageToStorage({
       body: file,
     });
   } catch (error) {
-    throw new Error(`Could not connect to Supabase Storage: ${error instanceof Error ? error.message : String(error)}`);
+    console.error("Profile photo upload could not connect to storage:", error);
+    throw new Error(getUserFacingConnectionErrorMessage());
   }
 
   if (!response.ok) {
@@ -138,7 +143,8 @@ export async function uploadProfileImageToStorage({
         detail = `Storage upload failed (${response.status}).`;
       }
     }
-    throw new Error(`Could not upload profile photo: ${detail}`);
+    console.error(`Profile photo upload failed (${response.status}).`);
+    throw new Error(getUserFacingErrorMessage(detail, response.status));
   }
 
   return `${supabaseUrl.replace(/\/$/, "")}/storage/v1/object/public/${PROFILE_IMAGE_BUCKET}/${encodedPath}`;

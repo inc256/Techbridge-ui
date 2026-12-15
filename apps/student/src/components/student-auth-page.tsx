@@ -4,6 +4,7 @@ import { AlertCircle } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/lib/auth";
 import { getProfile, register } from "@/lib/api";
+import { getUserFacingErrorMessage } from "../../../error-messages";
 
 export function StudentAuthPage() {
   const router = useRouter();
@@ -59,16 +60,30 @@ export function StudentAuthPage() {
         await router.navigate({ to: "/student/dashboard" });
       } catch (err: unknown) {
         console.error("Login error:", err);
-        setError(err instanceof Error
-          ? err.message
-          : typeof err === "string"
-            ? err
-            : JSON.stringify(err) || "Unable to create your account. Please try again.");
+        const status =
+          typeof err === "object" && err !== null && "status" in err && typeof err.status === "number"
+            ? err.status
+            : 0;
+        setError(
+          getUserFacingErrorMessage(
+            err,
+            status,
+            isRegistering
+              ? "We couldn't create your account. Please try again."
+              : "We couldn't sign you in. Check your details and try again.",
+          ),
+        );
         setLoading(false);
       }
     } catch (err: any) {
       console.error("Auth error:", err);
-      setError(err instanceof Error ? err.message : "Unable to sign in right now. Please try again.");
+      setError(
+        getUserFacingErrorMessage(
+          err,
+          0,
+          "We couldn't finish signing you in. Please try again.",
+        ),
+      );
     } finally {
       setLoading(false);
     }

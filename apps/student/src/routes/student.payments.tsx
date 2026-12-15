@@ -1,13 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { AlertCircle, ArrowUpRight, CreditCard, RefreshCw, Wallet } from "lucide-react";
-import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { StudentPageSkeleton } from "@/components/student-page-skeleton";
 import { getPaymentHistory, getPaymentStatus } from "@/lib/api";
 
 export const Route = createFileRoute("/student/payments")({
   component: Payments,
-  pendingComponent: () => <StudentPageSkeleton />,
+  pendingComponent: () => <StudentPageSkeleton variant="payments" />,
 });
 
 type Payment = {
@@ -68,7 +67,7 @@ function Payments() {
   }
 
   if (loading) {
-    return <StudentPageSkeleton />;
+    return <StudentPageSkeleton variant="payments" />;
   }
 
   return (

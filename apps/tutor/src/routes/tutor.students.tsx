@@ -31,6 +31,13 @@ function stringValue(value: unknown): string {
   return typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
 }
 
+function referenceId(value: unknown): string {
+  const directValue = stringValue(value);
+  if (directValue) return directValue;
+  const reference = asRecord(value);
+  return stringValue(reference.id ?? reference.user_id ?? reference.student_id);
+}
+
 function normalizeEnrollment(
   value: unknown,
   courseTitles: Map<string, string>,
@@ -38,7 +45,7 @@ function normalizeEnrollment(
 ): TutorStudent | null {
   const enrollment = asRecord(value);
   const course = asRecord(enrollment.course ?? enrollment.course_detail ?? enrollment.course_data);
-  const courseId = stringValue(enrollment.course_id ?? course.id);
+  const courseId = referenceId(enrollment.course_id ?? course.id);
   const courseTitle = courseTitles.get(courseId) ?? stringValue(enrollment.course_title);
   if (!courseId || !courseTitle) return null;
 
@@ -49,42 +56,67 @@ function normalizeEnrollment(
       enrollment.profile ??
       enrollment.student_profile ??
       enrollment.student_details ??
-      enrollment.user_details,
+      enrollment.user_details ??
+      enrollment.student_data ??
+      enrollment.user_data ??
+      enrollment.profile_data ??
+      enrollment.user_id ??
+      enrollment.student_id,
   );
   const student = {
     ...studentRecord,
     ...asRecord(studentRecord.user),
     ...asRecord(studentRecord.profile),
     ...asRecord(studentRecord.user_detail),
+    ...asRecord(studentRecord.student_profile),
+    ...asRecord(studentRecord.profile_data),
   };
   const studentId =
-    stringValue(enrollment.user_id ?? enrollment.student_id ?? student.user_id ?? student.id) ||
+    referenceId(enrollment.user_id ?? enrollment.student_id ?? student.user_id ?? student.id) ||
     `student-${index}`;
   const email = stringValue(
     student.email ?? student.email_address ?? enrollment.email ?? enrollment.student_email,
   );
-  const fullName = stringValue(
-    student.full_name ??
-      student.display_name ??
-      student.name ??
-      enrollment.user_name ??
-      enrollment.student_name,
-  );
+  const possibleNames = [
+    student.full_name,
+    student.fullName,
+    student.display_name,
+    student.displayName,
+    student.name,
+    enrollment.user_name,
+    enrollment.student_name,
+  ]
+    .map(stringValue)
+    .filter((name) => name && !/^student\s+[a-z0-9-]{8,}$/i.test(name));
+  const fullName = possibleNames[0] ?? "";
   const givenName = stringValue(
-    student.first_name ?? enrollment.student_first_name ?? enrollment.first_name,
+    student.first_name ??
+      student.firstName ??
+      enrollment.student_first_name ??
+      enrollment.first_name,
   );
   const familyName = stringValue(
     student.second_name ??
       student.last_name ??
+      student.secondName ??
+      student.lastName ??
       enrollment.student_second_name ??
       enrollment.second_name ??
       enrollment.last_name,
   );
+  const fallbackNames = [
+    student.username,
+    student.email,
+    enrollment.email,
+    enrollment.student_email,
+  ]
+    .map(stringValue)
+    .filter((name) => name && !/^student\s+[a-z0-9-]{8,}$/i.test(name));
   const name =
     fullName ||
     [givenName, familyName].filter(Boolean).join(" ") ||
-    stringValue(student.username) ||
-    (studentId.startsWith("student-") ? "Student" : `Student ${studentId.slice(0, 8)}`);
+    fallbackNames[0] ||
+    "Student";
   const avatar = stringValue(
     student.avatar ??
       student.avatar_url ??
@@ -259,7 +291,7 @@ function TutorStudents() {
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search Students by name, email, or course...."
+            placeholder="Search students by name, email, or course..."
             className="w-full rounded-lg border border-[#d1d5db] py-3 pl-12 pr-4 text-base text-[#1f2937] outline-none placeholder:text-[#9ca3af] focus:border-[#9ca3af] dark:border-[#34493a] dark:bg-[#111b16] dark:text-white"
           />
         </label>

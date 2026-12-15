@@ -21,7 +21,7 @@ import {
   Star,
   Clock,
 } from "lucide-react";
-import { useEffect, useState, useMemo, useRef, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, useMemo, useRef, type ReactNode } from "react";
 import {
   getLocalStudyState,
   saveLocalLessonPosition,
@@ -29,8 +29,6 @@ import {
 } from "../lib/study-progress";
 import type { Course, CourseRatingSummary, Quiz } from "../lib/api";
 import { AudioPlayer } from "./audio-player";
-import { PdfViewer } from "./pdf-viewer";
-import { PptViewer } from "./ppt-viewer";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -42,6 +40,13 @@ import {
 } from "./ui/alert-dialog";
 import { Button } from "./ui/button";
 import "../course-study.css";
+
+const PdfViewer = lazy(() =>
+  import("./pdf-viewer").then(({ PdfViewer }) => ({ default: PdfViewer })),
+);
+const PptViewer = lazy(() =>
+  import("./ppt-viewer").then(({ PptViewer }) => ({ default: PptViewer })),
+);
 
 function getMockMediaUrl(value: unknown) {
   if (typeof value === "string") return value;
@@ -1552,11 +1557,19 @@ export function StudyInterface({
               </a>
             </div>
             <div className="min-h-0 flex-1 bg-white">
-              {activeDocument.type === "pdf" ? (
-                <PdfViewer fileUrl={activeDocument.url} />
-              ) : (
-                <PptViewer fileUrl={activeDocument.url} />
-              )}
+              <Suspense
+                fallback={
+                  <div className="grid h-full min-h-[320px] place-items-center text-sm text-slate-500">
+                    Loading document viewer...
+                  </div>
+                }
+              >
+                {activeDocument.type === "pdf" ? (
+                  <PdfViewer fileUrl={activeDocument.url} />
+                ) : (
+                  <PptViewer fileUrl={activeDocument.url} />
+                )}
+              </Suspense>
             </div>
             {docResources.length > 1 && (
               <div className="flex flex-wrap gap-2 border-t border-white/10 px-4 py-3">

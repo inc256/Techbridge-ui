@@ -3,6 +3,7 @@ import { AlertCircle, BarChart3, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CourseThumb } from "@/components/course-thumb";
 import { TutorPageSkeleton } from "@/components/tutor-page-skeleton";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { getCourses, getTutorAnalytics, type Course } from "@/lib/api";
 
 export const Route = createFileRoute("/tutor/analytics")({
@@ -59,12 +60,10 @@ function Analytics() {
       </header>
 
       {error && (
-        <p
-          role="alert"
-          className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive"
-        >
-          <AlertCircle className="h-4 w-4 shrink-0" /> {error}
-        </p>
+        <Alert variant="error">
+          <AlertCircle aria-hidden="true" />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
 
       <section className="grid gap-4 sm:grid-cols-3">
@@ -113,7 +112,7 @@ function Analytics() {
               >
                 <div className="h-14 w-20 shrink-0 overflow-hidden rounded-lg bg-secondary">
                   <CourseThumb
-                    variant={course?.image}
+                    variant={course?.image ?? ""}
                     color={course?.color}
                     thumbnail={course?.thumbnail}
                     title={courseTitle}

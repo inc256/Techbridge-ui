@@ -5,6 +5,10 @@ import {
   uploadProfileImageToStorage,
 } from "../../../supabase-storage";
 import { getApiBaseUrl } from "../../../api-base";
+import {
+  getUserFacingConnectionErrorMessage,
+  getUserFacingErrorMessage,
+} from "../../../error-messages";
 import { getSupabaseConfig as getSharedSupabaseConfig } from "../../../supabase-config";
 import type { CertificateTemplateId } from "../../../student/src/lib/certificate-designs";
 
@@ -295,9 +299,7 @@ async function supabaseAuthRequest<T>(path: string, body: Record<string, unknown
     const message =
       payload?.msg ?? payload?.message ?? payload?.error_description ?? payload?.error;
     const error = new Error(
-      typeof message === "string"
-        ? message
-        : `Authentication failed with status ${response.status}`,
+      getUserFacingErrorMessage(message, response.status),
     ) as Error & { status?: number };
     error.status = response.status;
     throw error;
@@ -397,9 +399,8 @@ export async function uploadCourseThumbnail(file: File): Promise<string> {
       body: file,
     });
   } catch (error) {
-    throw new Error(
-      `Could not connect to Supabase Storage: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    console.error("Course thumbnail upload could not connect to storage:", error);
+    throw new Error(getUserFacingConnectionErrorMessage());
   }
 
   if (!response.ok) {
@@ -413,7 +414,8 @@ export async function uploadCourseThumbnail(file: File): Promise<string> {
         detail = `Storage upload failed (${response.status}).`;
       }
     }
-    throw new Error(`Could not upload thumbnail: ${detail}`);
+    console.error(`Course thumbnail upload failed (${response.status}).`);
+    throw new Error(getUserFacingErrorMessage(detail, response.status));
   }
 
   return `${url}/storage/v1/object/public/${SUPABASE_THUMBNAIL_BUCKET}/${encodedPath}`;
@@ -615,9 +617,8 @@ async function apiRequest<T>(path: string, init: RequestInit = {}, retried = fal
     });
   } catch (error) {
     logTiming("network-error");
-    throw new Error(
-      `Could not connect to the API for ${method} ${path}: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    console.error(`API connection failed for ${method} ${path}:`, error);
+    throw new Error(getUserFacingConnectionErrorMessage());
   }
   logTiming(response.status);
 
@@ -670,14 +671,14 @@ async function apiRequest<T>(path: string, init: RequestInit = {}, retried = fal
       response.status === 413 ||
       /content too large|request entity too large|payload too large/i.test(detail);
     const message = isReadOnlyMediaFailure
-      ? "The server cannot store uploaded media: its deployment is using read-only local storage (/var/task/media). Configure the backend bucket storage before uploading files."
+      ? "Uploads are temporarily unavailable. Please try again later."
       : isPayloadTooLarge
-        ? "This upload is too large for the deployed API. Use a smaller file or provide a hosted media URL, then try again."
-        : detail || `Request failed with ${response.status}`;
-    const httpError = new Error(message) as Error & { status?: number };
-    if (detail === "Request failed") {
-      httpError.message = `Request failed with ${response.status}`;
+        ? "This file is too large to upload. Choose a smaller file and try again."
+        : getUserFacingErrorMessage(detail, response.status);
+    if (message !== detail) {
+      console.error(`API request failed for ${method} ${path} (${response.status}).`);
     }
+    const httpError = new Error(message) as Error & { status?: number };
     httpError.status = response.status;
     throw httpError;
   }
@@ -1060,16 +1061,27 @@ export async function getStudents() {
   if (enrollmentStudents.length > 0) return enrollmentStudents;
 
   try {
-    const usersPayload = await apiRequest<any>("/users/?role=student");
-    const users = Array.isArray(usersPayload)
-      ? usersPayload
-      : (usersPayload?.results ?? usersPayload?.users ?? usersPayload?.data ?? []);
-    if (users.length > 0) {
-      return users.map((item: any, index: number) =>
+    const tutorStudentsPayload = await apiRequest<any>("/tutor/students/");
+    const tutorStudents = Array.isArray(tutorStudentsPayload)
+      ? tutorStudentsPayload
+      : (tutorStudentsPayload?.results ??
+        tutorStudentsPayload?.students ??
+        tutorStudentsPayload?.data ??
+        []);
+    if (tutorStudents.length > 0) {
+      return tutorStudents.map((item: any, index: number) =>
         normalizeStudent(
           {
             ...item,
-            user: item,
+            id: item?.user_id ?? item?.id,
+            user: {
+              id: item?.user_id,
+              first_name: item?.first_name,
+              last_name: item?.second_name,
+              second_name: item?.second_name,
+              email: item?.email,
+              avatar: item?.avatar,
+            },
             course: item?.course ?? item?.course_detail,
             progress: item?.progress ?? item?.completion_percentage ?? 0,
           },
@@ -1285,12 +1297,113 @@ export async function getTutorStudents(courseIds: string[]) {
   const tutorId = String(readSession()?.user?.id ?? "");
   const payload = await apiRequest<unknown>("/enrollments/");
   const records = getApiRecords(payload, "results", "enrollments", "students", "data");
-  return records.filter((record) => {
+  const enrollments = records.filter((record) => {
     const course = asApiRecord(record.course ?? record.course_detail ?? record.course_data);
-    const courseId = String(record.course_id ?? course.id ?? record.enrolled_course_id ?? "");
-    const user = asApiRecord(record.user ?? record.student ?? record.learner);
-    const userId = String(record.user_id ?? record.student_id ?? user.id ?? "");
+    const courseReference =
+      record.course_id ?? course.id ?? record.enrolled_course_id ?? "";
+    const courseId =
+      typeof courseReference === "object" && courseReference !== null
+        ? String(asApiRecord(courseReference).id ?? "")
+        : String(courseReference);
+    const user = asApiRecord(
+      record.user ??
+        record.student ??
+        record.learner ??
+        record.profile ??
+        record.student_profile ??
+        record.student_details ??
+        record.user_details ??
+        record.student_data ??
+        record.user_data ??
+        record.profile_data,
+    );
+    const userReference = record.user_id ?? record.student_id ?? user.id ?? "";
+    const userId =
+      typeof userReference === "object" && userReference !== null
+        ? String(asApiRecord(userReference).id ?? asApiRecord(userReference).user_id ?? "")
+        : String(userReference);
     return allowedCourseIds.has(courseId) && userId !== tutorId;
+  });
+
+  const getProfile = (record: ApiRecord) => {
+    const user = asApiRecord(
+      record.user ??
+        record.student ??
+        record.learner ??
+        record.profile ??
+        record.student_profile ??
+        record.student_details ??
+        record.user_details ??
+        record.student_data ??
+        record.user_data ??
+        record.profile_data,
+    );
+    return {
+      ...user,
+      ...asApiRecord(user.profile),
+      ...asApiRecord(user.user_detail),
+      ...asApiRecord(user.student_profile),
+      ...asApiRecord(user.profile_data),
+    };
+  };
+  const getDisplayName = (record: ApiRecord) => {
+    const firstName = String(record.first_name ?? record.firstName ?? "").trim();
+    const lastName = String(
+      record.second_name ?? record.last_name ?? record.secondName ?? record.lastName ?? "",
+    ).trim();
+    const candidates = [
+      record.full_name,
+      record.fullName,
+      record.display_name,
+      record.displayName,
+      record.name,
+      [firstName, lastName].filter(Boolean).join(" "),
+    ];
+    return candidates
+      .map((candidate) => String(candidate ?? "").trim())
+      .find((name) => name && !/^student\s+[a-z0-9-]{8,}$/i.test(name));
+  };
+
+  if (!enrollments.some((record) => !getDisplayName(getProfile(record)))) {
+    return enrollments;
+  }
+
+  const profilesPayload = await apiRequest<unknown>("/tutor/students/");
+  const profiles = getApiRecords(profilesPayload, "results", "students", "data");
+  const profilesById = new Map<string, ApiRecord>();
+  for (const profile of profiles) {
+    const profileReference = profile.user_id ?? profile.id ?? "";
+    const profileId =
+      typeof profileReference === "object" && profileReference !== null
+        ? String(asApiRecord(profileReference).id ?? asApiRecord(profileReference).user_id ?? "")
+        : String(profileReference);
+    if (profileId) profilesById.set(profileId, { ...profile, id: profileId });
+  }
+
+  return enrollments.map((record) => {
+    const currentProfile = getProfile(record);
+    const userReference =
+      record.user_id ??
+      record.student_id ??
+      currentProfile.id ??
+      currentProfile.user_id ??
+      "";
+    const userId =
+      typeof userReference === "object" && userReference !== null
+        ? String(asApiRecord(userReference).id ?? asApiRecord(userReference).user_id ?? "")
+        : String(userReference);
+    const profile = profilesById.get(userId);
+    if (!profile) return record;
+
+    const mergedProfile = { ...profile, ...currentProfile };
+    const displayName =
+      getDisplayName(currentProfile) ??
+      getDisplayName(getProfile(profile)) ??
+      getDisplayName(profile);
+    return {
+      ...record,
+      user: displayName ? { ...mergedProfile, full_name: displayName } : mergedProfile,
+    };
   });
 }
 

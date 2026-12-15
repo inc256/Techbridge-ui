@@ -2,6 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { AlertCircle } from "lucide-react";
 import { useState } from "react";
 import { login, getCurrentUserRole } from "@/lib/api";
+import { getUserFacingErrorMessage } from "../../../error-messages";
 
 const ALLOWED_ROLES = ["admin", "super_admin", "staff"];
 
@@ -42,15 +43,17 @@ export function AdminAuthPage() {
 
       await router.navigate({ to: "/admin/dashboard" });
     } catch (err: unknown) {
-      const message = err instanceof Error
-        ? err.message
-        : typeof err === "string"
-          ? err
-          : JSON.stringify(err) || "Unable to sign in. Please try again.";
       const status = typeof err === "object" && err !== null && "status" in err && typeof err.status === "number"
         ? err.status
-        : undefined;
-      setError(status ? `Sign-in failed (${status}): ${message}` : message);
+        : 0;
+      console.error("Admin sign-in failed:", err);
+      setError(
+        getUserFacingErrorMessage(
+          err,
+          status,
+          "We couldn't sign you in. Check your details and try again.",
+        ),
+      );
     } finally {
       setLoading(false);
     }
@@ -58,8 +61,8 @@ export function AdminAuthPage() {
 
   return (
     <main className="auth-screen">
-      <section className="auth-image" aria-label="Students working together">
-        <img src="/hero-5.webp" alt="Students working together" />
+      <section className="auth-image" aria-label="Administrator sign in">
+        <img src="/admin-signup.webp" alt="Administrator sign in" />
       </section>
 
       <section className="auth-form-section">

@@ -3,7 +3,22 @@ import { Skeleton } from "@/components/ui/skeleton";
 export function StudentPageSkeleton({
   variant = "list",
 }: {
-  variant?: "list" | "profile" | "table" | "assignments" | "forum" | "chat";
+  variant?:
+    | "list"
+    | "profile"
+    | "table"
+    | "assignments"
+    | "forum"
+    | "chat"
+    | "opportunities"
+    | "paths"
+    | "learning"
+    | "articles"
+    | "course-picker"
+    | "bookmarks"
+    | "certificates"
+    | "payments"
+    | "achievements";
 }) {
   if (variant === "chat") {
     return (
@@ -62,16 +77,16 @@ export function StudentPageSkeleton({
   if (variant === "forum") {
     return (
       <div
-        className="student-forum-page-skeleton h-full w-full"
+        className="student-forum-page-skeleton h-full min-h-0 w-full overflow-hidden"
         aria-busy="true"
         aria-label="Loading forum"
       >
-        <div className="grid h-full min-h-[420px] grid-cols-1 bg-card min-[901px]:grid-cols-[380px_1fr]">
-          <aside className="flex h-full flex-col max-[900px]:border-b max-[900px]:border-border min-[901px]:border-r min-[901px]:border-border">
+        <div className="flex h-full min-h-0 flex-col bg-card min-[901px]:flex-row">
+          <aside className="flex h-full min-h-0 flex-col overflow-hidden max-[900px]:border-b max-[900px]:border-border min-[901px]:w-[min(380px,40%)] min-[901px]:shrink-0 min-[901px]:border-r min-[901px]:border-border">
             <div className="border-b border-border p-4 sm:p-5">
               <Skeleton className="h-12 w-full rounded-lg" />
             </div>
-            <div className="flex flex-col">
+            <div className="min-h-0 flex-1 overflow-hidden">
               {[0, 1, 2, 3, 4].map((item) => (
                 <div
                   key={item}
@@ -90,7 +105,7 @@ export function StudentPageSkeleton({
               ))}
             </div>
           </aside>
-          <main className="hidden min-h-0 flex-col overflow-hidden min-[901px]:flex">
+          <main className="hidden min-h-0 min-w-0 flex-1 flex-col overflow-hidden min-[901px]:flex">
             <header className="flex flex-col items-center px-8 py-16 text-center">
               <Skeleton className="mb-6 h-[90px] w-[90px] rounded-full" />
               <Skeleton className="mb-4 h-8 w-[300px] max-w-[70%]" />
@@ -122,6 +137,370 @@ export function StudentPageSkeleton({
             </div>
           </main>
         </div>
+      </div>
+    );
+  }
+
+  if (variant === "opportunities") {
+    return (
+      <div
+        className="student-page-skeleton mx-auto w-full max-w-7xl space-y-6"
+        aria-busy="true"
+        aria-label="Loading opportunities"
+      >
+        <header className="rounded-2xl border border-border bg-card p-5 sm:p-7">
+          <div className="space-y-2">
+            <Skeleton className="h-8 w-56 max-w-full" />
+            <Skeleton className="h-4 w-80 max-w-full" />
+          </div>
+          <div className="mt-5 flex gap-2">
+            <Skeleton className="h-10 w-24 rounded-xl" />
+            <Skeleton className="h-10 w-32 rounded-xl" />
+          </div>
+        </header>
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <Skeleton className="h-11 flex-1 rounded-xl" />
+          <Skeleton className="h-11 w-full rounded-xl sm:w-40" />
+        </div>
+        <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {[0, 1, 2, 3, 4, 5].map((item) => (
+            <article key={item} className="space-y-4 rounded-2xl border border-border bg-card p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1 space-y-2">
+                  <Skeleton className="h-3 w-24" />
+                  <Skeleton className="h-5 w-3/4" />
+                  <Skeleton className="h-4 w-1/2" />
+                </div>
+                <Skeleton className="h-5 w-5 shrink-0 rounded" />
+              </div>
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-5/6" />
+                <Skeleton className="h-4 w-2/3" />
+              </div>
+              <div className="space-y-2 border-t border-border pt-3">
+                <Skeleton className="h-3 w-32" />
+                <Skeleton className="h-3 w-40" />
+              </div>
+            </article>
+          ))}
+        </section>
+      </div>
+    );
+  }
+
+  if (variant === "paths") {
+    return (
+      <div
+        className="student-page-skeleton mx-auto w-full max-w-7xl space-y-6"
+        aria-busy="true"
+        aria-label="Loading learning paths"
+      >
+        <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+          <div className="space-y-2">
+            <Skeleton className="h-8 w-64 max-w-full" />
+            <Skeleton className="h-4 w-96 max-w-full" />
+          </div>
+          <Skeleton className="h-7 w-24 rounded-full" />
+        </header>
+        <section className="grid gap-4 sm:grid-cols-2 sm:gap-6">
+          {[0, 1, 2, 3].map((item) => (
+            <article
+              key={item}
+              className="overflow-hidden rounded-2xl border border-border bg-card"
+            >
+              <Skeleton className="h-8 w-full rounded-none" />
+              <div className="space-y-4 p-4 sm:p-6">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex-1 space-y-2">
+                    <Skeleton className="h-4 w-32" />
+                    <Skeleton className="h-6 w-3/4" />
+                  </div>
+                  <Skeleton className="h-6 w-20 rounded-full" />
+                </div>
+                <div className="space-y-2">
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-5/6" />
+                </div>
+                <Skeleton className="h-2 w-full rounded-full" />
+                <div className="grid grid-cols-3 gap-3 border-t border-border pt-4">
+                  <Skeleton className="h-10 rounded-lg" />
+                  <Skeleton className="h-10 rounded-lg" />
+                  <Skeleton className="h-10 rounded-lg" />
+                </div>
+                <Skeleton className="h-10 w-full rounded-xl" />
+              </div>
+            </article>
+          ))}
+        </section>
+      </div>
+    );
+  }
+
+  if (variant === "learning") {
+    return (
+      <div
+        className="student-page-skeleton mx-auto w-full max-w-7xl space-y-6"
+        aria-busy="true"
+        aria-label="Loading your learning"
+      >
+        <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+          <div className="space-y-2">
+            <Skeleton className="h-8 w-56 max-w-full" />
+            <Skeleton className="h-4 w-96 max-w-full" />
+          </div>
+          <Skeleton className="h-7 w-24 rounded-full" />
+        </header>
+        <div className="flex gap-2 overflow-hidden rounded-xl border border-border bg-card p-2">
+          {[0, 1, 2].map((item) => (
+            <Skeleton key={item} className="h-10 w-32 shrink-0 rounded-lg" />
+          ))}
+        </div>
+        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {[0, 1, 2, 3, 4, 5].map((item) => (
+            <article key={item} className="overflow-hidden rounded-xl border border-border bg-card">
+              <Skeleton className="h-40 w-full rounded-none" />
+              <div className="space-y-3 p-4">
+                <Skeleton className="h-5 w-3/4" />
+                <Skeleton className="h-4 w-1/2" />
+                <Skeleton className="h-2 w-full rounded-full" />
+                <div className="flex justify-between">
+                  <Skeleton className="h-4 w-20" />
+                  <Skeleton className="h-9 w-28 rounded-lg" />
+                </div>
+              </div>
+            </article>
+          ))}
+        </section>
+      </div>
+    );
+  }
+
+  if (variant === "articles") {
+    return (
+      <div
+        className="student-page-skeleton mx-auto w-full max-w-6xl space-y-6"
+        aria-busy="true"
+        aria-label="Loading articles"
+      >
+        <header className="rounded-2xl border border-border bg-card p-5 sm:p-7">
+          <div className="flex items-start gap-3">
+            <Skeleton className="h-12 w-12 shrink-0 rounded-xl" />
+            <div className="space-y-2">
+              <Skeleton className="h-7 w-56 max-w-full" />
+              <Skeleton className="h-4 w-80 max-w-full" />
+            </div>
+          </div>
+        </header>
+        <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {[0, 1, 2, 3, 4, 5].map((item) => (
+            <article key={item} className="space-y-3 rounded-2xl border border-border bg-card p-5">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-6 w-4/5" />
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-3/4" />
+              </div>
+              <Skeleton className="h-4 w-28" />
+            </article>
+          ))}
+        </section>
+      </div>
+    );
+  }
+
+  if (variant === "course-picker") {
+    return (
+      <div
+        className="student-page-skeleton mx-auto w-full max-w-7xl space-y-6"
+        aria-busy="true"
+        aria-label="Loading enrolled courses"
+      >
+        <header className="flex flex-wrap items-end justify-between gap-3">
+          <div className="space-y-2">
+            <Skeleton className="h-7 w-80 max-w-full" />
+            <Skeleton className="h-4 w-96 max-w-full" />
+          </div>
+          <Skeleton className="h-10 w-32 rounded-xl" />
+        </header>
+        <section className="grid gap-4 md:grid-cols-2">
+          {[0, 1, 2, 3].map((item) => (
+            <article
+              key={item}
+              className="flex items-center gap-3 rounded-xl border border-border bg-card p-3"
+            >
+              <Skeleton className="h-20 w-28 shrink-0 rounded-xl" />
+              <div className="min-w-0 flex-1 space-y-2">
+                <Skeleton className="h-3 w-24" />
+                <Skeleton className="h-5 w-4/5" />
+                <Skeleton className="h-4 w-28" />
+              </div>
+              <Skeleton className="h-4 w-4 shrink-0 rounded" />
+            </article>
+          ))}
+        </section>
+      </div>
+    );
+  }
+
+  if (variant === "bookmarks" || variant === "certificates") {
+    const isCertificates = variant === "certificates";
+    return (
+      <div
+        className="student-page-skeleton mx-auto w-full max-w-7xl space-y-6"
+        aria-busy="true"
+        aria-label={isCertificates ? "Loading certificates" : "Loading bookmarks"}
+      >
+        <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+          <div className="space-y-2">
+            <Skeleton className="h-8 w-56 max-w-full" />
+            <Skeleton className="h-4 w-80 max-w-full" />
+          </div>
+          <Skeleton className="h-10 w-32 rounded-lg" />
+        </header>
+        <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[0, 1, 2, 3].map((item) => (
+            <article key={item} className="rounded-xl border border-border bg-card p-4">
+              <Skeleton className="h-7 w-12" />
+              <Skeleton className="mt-2 h-4 w-24" />
+            </article>
+          ))}
+        </section>
+        <section
+          className={`grid gap-4 ${isCertificates ? "lg:grid-cols-2" : "sm:grid-cols-2 xl:grid-cols-4"}`}
+        >
+          {[0, 1, 2, 3].map((item) => (
+            <article key={item} className="overflow-hidden rounded-xl border border-border bg-card">
+              <Skeleton
+                className={isCertificates ? "h-52 w-full rounded-none" : "h-36 w-full rounded-none"}
+              />
+              <div className="space-y-3 p-4">
+                <Skeleton className="h-5 w-3/4" />
+                <Skeleton className="h-4 w-1/2" />
+                <Skeleton className="h-9 w-full rounded-lg" />
+              </div>
+            </article>
+          ))}
+        </section>
+      </div>
+    );
+  }
+
+  if (variant === "payments") {
+    return (
+      <div
+        className="student-page-skeleton mx-auto w-full max-w-7xl space-y-6"
+        aria-busy="true"
+        aria-label="Loading payments"
+      >
+        <header className="space-y-2">
+          <Skeleton className="h-8 w-48" />
+          <Skeleton className="h-4 w-80 max-w-full" />
+        </header>
+        <div className="grid gap-4 md:grid-cols-2">
+          <article className="space-y-3 rounded-xl border border-border bg-card p-5">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-8 w-40" />
+            <Skeleton className="h-4 w-56 max-w-full" />
+          </article>
+          <article className="space-y-3 rounded-xl border border-border bg-card p-5">
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="h-8 w-32" />
+            <Skeleton className="h-4 w-48 max-w-full" />
+          </article>
+        </div>
+        <section className="overflow-hidden rounded-xl border border-border bg-card">
+          <div className="border-b border-border p-4">
+            <Skeleton className="h-5 w-40" />
+          </div>
+          {[0, 1, 2, 3].map((item) => (
+            <div
+              key={item}
+              className="flex items-center justify-between gap-4 border-b border-border p-4 last:border-b-0"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <Skeleton className="h-10 w-10 shrink-0 rounded-lg" />
+                <div className="space-y-2">
+                  <Skeleton className="h-4 w-40 max-w-full" />
+                  <Skeleton className="h-3 w-28" />
+                </div>
+              </div>
+              <Skeleton className="h-5 w-20 shrink-0" />
+            </div>
+          ))}
+        </section>
+      </div>
+    );
+  }
+
+  if (variant === "achievements") {
+    return (
+      <div
+        className="student-page-skeleton mx-auto flex w-full max-w-[1200px] flex-col gap-5"
+        aria-busy="true"
+        aria-label="Loading stats and activities"
+      >
+        <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((item) => (
+            <article
+              key={item}
+              className="flex min-h-[122px] flex-col justify-between rounded-xl border border-border bg-card p-4 sm:p-5"
+            >
+              <div className="flex items-start justify-between">
+                <Skeleton className="h-9 w-20" />
+                <Skeleton className="h-6 w-6 rounded-full" />
+              </div>
+              <Skeleton className="h-4 w-3/4" />
+            </article>
+          ))}
+        </section>
+        <section className="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5">
+          <div className="flex items-center gap-3 border-b border-border pb-4">
+            <Skeleton className="h-10 w-10 rounded-lg" />
+            <div className="space-y-2">
+              <Skeleton className="h-5 w-56 max-w-full" />
+              <Skeleton className="h-4 w-64 max-w-full" />
+            </div>
+          </div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {[0, 1].map((course) => (
+              <article key={course} className="overflow-hidden rounded-lg border border-border">
+                <div className="flex justify-between bg-secondary/50 px-4 py-3">
+                  <Skeleton className="h-5 w-2/3" />
+                  <Skeleton className="h-4 w-16" />
+                </div>
+                {[0, 1, 2].map((member) => (
+                  <div
+                    key={member}
+                    className="flex items-center gap-3 border-t border-border px-4 py-3"
+                  >
+                    <Skeleton className="h-5 w-8" />
+                    <Skeleton className="h-9 w-9 rounded-full" />
+                    <Skeleton className="h-4 min-w-0 flex-1" />
+                    <Skeleton className="h-4 w-16" />
+                  </div>
+                ))}
+              </article>
+            ))}
+          </div>
+        </section>
+        <section className="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5">
+          <div className="space-y-2">
+            <Skeleton className="h-6 w-48" />
+            <Skeleton className="h-4 w-72 max-w-full" />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {[0, 1].map((item) => (
+              <article key={item} className="space-y-3 rounded-lg border border-border p-4">
+                <Skeleton className="h-4 w-28" />
+                <Skeleton className="h-5 w-3/4" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-2/3" />
+              </article>
+            ))}
+          </div>
+        </section>
       </div>
     );
   }

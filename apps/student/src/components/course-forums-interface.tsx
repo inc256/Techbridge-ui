@@ -278,11 +278,11 @@ export function CourseForumsInterface({
   }
 
   return (
-    <div className="h-full min-h-0 w-full">
+    <div className="flex h-full min-h-0 w-full flex-col">
       {actionError && (
         <p
           role="alert"
-          className="mb-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+          className="mb-3 shrink-0 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
         >
           {actionError}
         </p>
@@ -290,7 +290,7 @@ export function CourseForumsInterface({
       {error && (
         <div
           role="alert"
-          className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+          className="mb-3 flex shrink-0 items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
         >
           <span>{error}</span>
           <button
@@ -302,9 +302,9 @@ export function CourseForumsInterface({
           </button>
         </div>
       )}
-      <section className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-card min-[901px]:flex-row">
+      <section className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-card min-[901px]:flex-row">
         <aside
-          className={`${mobileView === "discussions" ? "hidden min-[901px]:flex" : "flex"} h-full min-h-0 w-full shrink-0 flex-col border-b border-border bg-card min-[901px]:h-auto min-[901px]:w-[380px] min-[901px]:min-h-0 min-[901px]:border-b-0 min-[901px]:border-r`}
+          className={`${mobileView === "discussions" ? "hidden min-[901px]:flex" : "flex"} h-full min-h-0 w-full shrink-0 flex-col border-b border-border bg-card min-[901px]:h-auto min-[901px]:w-[min(380px,40%)] min-[901px]:min-h-0 min-[901px]:border-b-0 min-[901px]:border-r`}
         >
           <label className="relative block border-b border-border p-4 sm:p-5">
             <Search

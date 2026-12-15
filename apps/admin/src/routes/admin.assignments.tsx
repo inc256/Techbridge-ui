@@ -1,7 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { ClipboardList, Download, Plus, RefreshCw, Search } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  ClipboardList,
+  Download,
+  Plus,
+  RefreshCw,
+  Search,
+} from "lucide-react";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { apiRequest } from "@/lib/api";
 
 export const Route = createFileRoute("/admin/assignments")({
@@ -279,11 +288,7 @@ function AdminAssignments() {
   }
 
   if (loading) {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <PageSkeleton rows={4} />
-      </div>
-    );
+    return <PageSkeleton rows={4} />;
   }
 
   return (
@@ -314,14 +319,16 @@ function AdminAssignments() {
       </header>
 
       {error && (
-        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-          {error}
-        </p>
+        <Alert variant="error">
+          <AlertCircle aria-hidden="true" />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
       {notice && (
-        <p role="status" className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">
-          {notice}
-        </p>
+        <Alert variant="success" role="status">
+          <CheckCircle2 aria-hidden="true" />
+          <AlertDescription>{notice}</AlertDescription>
+        </Alert>
       )}
 
       <section className="grid gap-3 sm:grid-cols-3">

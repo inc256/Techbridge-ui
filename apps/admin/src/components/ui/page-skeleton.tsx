@@ -1,7 +1,24 @@
 import { useRouterState } from "@tanstack/react-router";
 import { Skeleton } from "./skeleton";
+import {
+  StudentCourseDetailsSkeleton,
+  StudentCourseStudySkeleton,
+} from "../../../../student/src/components/course-page-skeletons";
 
-type PageSkeletonVariant = "dashboard" | "analytics" | "table" | "rows" | "catalog" | "builder" | "form";
+type PageSkeletonVariant =
+  | "dashboard"
+  | "analytics"
+  | "table"
+  | "rows"
+  | "catalog"
+  | "builder"
+  | "form"
+  | "management"
+  | "assignments"
+  | "cards"
+  | "tiles"
+  | "course-detail"
+  | "course-study";
 
 type PageSkeletonProps = {
   variant?: PageSkeletonVariant;
@@ -44,24 +61,48 @@ function TableRows({ rows, columns }: { rows: number; columns: number }) {
 }
 
 export function PageSkeleton(props: PageSkeletonProps = {}) {
-  const pathname = useRouterState({ select: (state) => state.location.pathname }).replace(/\/+$/, "");
+  const pathname = useRouterState({ select: (state) => state.location.pathname }).replace(
+    /\/+$/,
+    "",
+  );
   const routeVariant: PageSkeletonVariant =
     pathname === "/admin" || pathname === "/admin/dashboard"
       ? "dashboard"
       : pathname === "/admin/reports"
         ? "analytics"
-        : pathname === "/admin/learning"
+        : pathname === "/admin/learning" || pathname === "/admin/learning/index"
           ? "catalog"
           : pathname === "/admin/course-builder"
             ? "builder"
             : pathname === "/admin/settings"
               ? "form"
-              : "table";
+              : /^\/admin\/learning\/course\/[^/]+$/.test(pathname)
+                ? "course-detail"
+                : /^\/admin\/learning\/[^/]+$/.test(pathname)
+                  ? "course-study"
+                  : pathname === "/admin/cms" || pathname === "/admin/content"
+                    ? "tiles"
+                    : pathname === "/admin/jobs"
+                      ? "cards"
+                      : pathname === "/admin/courses" ||
+                          pathname === "/admin/blog" ||
+                          pathname === "/admin/enrollments"
+                        ? "management"
+                        : pathname === "/admin/assignments"
+                          ? "assignments"
+                          : "table";
   const variant = props.variant ?? routeVariant;
   const rows = props.rows ?? 5;
-  const columns = props.columns ?? 5;
-  const summaryCards = props.summaryCards ?? 0;
+  const columns =
+    props.columns ??
+    (pathname === "/admin/enrollments" ? 7 : pathname === "/admin/auditlogs" ? 6 : 5);
+  const summaryCards =
+    props.summaryCards ??
+    (variant === "management" ? (pathname === "/admin/enrollments" ? 3 : 4) : 0);
   const filters = props.filters ?? true;
+
+  if (variant === "course-detail") return <StudentCourseDetailsSkeleton />;
+  if (variant === "course-study") return <StudentCourseStudySkeleton />;
 
   if (variant === "rows") {
     return (
@@ -198,6 +239,159 @@ export function PageSkeleton(props: PageSkeletonProps = {}) {
             ))}
           </section>
         </div>
+      </div>
+    );
+  }
+
+  if (variant === "management") {
+    return (
+      <div
+        className="mx-auto w-full max-w-[1400px] space-y-6 px-3 sm:px-4 md:px-6 lg:px-8"
+        aria-busy="true"
+        aria-label="Loading management page"
+      >
+        <header className="flex items-end justify-between gap-4">
+          <div className="space-y-2">
+            <Skeleton className="h-8 w-64 max-w-full" />
+            <Skeleton className="h-4 w-96 max-w-full" />
+          </div>
+          <Skeleton className="h-10 w-32 rounded-lg" />
+        </header>
+        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <SkeletonGrid count={summaryCards} className="h-24 w-full rounded-xl" />
+        </section>
+        <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row">
+          <Skeleton className="h-10 flex-1 rounded-lg" />
+          <Skeleton className="h-10 w-full rounded-lg sm:w-40" />
+          <Skeleton className="h-10 w-full rounded-lg sm:w-32" />
+        </section>
+        <TableRows rows={rows} columns={columns} />
+      </div>
+    );
+  }
+
+  if (variant === "assignments") {
+    return (
+      <div
+        className="mx-auto w-full max-w-[1400px] space-y-6 px-3 sm:px-4 md:px-6 lg:px-8"
+        aria-busy="true"
+        aria-label="Loading assignments"
+      >
+        <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="space-y-2">
+            <Skeleton className="h-8 w-48" />
+            <Skeleton className="h-4 w-96 max-w-full" />
+          </div>
+          <div className="flex gap-2">
+            <Skeleton className="h-10 w-24 rounded-lg" />
+            <Skeleton className="h-10 w-36 rounded-lg" />
+          </div>
+        </header>
+        <section className="grid gap-3 sm:grid-cols-3">
+          <SkeletonGrid count={3} className="h-24 w-full rounded-xl" />
+        </section>
+        <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row">
+          <Skeleton className="h-10 flex-1 rounded-lg" />
+          <Skeleton className="h-10 w-full rounded-lg sm:w-40" />
+          <Skeleton className="h-10 w-full rounded-lg sm:w-32" />
+        </section>
+        <section className="space-y-3">
+          {Array.from({ length: rows }, (_, item) => (
+            <article
+              key={item}
+              className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card p-4 sm:p-5"
+            >
+              <div className="min-w-0 flex-1 space-y-2">
+                <Skeleton className="h-5 w-56 max-w-full" />
+                <Skeleton className="h-4 w-40 max-w-full" />
+              </div>
+              <Skeleton className="h-8 w-24 shrink-0 rounded-lg" />
+            </article>
+          ))}
+        </section>
+      </div>
+    );
+  }
+
+  if (variant === "cards") {
+    return (
+      <div
+        className="mx-auto w-full max-w-[1400px] space-y-6 px-3 sm:px-4 md:px-6 lg:px-8"
+        aria-busy="true"
+        aria-label="Loading opportunities"
+      >
+        <header className="flex items-end justify-between gap-4">
+          <div className="space-y-2">
+            <Skeleton className="h-8 w-64 max-w-full" />
+            <Skeleton className="h-4 w-96 max-w-full" />
+          </div>
+          <Skeleton className="h-10 w-32 rounded-lg" />
+        </header>
+        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <SkeletonGrid count={4} className="h-24 w-full rounded-xl" />
+        </section>
+        <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row">
+          <Skeleton className="h-10 flex-1 rounded-lg" />
+          <Skeleton className="h-9 w-20 rounded-full" />
+          <Skeleton className="h-9 w-20 rounded-full" />
+          <Skeleton className="h-9 w-20 rounded-full" />
+        </section>
+        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {[0, 1, 2, 3, 4, 5].map((item) => (
+            <article key={item} className="space-y-4 rounded-xl border border-border bg-card p-5">
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-3 w-24" />
+                  <Skeleton className="h-5 w-3/4" />
+                  <Skeleton className="h-4 w-1/2" />
+                </div>
+                <Skeleton className="h-10 w-10 shrink-0 rounded-lg" />
+              </div>
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-5/6" />
+                <Skeleton className="h-4 w-2/3" />
+              </div>
+              <div className="flex items-center justify-between border-t border-border pt-3">
+                <Skeleton className="h-3 w-28" />
+                <Skeleton className="h-9 w-24 rounded-lg" />
+              </div>
+            </article>
+          ))}
+        </section>
+      </div>
+    );
+  }
+
+  if (variant === "tiles") {
+    return (
+      <div
+        className="mx-auto w-full max-w-[1200px] space-y-7 px-3 sm:px-4 md:px-6 lg:px-8"
+        aria-busy="true"
+        aria-label="Loading content management"
+      >
+        <header className="space-y-2">
+          <Skeleton className="h-8 w-64 max-w-full" />
+          <Skeleton className="h-4 w-96 max-w-full" />
+        </header>
+        {Array.from({ length: pathname === "/admin/cms" ? 2 : 1 }, (_, section) => (
+          <section key={section} className="space-y-4">
+            <Skeleton className="h-5 w-40" />
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {Array.from({ length: pathname === "/admin/cms" ? 3 : 2 }, (_, tile) => (
+                <article
+                  key={tile}
+                  className="space-y-4 rounded-xl border border-border bg-card p-5"
+                >
+                  <Skeleton className="h-10 w-10 rounded-lg" />
+                  <Skeleton className="h-5 w-2/3" />
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-4/5" />
+                </article>
+              ))}
+            </div>
+          </section>
+        ))}
       </div>
     );
   }

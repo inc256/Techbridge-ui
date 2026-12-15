@@ -25,12 +25,12 @@ import { logDashboardTiming } from "../../../api-timing";
 import {
   getCourses,
   getMyEnrollments,
-  getProfile,
   getSavedLiveCourses,
   getStudentAnalytics,
   type Course,
   type StudentEnrollment,
 } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/student/dashboard")({
   component: Dashboard,
@@ -56,14 +56,15 @@ function asRecord(value: unknown): Record<string, unknown> {
 }
 
 function Dashboard() {
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<DashboardTab>("in-progress");
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
-  const [name, setName] = useState("Learner");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [resolvedProgress, setResolvedProgress] = useState<Record<string, number>>({});
+  const name = user?.first_name ?? user?.full_name?.split(" ")[0] ?? "Learner";
 
   useEffect(() => {
     let active = true;
@@ -72,12 +73,11 @@ function Dashboard() {
       setLoading(true);
       setError(null);
       try {
-        const [availableCourses, profile, analytics] = await Promise.all([
+        const [availableCourses, enrollmentList, analytics] = await Promise.all([
           getCourses(),
-          getProfile(),
+          getMyEnrollments(),
           getStudentAnalytics(),
         ]);
-        const enrollmentList = await getMyEnrollments(availableCourses);
         const analyticsRecord = asRecord(analytics);
         if (!Array.isArray(analyticsRecord.course_progress)) {
           throw new Error("Student analytics response did not include course progress.");
@@ -117,7 +117,6 @@ function Dashboard() {
               .map(([id, progress]) => [id, progress]),
           ),
         );
-        setName(profile?.first_name ?? profile?.full_name?.split(" ")[0] ?? "Learner");
       } catch (cause) {
         if (active) {
           console.error("Failed to load student learning dashboard:", cause);

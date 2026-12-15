@@ -1,6 +1,5 @@
 // apps/student/src/routes/student.paths.tsx
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { StudentPageSkeleton } from "@/components/student-page-skeleton";
 import {
   BookOpen,
@@ -22,7 +21,7 @@ import { getLearningPaths } from "@/lib/api";
 
 export const Route = createFileRoute("/student/paths")({
   component: LearningPaths,
-  pendingComponent: () => <StudentPageSkeleton />,
+  pendingComponent: () => <StudentPageSkeleton variant="paths" />,
 });
 
 interface LearningPath {
@@ -70,7 +69,7 @@ function LearningPaths() {
   }, []);
 
   if (isLoading) {
-    return <StudentPageSkeleton />;
+    return <StudentPageSkeleton variant="paths" />;
   }
 
   if (error) {

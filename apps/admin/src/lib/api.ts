@@ -1,6 +1,10 @@
 import { startApiRequestTimer } from "../../../api-timing";
 import { updateSupabaseUserMetadata, uploadProfileImageToStorage } from "../../../supabase-storage";
 import { getApiBaseUrl } from "../../../api-base";
+import {
+  getUserFacingConnectionErrorMessage,
+  getUserFacingErrorMessage,
+} from "../../../error-messages";
 import { getSupabaseConfig as getSharedSupabaseConfig } from "../../../supabase-config";
 
 // api.ts - Admin portal API client (enhanced, auth-safe version)
@@ -402,9 +406,7 @@ async function supabaseAuthRequest<T>(path: string, body: Record<string, unknown
     const message =
       payload?.msg ?? payload?.message ?? payload?.error_description ?? payload?.error;
     const error = new Error(
-      typeof message === "string"
-        ? message
-        : `Authentication failed with status ${response.status}`,
+      getUserFacingErrorMessage(message, response.status),
     ) as Error & { status?: number };
     error.status = response.status;
     throw error;
@@ -499,8 +501,9 @@ export async function uploadCourseThumbnail(file: File): Promise<string> {
       body: file,
     });
   } catch (error) {
+    console.error("Course thumbnail upload could not connect to storage:", error);
     throw new Error(
-      `Could not connect to Supabase Storage: ${error instanceof Error ? error.message : String(error)}`,
+      getUserFacingConnectionErrorMessage(),
     );
   }
 
@@ -515,7 +518,8 @@ export async function uploadCourseThumbnail(file: File): Promise<string> {
         detail = `Storage upload failed (${response.status}).`;
       }
     }
-    throw new Error(`Could not upload thumbnail: ${detail}`);
+    console.error(`Course thumbnail upload failed (${response.status}).`);
+    throw new Error(getUserFacingErrorMessage(detail, response.status));
   }
 
   return `${url}/storage/v1/object/public/${SUPABASE_THUMBNAIL_BUCKET}/${encodedPath}`;
@@ -638,7 +642,7 @@ export async function apiRequest<T>(
   } catch (networkError) {
     logTiming("network-error");
     console.error(`Network error for ${path}:`, networkError);
-    throw new Error("Unable to reach the server. Check your connection and try again.");
+    throw new Error(getUserFacingConnectionErrorMessage());
   }
   logTiming(response.status);
 
@@ -672,9 +676,11 @@ export async function apiRequest<T>(
         detail = `Request failed with ${response.status}`;
       }
     }
-    const httpError = Object.assign(new Error(detail || `Request failed with ${response.status}`), {
-      status: response.status,
-    });
+    const message = getUserFacingErrorMessage(detail, response.status);
+    if (message !== detail) {
+      console.error(`API request failed for ${method} ${path} (${response.status}).`);
+    }
+    const httpError = Object.assign(new Error(message), { status: response.status });
     throw httpError;
   }
   if (method !== "GET") clearAdminGetCache();

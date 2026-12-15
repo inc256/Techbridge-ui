@@ -18,6 +18,29 @@
 
 @custom-variant dark (&:is(.dark *));
 
+.tutor-forum-main {
+  width: 100%;
+  max-width: none;
+  height: calc(100dvh - 4rem);
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  padding: 0;
+  background: var(--card);
+}
+
+@media (max-width: 639px) {
+  .tutor-forum-main {
+    height: calc(100dvh - 3.5rem - 4.5rem - env(safe-area-inset-bottom));
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .tutor-forum-main {
+    height: calc(100dvh - 4rem - 4.5rem - env(safe-area-inset-bottom));
+  }
+}
+
 @theme inline {
   --font-sans: "Inter", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Inter", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
@@ -381,8 +404,28 @@
 }
 
 @utility skeleton {
-  background: color-mix(in oklab, var(--color-primary) 7%, var(--color-card));
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--color-card) 92%, var(--color-muted)) 0%,
+    color-mix(in oklab, var(--color-card) 76%, var(--color-muted)) 50%,
+    color-mix(in oklab, var(--color-card) 92%, var(--color-muted)) 100%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.8s ease-in-out infinite;
   border: 0;
+}
+
+@keyframes skeleton-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton,
+  .skeleton::after {
+    animation: none !important;
+  }
 }
 
 .dark [class~="bg-white"],

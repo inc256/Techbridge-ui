@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { AlertCircle, ArrowLeft, ArrowUpRight, BookOpen, CalendarDays } from "lucide-react";
-import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
+import { StudentPageSkeleton } from "@/components/student-page-skeleton";
 import { getBlogPost, getBlogPosts } from "@/lib/api";
 import type { BlogPost } from "@/lib/api";
 
@@ -50,7 +52,7 @@ function StudentBlog() {
     }
   }
 
-  if (loading) return <div className="mx-auto max-w-6xl p-4 sm:p-6"><PageSkeleton rows={4} /></div>;
+  if (loading) return <StudentPageSkeleton variant="articles" />;
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
@@ -64,7 +66,12 @@ function StudentBlog() {
         </div>
       </header>
 
-      {error && <div role="alert" className="flex gap-2 rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive"><AlertCircle className="h-4 w-4 shrink-0" />{error}</div>}
+      {error && (
+        <Alert variant="error">
+          <AlertCircle aria-hidden="true" />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
 
       {selectedPost ? (
         <article className="rounded-2xl border border-border bg-card p-5 sm:p-8">
@@ -75,7 +82,16 @@ function StudentBlog() {
           {selectedPost.raw?.url && <a href={String(selectedPost.raw.url)} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">Read original <ArrowUpRight className="h-4 w-4" /></a>}
         </article>
       ) : loadingPost ? (
-        <div className="rounded-2xl border border-border bg-card p-8"><PageSkeleton rows={3} /></div>
+        <article className="space-y-4 rounded-2xl border border-border bg-card p-5 sm:p-8" aria-busy="true" aria-label="Loading article">
+          <Skeleton className="h-5 w-28" />
+          <Skeleton className="h-9 w-3/4 max-w-full" />
+          <Skeleton className="h-4 w-36" />
+          <div className="space-y-3 pt-3">
+            {[0, 1, 2, 3, 4].map((item) => (
+              <Skeleton key={item} className={`h-4 ${item === 4 ? "w-2/3" : "w-full"}`} />
+            ))}
+          </div>
+        </article>
       ) : posts.length === 0 ? (
         <section className="rounded-2xl border border-border bg-card p-10 text-center">
           <BookOpen className="mx-auto h-9 w-9 text-muted-foreground" />

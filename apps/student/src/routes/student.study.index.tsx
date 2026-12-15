@@ -8,7 +8,7 @@ import { setSelectedCourseSlug } from "@/lib/student-onboarding";
 
 export const Route = createFileRoute("/student/study/")({
   component: StudyCoursePicker,
-  pendingComponent: () => <StudentPageSkeleton />,
+  pendingComponent: () => <StudentPageSkeleton variant="course-picker" />,
 });
 
 function StudyCoursePicker() {
@@ -71,7 +71,7 @@ function StudyCoursePicker() {
       </div>
 
       {loading ? (
-        <StudentPageSkeleton />
+        <StudentPageSkeleton variant="course-picker" />
       ) : error ? (
         <div className="card-surface border-red-200 bg-red-50 p-6 text-sm text-red-700">
           {error}

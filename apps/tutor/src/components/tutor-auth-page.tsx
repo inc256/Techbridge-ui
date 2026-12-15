@@ -3,6 +3,7 @@ import { AlertCircle } from "lucide-react";
 import { useState } from "react";
 import { register } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { getUserFacingErrorMessage } from "../../../error-messages";
 
 export function TutorAuthPage() {
   const router = useRouter();
@@ -51,20 +52,17 @@ export function TutorAuthPage() {
       const errorMessage = formatAuthError(err);
       const status = typeof err === "object" && err !== null && "status" in err && typeof err.status === "number"
         ? err.status
-        : undefined;
+        : 0;
       console.error(isRegistering ? "Registration error:" : "Login error:", errorMessage);
-      
-      if (status) {
-        setError(`${isRegistering ? "Sign-up" : "Sign-in"} failed (${status}): ${errorMessage}`);
-      } else if (errorMessage.includes("401") || errorMessage.includes("Unauthorized")) {
-        setError("Invalid email or password. Please try again.");
-      } else if (errorMessage.includes("NetworkError") || errorMessage.includes("fetch")) {
-        setError("Network error. Please check your connection and try again.");
-      } else if (errorMessage.includes("token not valid")) {
-        setError("Authentication service error. Please try again later.");
-      } else {
-        setError(errorMessage);
-      }
+      setError(
+        getUserFacingErrorMessage(
+          errorMessage,
+          status,
+          isRegistering
+            ? "We couldn't create your account. Please try again."
+            : "We couldn't sign you in. Check your details and try again.",
+        ),
+      );
     } finally {
       setLoading(false);
     }
@@ -84,7 +82,7 @@ export function TutorAuthPage() {
         const message = Array.isArray(value) ? value.join(", ") : String(value);
         return `${field}: ${message}`;
       });
-      return values.join("; ") || "The server returned an unknown error.";
+      return values.join("; ") || "We couldn't create your account. Please try again.";
     }
     return "Unable to create your account. Please try again.";
   }

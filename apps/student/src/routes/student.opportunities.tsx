@@ -9,13 +9,12 @@ import {
   MapPin,
   Search,
 } from "lucide-react";
-import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { getJobs, getScholarships } from "@/lib/api";
 import { StudentPageSkeleton } from "@/components/student-page-skeleton";
 
 export const Route = createFileRoute("/student/opportunities")({
   component: Opportunities,
-  pendingComponent: () => <StudentPageSkeleton />,
+  pendingComponent: () => <StudentPageSkeleton variant="opportunities" />,
 });
 
 type Opportunity = {
@@ -86,7 +85,7 @@ function Opportunities() {
     });
   }, [jobs, jobType, query, scholarships, tab]);
 
-  if (loading) return <StudentPageSkeleton />;
+  if (loading) return <StudentPageSkeleton variant="opportunities" />;
 
   return (
     <main className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">

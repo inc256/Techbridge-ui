@@ -6,7 +6,10 @@ import { StudentDashboardSkeleton } from "../student-dashboard-skeleton";
 import { StudentPageSkeleton } from "../student-page-skeleton";
 
 export function PageSkeleton() {
-  const pathname = useRouterState({ select: (state) => state.location.pathname }).replace(/\/+$/, "");
+  const pathname = useRouterState({ select: (state) => state.location.pathname }).replace(
+    /\/+$/,
+    "",
+  );
 
   if (pathname === "/student" || pathname === "/student/dashboard") {
     return <StudentDashboardSkeleton />;
@@ -24,11 +27,28 @@ export function PageSkeleton() {
   if (pathname === "/student/assignments") {
     return <StudentPageSkeleton variant="assignments" />;
   }
-  if (
-    ["/student/bookmarks", "/student/certificates", "/student/payments"]
-      .includes(pathname)
-  ) {
-    return <StudentPageSkeleton variant="table" />;
+  if (pathname === "/student/achievements") {
+    return <StudentPageSkeleton variant="achievements" />;
+  }
+  if (pathname === "/student/opportunities") {
+    return <StudentPageSkeleton variant="opportunities" />;
+  }
+  if (pathname === "/student/paths") return <StudentPageSkeleton variant="paths" />;
+  if (pathname === "/student/my-learning") {
+    return <StudentPageSkeleton variant="learning" />;
+  }
+  if (pathname === "/student/blog") return <StudentPageSkeleton variant="articles" />;
+  if (pathname === "/student/study") {
+    return <StudentPageSkeleton variant="course-picker" />;
+  }
+  if (pathname === "/student/bookmarks") {
+    return <StudentPageSkeleton variant="bookmarks" />;
+  }
+  if (pathname === "/student/certificates") {
+    return <StudentPageSkeleton variant="certificates" />;
+  }
+  if (pathname === "/student/payments") {
+    return <StudentPageSkeleton variant="payments" />;
   }
 
   return (

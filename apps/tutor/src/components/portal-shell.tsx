@@ -76,6 +76,7 @@ export function PortalShell({
   const accentLabel = accent === "student" ? "Student" : accent === "tutor" ? "Tutor" : "Admin";
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const isStudyPage = /^\/tutor\/learning\/[^/]+$/.test(pathname.replace(/\/$/, ""));
+  const isTutorForum = pathname === "/tutor/forum" || pathname.startsWith("/tutor/forum/");
   const [desktopNavCollapsed, setDesktopNavCollapsed] = useState(isStudyPage);
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const headerMenuRef = useRef<HTMLDivElement>(null);
@@ -202,7 +203,7 @@ export function PortalShell({
   };
 
   // Define navigation sections
-  const legacyNavSections = [
+  const legacyNavSections: Array<NavSection & { id: string }> = [
     {
       id: "quick-access",
       label: "Quick Access",
@@ -242,9 +243,9 @@ export function PortalShell({
     },
   ].filter((section) => section.items.length > 0);
 
-  const navSections = providedNavSections?.length
+  const navSections: Array<NavSection & { id: string }> = providedNavSections?.length
     ? providedNavSections.map((section) => ({
-        id: section.label || section.items[0]?.to,
+        id: section.label || section.items[0]?.to || "",
         label: section.label,
         dividerBefore: section.dividerBefore,
         dividerAfter: section.dividerAfter,
@@ -521,7 +522,13 @@ export function PortalShell({
               <PageSkeleton />
             </div>
           )}
-          <main className="student-mobile-main mx-auto min-h-[calc(100vh-4rem)] max-w-[1400px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+          <main
+            className={
+              isTutorForum
+                ? "tutor-forum-main"
+                : "student-mobile-main mx-auto min-h-[calc(100vh-4rem)] max-w-[1400px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8"
+            }
+          >
             <Outlet />
           </main>
         </div>

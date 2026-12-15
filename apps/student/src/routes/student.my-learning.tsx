@@ -1,6 +1,5 @@
 // apps/student/src/routes/student.my-learning.tsx
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { StudentPageSkeleton } from "@/components/student-page-skeleton";
 import { useEffect, useState } from "react";
 import {
@@ -20,7 +19,7 @@ import { CourseThumb } from "@/components/course-thumb";
 
 export const Route = createFileRoute("/student/my-learning")({
   component: MyLearning,
-  pendingComponent: () => <StudentPageSkeleton />,
+  pendingComponent: () => <StudentPageSkeleton variant="learning" />,
 });
 
 interface Enrollment {
@@ -120,7 +119,7 @@ function MyLearning() {
   const { items: displayItems, emptyMessage, emptySub } = getTabContent();
 
   if (isLoading) {
-    return <StudentPageSkeleton />;
+    return <StudentPageSkeleton variant="learning" />;
   }
 
   if (error) {

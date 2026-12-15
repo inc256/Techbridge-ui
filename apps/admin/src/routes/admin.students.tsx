@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Search,
   RefreshCw,
@@ -307,12 +307,26 @@ function AdminStudents() {
             </thead>
             <tbody>
               {busy ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center">
-                    <PageSkeleton variant="rows" rows={5} columns={4} />
-                    <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">
-                      Loading students...
-                    </p>
+                <tr role="status" aria-busy="true">
+                  <td colSpan={5} className="p-0">
+                    <span className="sr-only">Loading students...</span>
+                    <div className="divide-y divide-gray-100 dark:divide-gray-700">
+                      {[0, 1, 2, 3, 4].map((row) => (
+                        <div
+                          key={row}
+                          className="grid items-center gap-4 px-3 py-4 sm:grid-cols-[1.4fr_1.5fr_1fr_1fr_auto] sm:px-4"
+                        >
+                          <div className="flex items-center gap-3">
+                            <Skeleton className="h-9 w-9 shrink-0 rounded-full" />
+                            <Skeleton className="h-4 w-32 max-w-full" />
+                          </div>
+                          <Skeleton className="hidden h-4 w-40 max-w-full sm:block" />
+                          <Skeleton className="hidden h-4 w-20 md:block" />
+                          <Skeleton className="hidden h-4 w-24 xl:block" />
+                          <Skeleton className="h-8 w-16 justify-self-end rounded-lg" />
+                        </div>
+                      ))}
+                    </div>
                   </td>
                 </tr>
               ) : users.length === 0 ? (

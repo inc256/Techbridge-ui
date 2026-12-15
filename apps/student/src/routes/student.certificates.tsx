@@ -1,6 +1,5 @@
 // apps/student/src/routes/student.certificates.tsx
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { Award, Download, Share2, ExternalLink, Check, Sparkles, Users, Clock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { getMyCertificates, getCourse, getMe } from "@/lib/api";
@@ -15,7 +14,7 @@ import {
 
 export const Route = createFileRoute("/student/certificates")({
   component: Certificates,
-  pendingComponent: () => <StudentPageSkeleton />,
+  pendingComponent: () => <StudentPageSkeleton variant="certificates" />,
 });
 
 // Certificate with additional fields
@@ -169,7 +168,7 @@ function Certificates() {
   ).size;
 
   if (isLoading) {
-    return <StudentPageSkeleton />;
+    return <StudentPageSkeleton variant="certificates" />;
   }
 
   if (error) {

@@ -6,6 +6,10 @@ import {
 import { startApiRequestTimer } from "../../../api-timing";
 import type { CertificateTemplateId } from "./certificate-designs";
 import { getApiBaseUrl } from "../../../api-base";
+import {
+  getUserFacingConnectionErrorMessage,
+  getUserFacingErrorMessage,
+} from "../../../error-messages";
 import { getSupabaseConfig as getSharedSupabaseConfig } from "../../../supabase-config";
 
 const API_BASE = getApiBaseUrl();
@@ -102,9 +106,7 @@ async function supabaseAuthRequest<T>(path: string, body: Record<string, unknown
     const message =
       payload?.msg ?? payload?.message ?? payload?.error_description ?? payload?.error;
     const error = new Error(
-      typeof message === "string"
-        ? message
-        : `Authentication failed with status ${response.status}`,
+      getUserFacingErrorMessage(message, response.status),
     ) as Error & { status?: number };
     error.status = response.status;
     throw error;
@@ -425,7 +427,8 @@ export async function apiRequest<T>(
       });
     } catch (error) {
       logTiming("network-error");
-      throw error;
+      console.error(`API connection failed for ${method} ${path}:`, error);
+      throw new Error(getUserFacingConnectionErrorMessage());
     }
     logTiming(response.status);
 
@@ -463,7 +466,7 @@ export async function apiRequest<T>(
         }
       }
       const requestError = new Error(
-        detail || `Request failed with ${response.status}`,
+        getUserFacingErrorMessage(detail, response.status),
       ) as Error & { status?: number };
       requestError.status = response.status;
       throw requestError;

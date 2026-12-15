@@ -209,7 +209,7 @@ export function TutorDashboard() {
         aria-label="Teaching overview"
         className="mb-6 grid grid-cols-2 gap-3 sm:mb-10 sm:grid-cols-4 sm:gap-5"
       >
-        {stats.map(({ value, suffix, label, icon: Icon }) => (
+        {stats.map(({ value, label, icon: Icon }) => (
           <article
             key={label}
             className="flex min-h-[112px] flex-col justify-between rounded-xl border border-[#e5e7eb] bg-white p-4 shadow-sm dark:border-[#293b30] dark:bg-[#111b16]"
@@ -217,11 +217,6 @@ export function TutorDashboard() {
             <div className="flex items-start justify-between gap-2">
               <div className="text-[2rem] font-semibold leading-none tracking-[-1px] text-[#111827] dark:text-white">
                 {value}
-                {suffix && (
-                  <span className="ml-1.5 text-base font-normal tracking-normal text-[#6b7280]">
-                    {suffix}
-                  </span>
-                )}
               </div>
               <Icon className="h-6 w-6 shrink-0 text-[#22c55e]" aria-hidden="true" />
             </div>

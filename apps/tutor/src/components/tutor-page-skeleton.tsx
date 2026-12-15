@@ -54,7 +54,16 @@ export function TutorDashboardSkeleton() {
 export function TutorPageSkeleton({
   variant = "table",
 }: {
-  variant?: "table" | "students" | "certificates" | "builder" | "courses" | "analytics";
+  variant?:
+    | "table"
+    | "students"
+    | "certificates"
+    | "builder"
+    | "courses"
+    | "analytics"
+    | "assignments"
+    | "quizzes"
+    | "messages";
 }) {
   if (variant === "builder") {
     return (
@@ -118,19 +127,185 @@ export function TutorPageSkeleton({
         aria-busy="true"
         aria-label="Loading analytics"
       >
-        <header className="space-y-3">
-          <Skeleton className="h-8 w-64" />
-          <Skeleton className="h-4 w-96 max-w-full" />
+        <header className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-2">
+            <Skeleton className="h-8 w-48" />
+            <Skeleton className="h-4 w-96 max-w-full" />
+          </div>
+          <Skeleton className="h-10 w-36 rounded-lg" />
         </header>
-        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[0, 1, 2, 3].map((item) => (
-            <Skeleton key={item} className="h-24 rounded-xl" />
+        <section className="grid gap-4 sm:grid-cols-3">
+          {[0, 1, 2].map((item) => (
+            <article key={item} className="space-y-3 rounded-xl border border-border bg-card p-5">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-9 w-20" />
+            </article>
           ))}
         </section>
-        <section className="grid gap-5 lg:grid-cols-2">
-          <Skeleton className="h-80 rounded-xl" />
-          <Skeleton className="h-80 rounded-xl" />
+        <section className="overflow-hidden rounded-xl border border-border bg-card">
+          <div className="border-b border-border px-5 py-4">
+            <Skeleton className="h-5 w-40" />
+          </div>
+          {[0, 1, 2, 3, 4].map((item) => (
+            <div
+              key={item}
+              className="flex flex-wrap items-center gap-4 border-b border-border px-5 py-4 last:border-b-0"
+            >
+              <Skeleton className="h-14 w-20 shrink-0 rounded-lg" />
+              <Skeleton className="h-5 min-w-0 flex-1" />
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-7 w-24 rounded-md" />
+            </div>
+          ))}
         </section>
+      </div>
+    );
+  }
+
+  if (variant === "assignments") {
+    return (
+      <div
+        className="tutor-page-skeleton mx-auto w-full max-w-7xl space-y-6 px-3 pb-24 sm:px-6 lg:pb-8"
+        aria-busy="true"
+        aria-label="Loading tutor assignments"
+      >
+        <header className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card p-5">
+          <div className="space-y-2">
+            <Skeleton className="h-7 w-44" />
+            <Skeleton className="h-4 w-72 max-w-full" />
+          </div>
+          <div className="flex gap-2">
+            <Skeleton className="h-10 w-24 rounded-lg" />
+            <Skeleton className="h-10 w-40 rounded-lg" />
+          </div>
+        </header>
+        <section className="grid gap-3 sm:grid-cols-3">
+          {[0, 1, 2].map((item) => (
+            <article key={item} className="space-y-3 rounded-xl border border-border bg-card p-4">
+              <Skeleton className="h-7 w-16" />
+              <Skeleton className="h-4 w-28" />
+            </article>
+          ))}
+        </section>
+        <Skeleton className="h-10 w-full max-w-md rounded-lg" />
+        <section className="space-y-3">
+          {[0, 1, 2, 3].map((item) => (
+            <article
+              key={item}
+              className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card p-5"
+            >
+              <div className="space-y-2">
+                <Skeleton className="h-5 w-56 max-w-full" />
+                <Skeleton className="h-4 w-40" />
+              </div>
+              <Skeleton className="h-4 w-28" />
+            </article>
+          ))}
+        </section>
+      </div>
+    );
+  }
+
+  if (variant === "quizzes") {
+    return (
+      <div
+        className="tutor-page-skeleton mx-auto w-full max-w-7xl space-y-6 px-3 pb-24 sm:px-6 lg:pb-8"
+        aria-busy="true"
+        aria-label="Loading tutor quizzes"
+      >
+        <header className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card p-5">
+          <div className="space-y-2">
+            <Skeleton className="h-7 w-36" />
+            <Skeleton className="h-4 w-80 max-w-full" />
+          </div>
+          <div className="flex gap-2">
+            <Skeleton className="h-10 w-24 rounded-lg" />
+            <Skeleton className="h-10 w-32 rounded-lg" />
+          </div>
+        </header>
+        <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[0, 1, 2, 3].map((item) => (
+            <article key={item} className="space-y-3 rounded-xl border border-border bg-card p-4">
+              <Skeleton className="h-7 w-16" />
+              <Skeleton className="h-4 w-28" />
+            </article>
+          ))}
+        </section>
+        <section className="grid gap-4 rounded-xl border border-border bg-card p-5 sm:grid-cols-3">
+          {[0, 1, 2].map((item) => (
+            <div key={item} className="space-y-2">
+              <Skeleton className="h-4 w-20" />
+              <Skeleton className="h-10 w-full rounded-lg" />
+            </div>
+          ))}
+        </section>
+        <div className="grid gap-5 lg:grid-cols-2">
+          <section className="space-y-3 rounded-xl border border-border bg-card p-5">
+            <Skeleton className="h-5 w-32" />
+            {[0, 1, 2, 3].map((item) => (
+              <article key={item} className="space-y-2 rounded-lg border border-border p-4">
+                <Skeleton className="h-5 w-3/4" />
+                <Skeleton className="h-4 w-1/2" />
+              </article>
+            ))}
+          </section>
+          <section className="space-y-3 rounded-xl border border-border bg-card p-5">
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-32 w-full rounded-lg" />
+            {[0, 1, 2].map((item) => (
+              <Skeleton key={item} className="h-10 w-full rounded-lg" />
+            ))}
+          </section>
+        </div>
+      </div>
+    );
+  }
+
+  if (variant === "messages") {
+    return (
+      <div
+        className="tutor-page-skeleton -mx-3 -my-4 overflow-hidden border-y border-border bg-card lg:-mx-8 lg:-my-8"
+        aria-busy="true"
+        aria-label="Loading messages"
+      >
+        <div className="grid min-h-[calc(100vh-4rem)] grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)]">
+          <aside className="border-b border-border bg-card lg:border-b-0 lg:border-r">
+            <div className="border-b border-border p-4">
+              <Skeleton className="h-5 w-28" />
+            </div>
+            {[0, 1, 2, 3].map((item) => (
+              <div key={item} className="flex items-start gap-3 border-b border-border p-4">
+                <Skeleton className="h-10 w-10 shrink-0 rounded-full" />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="flex justify-between gap-2">
+                    <Skeleton className="h-4 w-28" />
+                    <Skeleton className="h-3 w-8" />
+                  </div>
+                  <Skeleton className="h-3 w-4/5" />
+                </div>
+              </div>
+            ))}
+          </aside>
+          <section className="flex min-h-[420px] flex-col bg-background">
+            <header className="space-y-2 border-b border-border bg-card px-6 py-4">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-3 w-48" />
+            </header>
+            <div className="flex flex-1 flex-col justify-end gap-4 overflow-hidden p-6">
+              {[0, 1, 2].map((item) => (
+                <div key={item} className={`flex ${item === 1 ? "justify-end" : "justify-start"}`}>
+                  <Skeleton
+                    className={`h-12 max-w-[80%] rounded-2xl ${item === 1 ? "w-80" : "w-72"}`}
+                  />
+                </div>
+              ))}
+            </div>
+            <footer className="border-t border-border bg-card p-4">
+              <Skeleton className="h-11 w-full rounded-xl" />
+            </footer>
+          </section>
+        </div>
       </div>
     );
   }
@@ -143,7 +318,11 @@ export function TutorPageSkeleton({
       className="tutor-page-skeleton mx-auto w-full max-w-[1200px] space-y-6 px-1 pb-24 sm:px-2 lg:pb-8"
       aria-busy="true"
       aria-label={
-        isCertificates ? "Loading certificates" : isStudents ? "Loading students" : "Loading content"
+        isCertificates
+          ? "Loading certificates"
+          : isStudents
+            ? "Loading students"
+            : "Loading content"
       }
     >
       <div className="flex items-center justify-between rounded-2xl border border-border bg-card p-5">
