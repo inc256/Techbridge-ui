@@ -1,4 +1,4 @@
-# Techbridge LMS API
+# Techbridge Skills Hub LMS API
 
 This Django API uses Supabase Auth for identity and Supabase PostgREST for data. It deliberately uses the Supabase anon key plus each caller's bearer token; do not put a Supabase service-role key in the application.
 
