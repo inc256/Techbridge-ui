@@ -130,7 +130,6 @@ function AdminReports() {
   const [error, setError] = useState<string | null>(null);
   const [gradeDialog, setGradeDialog] = useState<GradeDialogState | null>(null);
   const [gradeScore, setGradeScore] = useState("");
-  const [gradeXp, setGradeXp] = useState("");
   const [gradeError, setGradeError] = useState<string | null>(null);
   const [loadingGrade, setLoadingGrade] = useState<string | null>(null);
   const [savingGrade, setSavingGrade] = useState(false);
@@ -170,7 +169,6 @@ function AdminReports() {
     try {
       const totalScore = await getAdminAssignmentTotalScore(submission.assignment_id);
       setGradeScore("");
-      setGradeXp("");
       setGradeDialog({ submission, totalScore });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load assignment details.");
@@ -183,9 +181,8 @@ function AdminReports() {
     event.preventDefault();
     if (!gradeDialog || savingGrade) return;
     const score = gradeScore.trim() ? Number(gradeScore) : undefined;
-    const xpValue = gradeXp.trim() ? Number(gradeXp) : undefined;
-    if (score === undefined && xpValue === undefined) {
-      setGradeError("Enter a score or XP reward; leave a field blank to keep its current value.");
+    if (score === undefined) {
+      setGradeError("Enter a score before saving this grade.");
       return;
     }
     if (score !== undefined && (!Number.isInteger(score) || score < 0)) {
@@ -196,11 +193,6 @@ function AdminReports() {
       setGradeError(`The score cannot exceed ${gradeDialog.totalScore}.`);
       return;
     }
-    if (xpValue !== undefined && (!Number.isInteger(xpValue) || xpValue < 0 || xpValue > 10000)) {
-      setGradeError("XP must be a whole number between 0 and 10,000.");
-      return;
-    }
-
     setSavingGrade(true);
     setGradeError(null);
     setError(null);
@@ -208,7 +200,6 @@ function AdminReports() {
       await gradeAdminAssignmentSubmission(
         gradeDialog.submission.submission_id,
         score,
-        xpValue,
       );
       setNotice(`Graded the submission from ${gradeDialog.submission.learner_name}.`);
       setGradeDialog(null);
@@ -622,7 +613,7 @@ function AdminReports() {
             </div>
             <label className="block space-y-1.5 text-sm font-medium">
               <span>
-                Score (optional)
+                Score
                 {gradeDialog.totalScore !== null ? ` (max ${gradeDialog.totalScore})` : ""}
               </span>
               <input
@@ -632,30 +623,20 @@ function AdminReports() {
                 step={1}
                 value={gradeScore}
                 onChange={(event) => setGradeScore(event.target.value)}
-                placeholder="Blank keeps current score"
+                required
                 className="w-full rounded-lg border border-border bg-background px-3 py-2"
               />
             </label>
-            <label className="block space-y-1.5 text-sm font-medium">
-              <span>XP award (optional, 0–10,000)</span>
-              <input
-                type="number"
-                min={0}
-                max={10000}
-                step={1}
-                value={gradeXp}
-                onChange={(event) => setGradeXp(event.target.value)}
-                placeholder="Blank keeps current XP"
-                className="w-full rounded-lg border border-border bg-background px-3 py-2"
-              />
-            </label>
+            <p className="text-xs text-muted-foreground">
+              XP is awarded using the administrator-configured assignment review setting.
+            </p>
             {gradeError && (
               <p role="alert" className="text-sm text-destructive">
                 {gradeError}
               </p>
             )}
             <p className="text-xs text-muted-foreground">
-              Enter at least one value. A blank field leaves that saved value unchanged.
+              Saving a grade applies the current administrator-configured XP reward.
             </p>
             {gradeDialog.totalScore === null && (
               <p className="text-xs text-muted-foreground">

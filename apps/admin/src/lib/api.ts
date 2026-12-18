@@ -241,7 +241,11 @@ export type AdminPendingWork = {
 };
 
 export type AdminXpAction =
-  "lesson_completion" | "course_completion" | "discussion_post" | "lesson_comment";
+  | "lesson_completion"
+  | "course_completion"
+  | "discussion_post"
+  | "lesson_comment"
+  | "assignment_review";
 
 export type AdminXpSetting = {
   action: AdminXpAction;
@@ -881,15 +885,11 @@ export async function getAdminAssignmentTotalScore(assignmentId: string): Promis
 
 export async function gradeAdminAssignmentSubmission(
   submissionId: string,
-  score?: number,
-  xpValue?: number,
+  score: number,
 ) {
   return apiRequest<unknown>(`/assignment-submissions/${encodeURIComponent(submissionId)}/`, {
     method: "PATCH",
-    body: JSON.stringify({
-      ...(score === undefined ? {} : { score }),
-      ...(xpValue === undefined ? {} : { xp_value: xpValue }),
-    }),
+    body: JSON.stringify({ score }),
   });
 }
 

@@ -60,7 +60,6 @@ function AdminAssignments() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [scores, setScores] = useState<Record<string, string>>({});
-  const [xpValues, setXpValues] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [gradingId, setGradingId] = useState<string | null>(null);
@@ -221,11 +220,9 @@ function AdminAssignments() {
   async function gradeSubmission(assignment: ManagedAssignment, submission: Submission) {
     const scoreText =
       scores[submission.id] ?? (submission.score == null ? "" : String(submission.score));
-    const xpText = xpValues[submission.id] ?? String(submission.xp_value ?? 0);
     const score = scoreText.trim() ? Number(scoreText) : undefined;
-    const xpValue = xpText.trim() ? Number(xpText) : undefined;
-    if (score === undefined && xpValue === undefined) {
-      setError("Enter a score or XP reward; leave a field blank to keep its current value.");
+    if (score === undefined) {
+      setError("Enter a score before saving this grade.");
       return;
     }
     if (score !== undefined && (!Number.isInteger(score) || score < 0)) {
@@ -236,10 +233,6 @@ function AdminAssignments() {
       setError(`Score cannot exceed ${assignment.total_score}.`);
       return;
     }
-    if (xpValue !== undefined && (!Number.isInteger(xpValue) || xpValue < 0)) {
-      setError("XP reward must be a non-negative whole number.");
-      return;
-    }
     setGradingId(submission.id);
     setError(null);
     try {
@@ -248,8 +241,7 @@ function AdminAssignments() {
         {
           method: "PATCH",
           body: JSON.stringify({
-            ...(score === undefined ? {} : { score }),
-            ...(xpValue === undefined ? {} : { xp_value: xpValue }),
+            score,
           }),
         },
       );
@@ -268,10 +260,7 @@ function AdminAssignments() {
                           reviewed.score !== undefined
                             ? reviewed.score
                             : (score ?? entry.score),
-                        xp_value:
-                          reviewed.xp_value !== undefined
-                            ? reviewed.xp_value
-                            : (xpValue ?? entry.xp_value),
+                        xp_value: reviewed.xp_value ?? entry.xp_value,
                       }
                     : entry,
                 ),
@@ -505,18 +494,9 @@ function AdminAssignments() {
                               className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-900 dark:text-white"
                             />
                             <div className="flex gap-2">
-                              <input
-                                type="number"
-                                min="0"
-                                step="1"
-                                aria-label={`XP reward for ${submission.user_name || "learner"}`}
-                                placeholder="XP (blank keeps current)"
-                                value={xpValues[submission.id] ?? String(submission.xp_value ?? 0)}
-                                onChange={(event) =>
-                                  setXpValues((current) => ({ ...current, [submission.id]: event.target.value }))
-                                }
-                                className="w-24 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-900 dark:text-white"
-                              />
+                              <span className="self-center text-sm text-gray-500">
+                                Admin-configured XP: {submission.xp_value ?? 0}
+                              </span>
                               <button
                                 type="button"
                                 onClick={() => void gradeSubmission(assignment, submission)}

@@ -17,7 +17,10 @@ import { useEffect, useState } from "react";
 import { WeeklyCoursePlan } from "@/components/weekly-course-plan";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  getCertificateQrUrl,
+  getCourse,
   getLessonProgress,
+  getMe,
   getMyCertificates,
   getMyEnrollments,
   getStudentAnalytics,
@@ -27,6 +30,13 @@ import {
   type StudentClassroom,
   type StudentEnrollment,
 } from "@/lib/api";
+import {
+  buildCertificateDocument,
+  certificateStyles,
+  normalizeCertificateTemplate,
+  renderCertificateMarkup,
+  type CertificateTemplateId,
+} from "@/lib/certificate-designs";
 export const Route = createFileRoute("/student/achievements")({
   component: Achievements,
 });
@@ -35,6 +45,10 @@ interface LiveCertificate {
   id: string;
   title: string;
   date: string;
+  issuedAt: string;
+  courseId?: string;
+  templateId?: CertificateTemplateId;
+  studentName?: string;
   kind: "design" | "cloud";
 }
 
@@ -61,57 +75,40 @@ function getCalendarDays(learningDates: Set<string>, streakDates: Set<string>) {
   });
 }
 
-function escapeHtml(value: string) {
-  const escapedCharacters: Record<string, string> = {
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;",
-  };
-  return value.replace(/[&<>"']/g, (character) => escapedCharacters[character] ?? character);
-}
-
 function asRecord(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
 }
 
+function parseActivityDate(value: unknown): Date | null {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 function downloadCertificate(certificate: LiveCertificate) {
-  const title = escapeHtml(certificate.title);
-  const date = escapeHtml(certificate.date);
-  const contents = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} - TechBridge Certificate</title>
-<style>
-body{margin:0;padding:40px;background:#f4f8f5;font-family:Arial,sans-serif;color:#173c2c}
-main{max-width:900px;margin:5vh auto;padding:64px 32px;border:8px double #047857;background:#fff;text-align:center}
-.brand{color:#047857;font-size:14px;font-weight:bold;letter-spacing:4px;text-transform:uppercase}
-h1{margin:40px 0 16px;font-family:Georgia,serif;font-size:42px}
-.name{margin:30px 0;color:#047857;font-size:30px;font-weight:bold}
-.date{margin-top:48px;color:#666;font-size:14px}
-</style>
-</head>
-<body>
-<main>
-<div class="brand">TechBridge Skills Hub</div>
-<h1>Certificate of Completion</h1>
-<p>This certificate is awarded for completing</p>
-<div class="name">${title}</div>
-<div class="date">Issued ${date}</div>
-</main>
-</body>
-</html>`;
-  const url = URL.createObjectURL(new Blob([contents], { type: "text/html" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${certificate.id}-certificate.html`;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const issuedDate = new Date(certificate.issuedAt);
+  const validIssuedDate = Number.isNaN(issuedDate.getTime()) ? new Date() : issuedDate;
+  const date = new Intl.DateTimeFormat(undefined, {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(validIssuedDate);
+  const html = buildCertificateDocument({
+    template: normalizeCertificateTemplate(certificate.templateId),
+    studentName: certificate.studentName || "Learner",
+    courseName: certificate.title,
+    date,
+    year: String(validIssuedDate.getFullYear()),
+    verificationQrUrl: getCertificateQrUrl(certificate.id),
+  });
+  const preview = window.open("", "_blank");
+  if (!preview) {
+    window.alert("Allow pop-ups to open the A4 certificate for download.");
+    return;
+  }
+  preview.document.open();
+  preview.document.write(html);
+  preview.document.close();
 }
 
 function AchievementsSkeleton() {
@@ -256,7 +253,7 @@ function Achievements() {
             results: [] as StudentClassroom[],
             error: cause instanceof Error ? cause.message : "Could not load your classmates.",
           }));
-        const [analytics, enrollments, lessonProgress, xpData, certificateList, classroomResult] =
+        const [analytics, enrollments, lessonProgress, xpData, certificateList, classroomResult, me] =
           await Promise.all([
             getStudentAnalytics(),
             getMyEnrollments().catch(() => []),
@@ -264,6 +261,7 @@ function Achievements() {
             getStudentXp().catch(() => ({ events: [], totalPoints: 0 })),
             getMyCertificates().catch(() => []),
             classroomsPromise,
+            getMe().catch(() => null),
           ]);
 
         const enrollmentRows = Array.isArray(enrollments) ? enrollments : [];
@@ -304,16 +302,16 @@ function Achievements() {
           if (!record.completed_at && !record.completed) continue;
           completedLessonCount += 1;
           const rawDate = record.completed_at ?? record.updated_at ?? record.created_at;
-          const date = rawDate ? new Date(rawDate) : null;
-          if (date && !Number.isNaN(date.getTime())) {
+          const date = parseActivityDate(rawDate);
+          if (date) {
             activityDates.add(date.toDateString());
           }
         }
         for (const eventValue of Array.isArray(xpData.events) ? xpData.events : []) {
           const event = asRecord(eventValue);
           const rawDate = event.created_at ?? event.earned_at ?? event.updated_at;
-          const date = rawDate ? new Date(rawDate) : null;
-          if (date && !Number.isNaN(date.getTime())) activityDates.add(date.toDateString());
+          const date = parseActivityDate(rawDate);
+          if (date) activityDates.add(date.toDateString());
         }
 
         let streak = 0;
@@ -330,17 +328,50 @@ function Achievements() {
         const completedAssignments = Number(analyticsRecord.assignments_completed ?? 0);
         const totalAssignments = Number(analyticsRecord.assignments_total ?? 0);
 
-        const liveCertificates: LiveCertificate[] = (
-          Array.isArray(certificateList) ? certificateList : []
-        ).map((certificate: Certificate, index: number) => {
-          const title = certificate.title || "Course Certificate";
-          return {
-            id: certificate.id || `certificate-${index}`,
-            title,
-            date: certificate.issued || "Recent",
-            kind: /figma|design|ui|ux/i.test(title) ? "design" : "cloud",
-          };
-        });
+        const certificateRows = Array.isArray(certificateList) ? certificateList : [];
+        const certificateCourseIds = [
+          ...new Set(
+            certificateRows
+              .map((certificate: Certificate) => certificate.courseId)
+              .filter((courseId): courseId is string => Boolean(courseId)),
+          ),
+        ];
+        const courseTemplates = new Map(
+          await Promise.all(
+            certificateCourseIds.map(async (courseId) => {
+              try {
+                const course = await getCourse(courseId);
+                return [courseId, course.certificateTemplateId] as const;
+              } catch {
+                return [courseId, undefined] as const;
+              }
+            }),
+          ),
+        );
+        const profile = asRecord(me);
+        const studentName =
+          typeof profile.full_name === "string" && profile.full_name
+            ? profile.full_name
+            : [profile.first_name, profile.second_name].filter(Boolean).join(" ") || "Learner";
+        const liveCertificates: LiveCertificate[] = certificateRows.map(
+          (certificate: Certificate, index: number) => {
+            const title = certificate.title || "Course Certificate";
+            const issuedAt = certificate.issuedAt || certificate.issued || "Recent";
+            return {
+              id: certificate.id || `certificate-${index}`,
+              title,
+              date: certificate.issued || "Recent",
+              issuedAt,
+              courseId: certificate.courseId,
+              templateId: normalizeCertificateTemplate(
+                courseTemplates.get(certificate.courseId ?? "") ??
+                  certificate.certificateTemplateId,
+              ),
+              studentName: certificate.userName || studentName,
+              kind: "design",
+            };
+          },
+        );
 
         if (!active) return;
         setWeeklyEnrollments(enrollmentRows as StudentEnrollment[]);
@@ -682,34 +713,50 @@ function Achievements() {
           className="fixed inset-0 z-[80] grid place-items-center bg-black/50 p-4"
           onClick={() => setPreviewCertificate(null)}
         >
+          <style>{certificateStyles}</style>
           <section
             role="dialog"
             aria-modal="true"
-            aria-labelledby="certificate-preview-title"
+            aria-label={`${previewCertificate.title} certificate preview`}
             onClick={(event) => event.stopPropagation()}
-            className="relative w-full max-w-xl rounded-2xl border-8 border-double border-[#047857] bg-card p-8 text-center shadow-2xl sm:p-12"
+            className="relative w-full max-w-4xl overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
           >
             <button
               type="button"
               onClick={() => setPreviewCertificate(null)}
               aria-label="Close certificate preview"
-              className="absolute right-3 top-3 rounded-lg p-2 text-muted-foreground transition-colors hover:bg-secondary"
+              className="absolute right-3 top-3 z-10 rounded-lg bg-white/90 p-2 text-muted-foreground transition-colors hover:bg-white"
             >
               <X className="h-5 w-5" />
             </button>
-            <Award className="mx-auto h-10 w-10 text-[#047857]" />
-            <p className="mt-4 text-xs font-bold uppercase tracking-[0.25em] text-[#047857]">
-              TechBridge Skills Hub
-            </p>
-            <h2
-              id="certificate-preview-title"
-              className="mt-5 text-2xl font-semibold text-foreground"
-            >
-              Certificate of Completion
-            </h2>
-            <p className="mt-4 text-sm text-muted-foreground">Awarded for completing</p>
-            <p className="mt-2 text-xl font-semibold text-[#047857]">{previewCertificate.title}</p>
-            <p className="mt-6 text-sm text-muted-foreground">Issued {previewCertificate.date}</p>
+            <div
+              dangerouslySetInnerHTML={{
+                __html: renderCertificateMarkup({
+                  template: normalizeCertificateTemplate(previewCertificate.templateId),
+                  studentName: previewCertificate.studentName || "Learner",
+                  courseName: previewCertificate.title,
+                  date: (() => {
+                    const issuedDate = new Date(previewCertificate.issuedAt);
+                    return Number.isNaN(issuedDate.getTime())
+                      ? previewCertificate.date
+                      : new Intl.DateTimeFormat(undefined, {
+                          day: "numeric",
+                          month: "long",
+                          year: "numeric",
+                        }).format(issuedDate);
+                  })(),
+                  year: (() => {
+                    const issuedDate = new Date(previewCertificate.issuedAt);
+                    return String(
+                      Number.isNaN(issuedDate.getTime())
+                        ? new Date().getFullYear()
+                        : issuedDate.getFullYear(),
+                    );
+                  })(),
+                  verificationQrUrl: getCertificateQrUrl(previewCertificate.id),
+                }),
+              }}
+            />
           </section>
         </div>
       )}

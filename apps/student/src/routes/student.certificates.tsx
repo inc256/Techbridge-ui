@@ -2,7 +2,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Award, Download, Share2, ExternalLink, Check, Sparkles, Users, Clock } from "lucide-react";
 import { useEffect, useState } from "react";
-import { getMyCertificates, getCourse, getMe } from "@/lib/api";
+import { getMyCertificates, getCertificateQrUrl, getCourse, getMe } from "@/lib/api";
 import type { Certificate } from "@/lib/api";
 import { StudentPageSkeleton } from "@/components/student-page-skeleton";
 import {
@@ -118,6 +118,7 @@ function Certificates() {
       year: String(
         Number.isNaN(issuedDate.getTime()) ? new Date().getFullYear() : issuedDate.getFullYear(),
       ),
+      verificationQrUrl: getCertificateQrUrl(cert.id),
     });
     w.document.open();
     w.document.write(html);
@@ -305,6 +306,7 @@ function Certificates() {
                           courseName: title,
                           date: certificateDate,
                           year: String(validIssuedDate.getFullYear()),
+                          verificationQrUrl: getCertificateQrUrl(cert.id),
                         }),
                       }}
                     />

@@ -29,6 +29,7 @@ import { Route as StudentSettingsRouteImport } from './routes/student.settings'
 import { Route as StudentCourseSlugRouteImport } from './routes/student.course.$slug'
 import { Route as StudentForumIndexRouteImport } from './routes/student.forum.index'
 import { Route as StudentForumDiscussionIdRouteImport } from './routes/student.forum.$discussionId'
+import { Route as StudentPathSlugRouteImport } from './routes/student.path.$slug'
 import { Route as StudentStudyIndexRouteImport } from './routes/student.study.index'
 import { Route as StudentStudySlugRouteImport } from './routes/student.study.$slug'
 
@@ -133,6 +134,11 @@ const StudentForumDiscussionIdRoute =
     path: '/$discussionId',
     getParentRoute: () => StudentForumRoute,
   } as any)
+const StudentPathSlugRoute = StudentPathSlugRouteImport.update({
+  id: '/path/$slug',
+  path: '/path/$slug',
+  getParentRoute: () => StudentRoute,
+} as any)
 const StudentStudyIndexRoute = StudentStudyIndexRouteImport.update({
   id: '/study/',
   path: '/study/',
@@ -164,6 +170,7 @@ export interface FileRoutesByFullPath {
   '/student/': typeof StudentIndexRoute
   '/student/course/$slug': typeof StudentCourseSlugRoute
   '/student/forum/$discussionId': typeof StudentForumDiscussionIdRoute
+  '/student/path/$slug': typeof StudentPathSlugRoute
   '/student/study/$slug': typeof StudentStudySlugRoute
   '/student/forum/': typeof StudentForumIndexRoute
   '/student/study/': typeof StudentStudyIndexRoute
@@ -186,6 +193,7 @@ export interface FileRoutesByTo {
   '/student': typeof StudentIndexRoute
   '/student/course/$slug': typeof StudentCourseSlugRoute
   '/student/forum/$discussionId': typeof StudentForumDiscussionIdRoute
+  '/student/path/$slug': typeof StudentPathSlugRoute
   '/student/study/$slug': typeof StudentStudySlugRoute
   '/student/forum': typeof StudentForumIndexRoute
   '/student/study': typeof StudentStudyIndexRoute
@@ -211,6 +219,7 @@ export interface FileRoutesById {
   '/student/': typeof StudentIndexRoute
   '/student/course/$slug': typeof StudentCourseSlugRoute
   '/student/forum/$discussionId': typeof StudentForumDiscussionIdRoute
+  '/student/path/$slug': typeof StudentPathSlugRoute
   '/student/study/$slug': typeof StudentStudySlugRoute
   '/student/forum/': typeof StudentForumIndexRoute
   '/student/study/': typeof StudentStudyIndexRoute
@@ -237,6 +246,7 @@ export interface FileRouteTypes {
     | '/student/'
     | '/student/course/$slug'
     | '/student/forum/$discussionId'
+    | '/student/path/$slug'
     | '/student/study/$slug'
     | '/student/forum/'
     | '/student/study/'
@@ -259,6 +269,7 @@ export interface FileRouteTypes {
     | '/student'
     | '/student/course/$slug'
     | '/student/forum/$discussionId'
+    | '/student/path/$slug'
     | '/student/study/$slug'
     | '/student/forum'
     | '/student/study'
@@ -283,6 +294,7 @@ export interface FileRouteTypes {
     | '/student/'
     | '/student/course/$slug'
     | '/student/forum/$discussionId'
+    | '/student/path/$slug'
     | '/student/study/$slug'
     | '/student/forum/'
     | '/student/study/'
@@ -435,6 +447,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudentForumDiscussionIdRouteImport
       parentRoute: typeof StudentForumRoute
     }
+    '/student/path/$slug': {
+      id: '/student/path/$slug'
+      path: '/path/$slug'
+      fullPath: '/student/path/$slug'
+      preLoaderRoute: typeof StudentPathSlugRouteImport
+      parentRoute: typeof StudentRoute
+    }
     '/student/study/': {
       id: '/student/study/'
       path: '/study'
@@ -483,6 +502,7 @@ interface StudentRouteChildren {
   StudentSettingsRoute: typeof StudentSettingsRoute
   StudentIndexRoute: typeof StudentIndexRoute
   StudentCourseSlugRoute: typeof StudentCourseSlugRoute
+  StudentPathSlugRoute: typeof StudentPathSlugRoute
   StudentStudySlugRoute: typeof StudentStudySlugRoute
   StudentStudyIndexRoute: typeof StudentStudyIndexRoute
 }
@@ -504,6 +524,7 @@ const StudentRouteChildren: StudentRouteChildren = {
   StudentSettingsRoute: StudentSettingsRoute,
   StudentIndexRoute: StudentIndexRoute,
   StudentCourseSlugRoute: StudentCourseSlugRoute,
+  StudentPathSlugRoute: StudentPathSlugRoute,
   StudentStudySlugRoute: StudentStudySlugRoute,
   StudentStudyIndexRoute: StudentStudyIndexRoute,
 }

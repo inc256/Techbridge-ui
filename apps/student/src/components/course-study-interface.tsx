@@ -158,6 +158,7 @@ type CourseStudyContentItem =
       description: string;
       score: number | null;
       totalScore: number | null;
+      passMark: number;
       passed: boolean;
       submitted: boolean;
     };
@@ -310,12 +311,6 @@ export function StudyInterface({
       const firstScriptTag = document.getElementsByTagName("script")[0];
       firstScriptTag.parentNode?.insertBefore(tag, firstScriptTag);
     }
-
-    return () => {
-      if (youtubePlayer && typeof youtubePlayer.destroy === "function") {
-        youtubePlayer.destroy();
-      }
-    };
   }, [course.slug, initialModules]);
 
   const modulePriority = (title: unknown) => {
@@ -501,6 +496,8 @@ export function StudyInterface({
                 const score = scoreValue == null || scoreValue === "" ? null : Number(scoreValue);
                 const totalScore =
                   totalValue == null || totalValue === "" ? null : Number(totalValue);
+                const rawPassMark = Number(assignment.pass_mark ?? 50);
+                const passMark = Number.isFinite(rawPassMark) ? rawPassMark : 50;
                 return {
                   kind: "assignment" as const,
                   id,
@@ -513,13 +510,14 @@ export function StudyInterface({
                   score: score !== null && Number.isFinite(score) ? score : null,
                   totalScore:
                     totalScore !== null && Number.isFinite(totalScore) ? totalScore : null,
+                  passMark,
                   passed:
                     score !== null &&
                     totalScore !== null &&
                     Number.isFinite(score) &&
                     Number.isFinite(totalScore) &&
                     totalScore > 0 &&
-                    score / totalScore >= 0.5,
+                    (score / totalScore) * 100 >= passMark,
                   submitted: Boolean(latestSubmission),
                 };
               }),
@@ -913,7 +911,7 @@ export function StudyInterface({
         seen.add(r.url);
         return true;
       });
-  }, [currentLesson, course.raw]);
+  }, [currentLesson, course.raw, audioUrl]);
 
   const selectResource = (resource: { label: string; url: string; type: string }) => {
     if (resource.type === "pdf" || resource.type === "ppt") {
@@ -1041,7 +1039,7 @@ export function StudyInterface({
     }, 250);
 
     return () => clearInterval(interval);
-  }, [youtubePlayer, isYouTubeReady, currentLesson]);
+  }, [youtubePlayer, isYouTubeReady, currentLesson, course.slug]);
 
   const togglePlay = () => {
     if (videoInfo?.type === "youtube" && youtubePlayer && isYouTubeReady) {
@@ -1424,7 +1422,7 @@ export function StudyInterface({
       quizTimeoutSubmissionTriggered.current = true;
       void submitQuiz();
     }
-  }, [quizSecondsRemaining, activeQuiz, quizResult, loadingQuiz]);
+  }, [quizSecondsRemaining, activeQuiz, quizResult, loadingQuiz, submitQuiz]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -1479,7 +1477,7 @@ export function StudyInterface({
                 <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-5">
                   <h3 className="font-semibold">
                     {percentage !== null
-                      ? "A score of at least 50% is required"
+                      ? `A score of at least ${assignment.passMark}% is required`
                       : assignment.submitted
                         ? "Your assignment is awaiting grading"
                         : "Submit your assignment to continue"}
@@ -1491,8 +1489,8 @@ export function StudyInterface({
                     </p>
                   ) : assignment.score !== null ? (
                     <p className="mt-1 text-sm text-muted-foreground">
-                      The maximum score is missing, so the 50% pass threshold cannot be verified.
-                      Contact your tutor to configure the assignment score.
+                      The maximum score is missing, so the {assignment.passMark}% pass threshold
+                      cannot be verified. Contact your tutor to configure the assignment score.
                     </p>
                   ) : assignment.submitted ? (
                     <p className="mt-1 text-sm text-muted-foreground">
@@ -1500,7 +1498,8 @@ export function StudyInterface({
                     </p>
                   ) : (
                     <p className="mt-1 text-sm text-muted-foreground">
-                      A passing grade of 50% or higher is required before you can move on.
+                      A passing grade of {assignment.passMark}% or higher is required before you
+                      can move on.
                     </p>
                   )}
                 </div>

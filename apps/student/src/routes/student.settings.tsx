@@ -53,6 +53,8 @@ function Settings() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [profileImageUploading, setProfileImageUploading] = useState(false);
+  const [profileLoadError, setProfileLoadError] = useState<string | null>(null);
+  const [notificationsError, setNotificationsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -77,23 +79,30 @@ function Settings() {
   useEffect(() => {
     const loadData = async () => {
       setIsLoading(true);
-      setError(null);
-      try {
-        const [profileData, notificationList] = await Promise.all([
-          getMe().catch(() => null),
-          getNotifications().catch(() => []),
-        ]);
+      setProfileLoadError(null);
+      setNotificationsError(null);
+      const [profileResult, notificationResult] = await Promise.allSettled([
+        getMe(),
+        getNotifications(),
+      ]);
 
-        if (profileData) {
-          setProfile(profileData);
+      if (profileResult.status === "fulfilled") {
+        if (profileResult.value) {
+          setProfile(profileResult.value);
         }
-        setNotifications(Array.isArray(notificationList) ? notificationList : []);
-      } catch (err) {
-        console.error("Failed to load settings:", err);
-        setError("Could not load settings. Please try again.");
-      } finally {
-        setIsLoading(false);
+      } else {
+        console.error("Failed to load settings profile:", profileResult.reason);
+        setProfileLoadError("Could not load your profile. Please try again.");
       }
+
+      if (notificationResult.status === "fulfilled") {
+        setNotifications(Array.isArray(notificationResult.value) ? notificationResult.value : []);
+      } else {
+        console.error("Failed to load notifications:", notificationResult.reason);
+        setNotificationsError("Could not load recent notifications. Please try again.");
+      }
+
+      setIsLoading(false);
     };
     loadData();
   }, []);
@@ -151,8 +160,10 @@ function Settings() {
     try {
       await markNotificationsRead();
       setNotifications([]);
+      setNotificationsError(null);
     } catch (err) {
       console.error("Failed to mark notifications read:", err);
+      setNotificationsError("Could not mark notifications as read. Please try again.");
     }
   };
 
@@ -272,6 +283,11 @@ function Settings() {
       <div className="space-y-4 sm:space-y-6">
         {activeTab === "profile" && (
           <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-200 p-3 sm:p-4 md:p-6 shadow-sm">
+            {profileLoadError && (
+              <p role="alert" className="text-sm text-red-600">
+                {profileLoadError}
+              </p>
+            )}
             <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
               <User className="h-5 w-5 text-blue-600" />
               Profile photo
@@ -451,6 +467,11 @@ function Settings() {
         {/* Notifications Tab */}
         {activeTab === "notifications" && (
           <div className="space-y-4 sm:space-y-6">
+            {notificationsError && (
+              <p role="alert" className="text-sm text-red-600">
+                {notificationsError}
+              </p>
+            )}
             <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-200 p-3 sm:p-4 md:p-6 shadow-sm">
               <div className="flex flex-col xs:flex-row xs:items-center justify-between gap-2 mb-3 sm:mb-4">
                 <h3 className="text-base sm:text-lg font-semibold text-gray-900 flex items-center gap-2">

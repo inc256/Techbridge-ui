@@ -69,6 +69,11 @@ const xpActions: Array<{ id: AdminXpAction; label: string; description: string }
     label: "Lesson comment",
     description: "Awarded for each new lesson comment.",
   },
+  {
+    id: "assignment_review",
+    label: "Assignment review",
+    description: "Awarded when course staff grade an assignment submission.",
+  },
 ];
 
 function xpSettingsToForm(results: AdminXpSetting[]): Record<AdminXpAction, string> {
@@ -77,6 +82,7 @@ function xpSettingsToForm(results: AdminXpSetting[]): Record<AdminXpAction, stri
     course_completion: "",
     discussion_post: "",
     lesson_comment: "",
+    assignment_review: "",
   };
   for (const result of results) {
     if (Object.prototype.hasOwnProperty.call(form, result.action)) {
@@ -84,7 +90,7 @@ function xpSettingsToForm(results: AdminXpSetting[]): Record<AdminXpAction, stri
     }
   }
   if (Object.values(form).some((value) => value === "")) {
-    throw new Error("The API did not return all four XP reward settings.");
+    throw new Error("The API did not return all five XP reward settings.");
   }
   return form;
 }
@@ -92,8 +98,8 @@ function xpSettingsToForm(results: AdminXpSetting[]): Record<AdminXpAction, stri
 // ===================== API FUNCTIONS =====================
 
 async function getCategories(): Promise<Category[]> {
-  const data = await apiRequest<any>("/categories/");
-  const list = Array.isArray(data) ? data : data?.results || [];
+  const data = await apiRequest<Category[] | { results?: Category[] }>("/categories/");
+  const list = Array.isArray(data) ? data : (data.results ?? []);
   return list;
 }
 
@@ -271,6 +277,7 @@ function AdminCategories() {
     course_completion: "",
     discussion_post: "",
     lesson_comment: "",
+    assignment_review: "",
   });
   const [xpLoading, setXpLoading] = useState(false);
   const [xpLoaded, setXpLoaded] = useState(false);
@@ -288,9 +295,9 @@ function AdminCategories() {
     try {
       const results = await getCategories();
       setCategories(results || []);
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to load categories:", err);
-      setError(err.message || "Failed to load categories");
+      setError(err instanceof Error ? err.message : "Failed to load categories");
       showToast("Failed to load categories", false);
     } finally {
       setBusy(false);
@@ -337,6 +344,7 @@ function AdminCategories() {
         course_completion: Number(xpForm.course_completion),
         discussion_post: Number(xpForm.discussion_post),
         lesson_comment: Number(xpForm.lesson_comment),
+        assignment_review: Number(xpForm.assignment_review),
       });
       setXpForm(xpSettingsToForm(response.results));
       showToast("XP reward settings saved. Changes apply to future awards.");
@@ -392,8 +400,8 @@ function AdminCategories() {
       }
       setModal(null);
       loadCategories();
-    } catch (err: any) {
-      showToast(err.message || "Failed to save category", false);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to save category", false);
     } finally {
       setSaving(false);
     }
@@ -405,8 +413,8 @@ function AdminCategories() {
       await deleteCategory(category.id);
       showToast("Category deleted successfully!");
       loadCategories();
-    } catch (err: any) {
-      showToast(err.message || "Failed to delete category", false);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to delete category", false);
     }
   };
 
@@ -465,7 +473,7 @@ function AdminCategories() {
             Categories &amp; XPs
           </h1>
           <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-0.5 sm:mt-1">
-            Manage course categories and XP rewards for learning and community activities
+            Manage course categories and XP rewards for learning, community, and assignment reviews
           </p>
         </div>
         <div className="flex gap-2 sm:gap-3">
@@ -512,9 +520,8 @@ function AdminCategories() {
           <div>
             <h2 className="text-base font-semibold text-gray-900 dark:text-white">Activity XP rewards</h2>
             <p className="mt-1 text-xs text-gray-500 dark:text-gray-400 sm:text-sm">
-              Set points for supported learning and community activities. Zero disables a reward;
-              changes apply to future awards only. Quiz XP is set on each quiz, and assignment XP
-              is assigned when grading.
+              Set points for supported learning, community, and assignment review activities. Zero
+              disables a reward; changes apply to future awards only. Quiz XP is set on each quiz.
             </p>
           </div>
         </div>

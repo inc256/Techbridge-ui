@@ -96,6 +96,7 @@ function createQuizzes(slug: string, modules: MockModule[]): Quiz[] {
     id: `${slug}-quiz-${index + 1}`,
     title: `Knowledge check: ${module.title}`,
     description: `Review the main ideas from ${module.title}.`,
+    durationMinutes: 5,
     questions: [{
       id: `${slug}-question-${index + 1}`,
       prompt: `Which approach best supports the work covered in ${module.title}?`,

@@ -29,6 +29,7 @@ interface AssignmentWithStatus {
   submissionId?: string;
   score?: number | null;
   totalScore?: number | null;
+  passMark: number;
   canResubmit: boolean;
 }
 
@@ -166,6 +167,8 @@ function Assignments() {
               latestSubmission?.total_score_possible;
             const numericScore = score == null ? null : Number(score);
             const numericTotalScore = totalScore == null ? null : Number(totalScore);
+            const rawPassMark = Number(assignment?.pass_mark ?? 50);
+            const passMark = Number.isFinite(rawPassMark) ? rawPassMark : 50;
             const status = normalizeStatus(
               latestSubmission?.status ?? assignment?.status,
               Boolean(latestSubmission),
@@ -182,6 +185,7 @@ function Assignments() {
               submissionId: latestSubmission?.id ? String(latestSubmission.id) : undefined,
               score: numericScore,
               totalScore: numericTotalScore,
+              passMark,
               canResubmit:
                 status === "assessed" &&
                 numericScore !== null &&
@@ -189,7 +193,7 @@ function Assignments() {
                 Number.isFinite(numericScore) &&
                 Number.isFinite(numericTotalScore) &&
                 numericTotalScore > 0 &&
-                numericScore / numericTotalScore < 0.5,
+                (numericScore / numericTotalScore) * 100 < passMark,
             } satisfies AssignmentWithStatus;
           }),
         );
@@ -395,14 +399,14 @@ function Assignments() {
                       {assignment.totalScore != null && assignment.totalScore > 0
                         ? ` / ${assignment.totalScore} (${Math.round((assignment.score / assignment.totalScore) * 100)}%)`
                         : ""}
-                      {assignment.canResubmit ? " · 50% required to pass" : ""}
+                      {assignment.canResubmit ? ` · ${assignment.passMark}% required to pass` : ""}
                     </p>
                   )}
                   {assignment.status === "assessed" &&
                     assignment.score != null &&
                     (!assignment.totalScore || assignment.totalScore <= 0) && (
                       <p className="mb-2 text-sm text-destructive">
-                        Maximum marks are missing. Contact your tutor so your 50% pass result can be verified.
+                        Maximum marks are missing. Contact your tutor so your {assignment.passMark}% pass result can be verified.
                       </p>
                     )}
                   {assignment.submissionId && (

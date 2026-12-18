@@ -43,7 +43,9 @@ export function resolveCourseMedia(value: unknown, folder: "audio" | "pdf" | "pp
   let decodedFilename = filename;
   try {
     decodedFilename = decodeURIComponent(filename);
-  } catch {}
+  } catch {
+    decodedFilename = filename;
+  }
   return `${SUPABASE_MEDIA_URL}/courses/${folder}/${encodeURIComponent(decodedFilename)}`;
 }
 
@@ -191,6 +193,30 @@ export type CourseCategory = {
   slug?: string;
 };
 
+export type LearningPathCourse = {
+  id: string;
+  title: string;
+  slug: string;
+  summary: string;
+  level: string;
+};
+
+export type LearningPath = {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  summary: string;
+  category: string;
+  duration: string;
+  level: string;
+  featured: boolean;
+  skills: string[];
+  position: number;
+  courses: LearningPathCourse[];
+  course_count: number;
+};
+
 export type Certificate = {
   id: string;
   title: string;
@@ -293,6 +319,8 @@ function isPublicApiRequest(method: string, path: string) {
   return (
     normalizedPath === "/health/" ||
     normalizedPath === "/categories/" ||
+    normalizedPath === "/features/learning-paths/" ||
+    /^\/features\/learning-paths\/[^/]+\/$/.test(normalizedPath) ||
     normalizedPath === "/courses/" ||
     /^\/courses\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/$/i.test(normalizedPath) ||
     /^\/courses\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/instructor\/$/i.test(
@@ -1283,27 +1311,36 @@ export async function getMyCertificates(): Promise<Certificate[]> {
   }));
 }
 
+export function getCertificateQrUrl(certificateId: string): string {
+  const apiBase =
+    API_BASE.startsWith("/") && typeof window !== "undefined"
+      ? `${window.location.origin}${API_BASE}`
+      : API_BASE;
+  return `${apiBase}/certificates/${encodeURIComponent(certificateId)}/qr/`;
+}
+
 // ===================== WISHLIST FUNCTIONS =====================
 
 export async function getWishlistCourses(): Promise<Course[]> {
-  try {
-    const payload = await apiRequest<ApiEnvelope<any> | any>("/courses/wishlist/");
-    const list = Array.isArray(payload) ? payload : (payload?.results ?? []);
-    return (list as any[]).map((item) => normalizeCourse(item?.course ?? item));
-  } catch {
-    return [];
-  }
+  const payload = await apiRequest<ApiEnvelope<any> | any>("/courses/wishlist/");
+  const list = Array.isArray(payload) ? payload : (payload?.results ?? []);
+  return (list as any[]).map((item) => normalizeCourse(item?.course ?? item));
 }
 
 // ===================== FEATURES FUNCTIONS =====================
 
-export async function getLearningPaths() {
-  try {
-    const payload = await apiRequest<ApiEnvelope<any> | any>("/features/learning-paths/");
-    return (Array.isArray(payload) ? payload : (payload?.results ?? [])) as any[];
-  } catch {
-    return [];
-  }
+export async function getLearningPaths(): Promise<LearningPath[]> {
+  const payload = await apiRequest<ApiEnvelope<LearningPath> | LearningPath[]>(
+    "/features/learning-paths/",
+  );
+  return Array.isArray(payload) ? payload : (payload.results ?? []);
+}
+
+export async function getLearningPath(slug: string): Promise<LearningPath> {
+  const payload = await apiRequest<{ path: LearningPath }>(
+    `/features/learning-paths/${encodeURIComponent(slug)}/`,
+  );
+  return payload.path;
 }
 
 export async function getJobs(type?: string) {
@@ -1340,32 +1377,20 @@ export async function getBlogPost(slug: string): Promise<BlogPost> {
 // ===================== ASSIGNMENT FUNCTIONS =====================
 
 export async function getAssignments(): Promise<Assignment[]> {
-  try {
-    const payload = await apiRequest<ApiEnvelope<any> | any>("/assignments/");
-    const list = Array.isArray(payload) ? payload : (payload?.results ?? []);
-    return (list as any[]).map(normalizeAssignment);
-  } catch {
-    return [];
-  }
+  const payload = await apiRequest<ApiEnvelope<any> | any>("/assignments/");
+  const list = Array.isArray(payload) ? payload : (payload?.results ?? []);
+  return (list as any[]).map(normalizeAssignment);
 }
 
 // ===================== NOTIFICATION FUNCTIONS =====================
 
 export async function getNotifications() {
-  try {
-    const payload = await apiRequest<ApiEnvelope<any> | any>("/notifications/");
-    return (Array.isArray(payload) ? payload : (payload?.results ?? [])) as any[];
-  } catch {
-    return [];
-  }
+  const payload = await apiRequest<ApiEnvelope<any> | any>("/notifications/");
+  return (Array.isArray(payload) ? payload : (payload?.results ?? [])) as any[];
 }
 
 export async function markNotificationsRead() {
-  try {
-    return await apiRequest<any>("/notifications/read/", { method: "POST" });
-  } catch {
-    return null;
-  }
+  return await apiRequest<any>("/notifications/read/", { method: "POST" });
 }
 
 // ===================== GAMIFICATION FUNCTIONS =====================

@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { BookOpen, Download, FileText, Plus, RefreshCw, Search } from "lucide-react";
+import { BookOpen, Download, FileText, Pencil, Plus, RefreshCw, Search } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   createModuleAssignment,
@@ -10,6 +10,7 @@ import {
   getModuleAssignments,
   getTutorCourses,
   reviewAssignmentSubmission,
+  updateAssignment,
   type ApiCourse,
 } from "@/lib/api";
 
@@ -32,7 +33,9 @@ type ManagedAssignment = {
   courseId: string;
   courseTitle: string;
   moduleTitle: string;
+  moduleId: string;
   totalScore: number | null;
+  passMark: number;
   submissions: Submission[];
 };
 
@@ -43,6 +46,7 @@ type AssignmentRecord = {
   title?: string;
   questions?: string;
   total_score?: number | null;
+  pass_mark?: number | null;
 };
 
 function AssignmentsSkeleton() {
@@ -93,13 +97,14 @@ function TutorAssignments() {
   const [query, setQuery] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [courseId, setCourseId] = useState("");
   const [moduleId, setModuleId] = useState("");
   const [title, setTitle] = useState("");
   const [instructions, setInstructions] = useState("");
   const [totalScore, setTotalScore] = useState("");
+  const [passMark, setPassMark] = useState("50");
   const [scores, setScores] = useState<Record<string, string>>({});
-  const [xpValues, setXpValues] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [gradingId, setGradingId] = useState<string | null>(null);
@@ -145,8 +150,11 @@ function TutorAssignments() {
               courseId: course.id,
               courseTitle: course.title,
               moduleTitle: module.title,
+              moduleId: module.id,
               totalScore:
                 assignment.total_score == null ? null : Number(assignment.total_score),
+              passMark:
+                assignment.pass_mark == null ? 50 : Number(assignment.pass_mark),
               submissions,
             } satisfies ManagedAssignment;
           }),
@@ -169,6 +177,7 @@ function TutorAssignments() {
   }, [loadAssignments]);
 
   const selectedModules = modulesByCourse[courseId] ?? [];
+  const editingAssignment = assignments.find((assignment) => assignment.id === editingId);
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     if (!normalized) return assignments;
@@ -191,27 +200,69 @@ function TutorAssignments() {
     0,
   );
 
-  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+  function openCreateForm() {
+    setEditingId(null);
+    setTitle("");
+    setInstructions("");
+    setTotalScore("");
+    setPassMark("50");
+    setShowCreateForm(true);
+  }
+
+  function editAssignment(assignment: ManagedAssignment) {
+    setEditingId(assignment.id);
+    setCourseId(assignment.courseId);
+    setModuleId(assignment.moduleId);
+    setTitle(assignment.title);
+    setInstructions(assignment.instructions);
+    setTotalScore(assignment.totalScore == null ? "" : String(assignment.totalScore));
+    setPassMark(String(assignment.passMark));
+    setShowCreateForm(true);
+    setError(null);
+  }
+
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!courseId || !moduleId) {
+    if (!editingId && (!courseId || !moduleId)) {
       setError("Choose a course and module before creating an assignment.");
       return;
     }
-    if (!totalScore.trim() || !Number.isInteger(Number(totalScore)) || Number(totalScore) < 1) {
-      setError("Enter a positive whole-number maximum score so the 50% pass threshold can be graded.");
+    if (
+      (!editingId && !totalScore.trim()) ||
+      (totalScore.trim() &&
+        (!Number.isInteger(Number(totalScore)) || Number(totalScore) < 1))
+    ) {
+      setError("Enter a positive whole-number maximum score.");
+      return;
+    }
+    if (
+      !passMark.trim() ||
+      !Number.isInteger(Number(passMark)) ||
+      Number(passMark) < 0 ||
+      Number(passMark) > 100
+    ) {
+      setError("Pass mark must be a whole-number percentage from 0 to 100.");
       return;
     }
     setSaving(true);
     setError(null);
     try {
-      await createModuleAssignment(moduleId, {
+      const data = {
         title: title.trim(),
         questions: instructions.trim(),
         total_score: totalScore ? Number(totalScore) : null,
-      });
+        pass_mark: Number(passMark),
+      };
+      if (editingId) {
+        await updateAssignment(editingId, data);
+      } else {
+        await createModuleAssignment(moduleId, data);
+      }
       setTitle("");
       setInstructions("");
       setTotalScore("");
+      setPassMark("50");
+      setEditingId(null);
       setShowCreateForm(false);
       await loadAssignments();
     } catch (cause) {
@@ -240,11 +291,9 @@ function TutorAssignments() {
 
   async function gradeSubmission(assignment: ManagedAssignment, submission: Submission) {
     const scoreText = scores[submission.id] ?? (submission.score == null ? "" : String(submission.score));
-    const xpText = xpValues[submission.id] ?? String(submission.xp_value ?? 0);
     const score = scoreText.trim() ? Number(scoreText) : undefined;
-    const xpValue = xpText.trim() ? Number(xpText) : undefined;
-    if (score === undefined && xpValue === undefined) {
-      setError("Enter a score or XP reward; leave a field blank to keep its current value.");
+    if (score === undefined) {
+      setError("Enter a score before saving this grade.");
       return;
     }
     if (score !== undefined && (!Number.isInteger(score) || score < 0)) {
@@ -255,16 +304,11 @@ function TutorAssignments() {
       setError(`Score cannot exceed ${assignment.totalScore}.`);
       return;
     }
-    if (xpValue !== undefined && (!Number.isInteger(xpValue) || xpValue < 0)) {
-      setError("XP reward must be a non-negative whole number.");
-      return;
-    }
     setGradingId(submission.id);
     setError(null);
     try {
       const response = await reviewAssignmentSubmission(submission.id, {
         score,
-        xp_value: xpValue,
       });
       const reviewed = response?.submission ?? response;
       setAssignments((current) =>
@@ -281,10 +325,7 @@ function TutorAssignments() {
                           reviewed.score !== undefined
                             ? reviewed.score
                             : (score ?? entry.score),
-                        xp_value:
-                          reviewed.xp_value !== undefined
-                            ? reviewed.xp_value
-                            : (xpValue ?? entry.xp_value),
+                        xp_value: reviewed.xp_value ?? entry.xp_value,
                       }
                     : entry,
                 ),
@@ -320,7 +361,7 @@ function TutorAssignments() {
           </button>
           <button
             type="button"
-            onClick={() => setShowCreateForm((open) => !open)}
+            onClick={openCreateForm}
             className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
           >
             <Plus className="h-4 w-4" /> Create assignment
@@ -344,40 +385,50 @@ function TutorAssignments() {
       </div>
 
       {showCreateForm && (
-        <form onSubmit={(event) => void handleCreate(event)} className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
-          <h3 className="text-lg font-semibold text-gray-900">New assignment</h3>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <label className="text-sm font-medium text-gray-700">
-              Course
-              <select
-                value={courseId}
-                onChange={(event) => {
-                  const nextCourseId = event.currentTarget.value;
-                  setCourseId(nextCourseId);
-                  setModuleId(modulesByCourse[nextCourseId]?.[0]?.id ?? "");
-                }}
-                required
-                className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2"
-              >
-                {courses.map((course) => (
-                  <option key={course.id} value={course.id}>{course.title}</option>
-                ))}
-              </select>
-            </label>
-            <label className="text-sm font-medium text-gray-700">
-              Course module
-              <select
-                value={moduleId}
-                onChange={(event) => setModuleId(event.currentTarget.value)}
-                required
-                disabled={!selectedModules.length}
-                className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 disabled:bg-gray-100"
-              >
-                {selectedModules.map((module) => (
-                  <option key={module.id} value={module.id}>{module.title}</option>
-                ))}
-              </select>
-            </label>
+        <form onSubmit={(event) => void handleSave(event)} className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
+          <h3 className="text-lg font-semibold text-gray-900">
+            {editingId ? "Edit assignment" : "New assignment"}
+          </h3>
+          {editingId ? (
+            <p className="text-sm text-gray-500">
+              {editingAssignment?.courseTitle} · {editingAssignment?.moduleTitle}
+            </p>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="text-sm font-medium text-gray-700">
+                Course
+                <select
+                  value={courseId}
+                  onChange={(event) => {
+                    const nextCourseId = event.currentTarget.value;
+                    setCourseId(nextCourseId);
+                    setModuleId(modulesByCourse[nextCourseId]?.[0]?.id ?? "");
+                  }}
+                  required
+                  className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2"
+                >
+                  {courses.map((course) => (
+                    <option key={course.id} value={course.id}>{course.title}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm font-medium text-gray-700">
+                Course module
+                <select
+                  value={moduleId}
+                  onChange={(event) => setModuleId(event.currentTarget.value)}
+                  required
+                  disabled={!selectedModules.length}
+                  className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 disabled:bg-gray-100"
+                >
+                  {selectedModules.map((module) => (
+                    <option key={module.id} value={module.id}>{module.title}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
+          <div className="grid gap-4 sm:grid-cols-2">
             <label className="text-sm font-medium text-gray-700">
               Maximum marks
               <input
@@ -386,10 +437,25 @@ function TutorAssignments() {
                 step="1"
                 value={totalScore}
                 onChange={(event) => setTotalScore(event.currentTarget.value)}
+                required={!editingId}
+                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+              />
+            </label>
+            <label className="text-sm font-medium text-gray-700">
+              Pass mark (%)
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="1"
+                value={passMark}
+                onChange={(event) => setPassMark(event.currentTarget.value)}
                 required
                 className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
               />
-              <span className="mt-1 block text-xs text-gray-500">A score of 50% or higher is required to pass.</span>
+              <span className="mt-1 block text-xs text-gray-500">
+                Learners need at least {passMark || 50}% to pass.
+              </span>
             </label>
           </div>
           <label className="block text-sm font-medium text-gray-700">
@@ -413,15 +479,22 @@ function TutorAssignments() {
             />
           </label>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setShowCreateForm(false)} className="rounded-lg border px-4 py-2 text-sm">
+            <button
+              type="button"
+              onClick={() => {
+                setShowCreateForm(false);
+                setEditingId(null);
+              }}
+              className="rounded-lg border px-4 py-2 text-sm"
+            >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={saving || !courses.length || !selectedModules.length}
+              disabled={saving || (!editingId && (!courses.length || !selectedModules.length))}
               className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60"
             >
-              {saving ? "Creating..." : "Create assignment"}
+              {saving ? "Saving..." : editingId ? "Save changes" : "Create assignment"}
             </button>
           </div>
         </form>
@@ -462,9 +535,16 @@ function TutorAssignments() {
                     </p>
                     <p className="mt-3 whitespace-pre-wrap text-sm text-gray-600">{assignment.instructions}</p>
                     <p className="mt-2 text-xs text-gray-500">
-                      {assignment.totalScore == null ? "Marks not capped" : `${assignment.totalScore} marks`} · {assignment.submissions.length} submissions
+                      {assignment.totalScore == null ? "Marks not capped" : `${assignment.totalScore} marks`} · {assignment.passMark}% pass mark · {assignment.submissions.length} submissions
                     </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => editAssignment(assignment)}
+                    className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  >
+                    <Pencil className="h-4 w-4" /> Edit
+                  </button>
                   <button
                     type="button"
                     onClick={() => setExpandedId(expanded ? null : assignment.id)}
@@ -487,28 +567,23 @@ function TutorAssignments() {
                           </p>
                           <div className="mt-3 flex flex-wrap items-end gap-2">
                             <label className="text-xs font-medium text-gray-600">
-                              Score <span className="font-normal">(blank keeps current)</span>
+                              Score
                               <input
                                 type="number"
                                 min="0"
                                 max={assignment.totalScore ?? undefined}
                                 step="1"
                                 value={scores[submission.id] ?? (submission.score == null ? "" : String(submission.score))}
-                                onChange={(event) => setScores((current) => ({ ...current, [submission.id]: event.currentTarget.value }))}
+                                onChange={(event) => {
+                                  const value = event.currentTarget.value;
+                                  setScores((current) => ({ ...current, [submission.id]: value }));
+                                }}
                                 className="mt-1 block w-28 rounded-md border border-gray-300 px-2 py-1.5 text-sm"
                               />
                             </label>
-                            <label className="text-xs font-medium text-gray-600">
-                              XP reward <span className="font-normal">(blank keeps current)</span>
-                              <input
-                                type="number"
-                                min="0"
-                                step="1"
-                                value={xpValues[submission.id] ?? String(submission.xp_value ?? 0)}
-                                onChange={(event) => setXpValues((current) => ({ ...current, [submission.id]: event.currentTarget.value }))}
-                                className="mt-1 block w-28 rounded-md border border-gray-300 px-2 py-1.5 text-sm"
-                              />
-                            </label>
+                            <span className="pb-2 text-xs text-gray-500">
+                              Admin-configured XP: {submission.xp_value ?? 0}
+                            </span>
                             <button
                               type="button"
                               disabled={gradingId === submission.id}

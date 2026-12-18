@@ -17,32 +17,12 @@ import {
   CheckCircle,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { getLearningPaths } from "@/lib/api";
+import { getLearningPaths, type LearningPath } from "@/lib/api";
 
 export const Route = createFileRoute("/student/paths")({
   component: LearningPaths,
   pendingComponent: () => <StudentPageSkeleton variant="paths" />,
 });
-
-interface LearningPath {
-  id?: string;
-  slug?: string;
-  title: string;
-  name?: string;
-  description: string;
-  summary?: string;
-  courses?: any[];
-  course_count?: number;
-  duration?: string;
-  level?: string;
-  category?: string;
-  students?: number;
-  rating?: number;
-  steps?: number;
-  completed?: number;
-  featured?: boolean;
-  skills?: string[];
-}
 
 function LearningPaths() {
   const [paths, setPaths] = useState<LearningPath[]>([]);
@@ -134,13 +114,10 @@ function LearningPaths() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
           {paths.map((path, index) => {
             const isFeatured = path.featured || index === 0;
-            const progress = path.completed || 0;
-            const totalSteps = path.steps || path.courses?.length || path.course_count || 5;
-            const progressPercent = Math.min(100, Math.round((progress / totalSteps) * 100));
 
             return (
               <div
-                key={path.slug || path.id || index}
+                key={path.slug}
                 className={`bg-white rounded-xl sm:rounded-2xl border ${
                   isFeatured ? "border-blue-300 shadow-md" : "border-gray-200 shadow-sm"
                 } overflow-hidden hover:shadow-lg transition-all hover:-translate-y-0.5 active:scale-[0.98] touch-manipulation`}
@@ -169,7 +146,7 @@ function LearningPaths() {
                         </span>
                       </div>
                       <h3 className="mt-1.5 text-base sm:text-lg font-semibold text-gray-900 truncate">
-                        {path.title || path.name || "Guided Pathway"}
+                        {path.title}
                       </h3>
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -196,44 +173,16 @@ function LearningPaths() {
                       "A recommended route for your next career milestone."}
                   </p>
 
-                  {/* Progress */}
-                  {progress > 0 && (
-                    <div className="mt-3">
-                      <div className="flex items-center justify-between text-[10px] sm:text-xs text-gray-500 mb-0.5">
-                        <span>Progress</span>
-                        <span className="font-semibold text-gray-700">{progressPercent}%</span>
-                      </div>
-                      <div className="h-1.5 sm:h-2 overflow-hidden rounded-full bg-gray-200">
-                        <div
-                          className="h-full rounded-full bg-blue-600 transition-all duration-1000"
-                          style={{ width: `${progressPercent}%` }}
-                        />
-                      </div>
-                    </div>
-                  )}
-
                   {/* Stats */}
                   <div className="flex flex-wrap items-center gap-3 sm:gap-4 mt-3 pt-3 border-t border-gray-100">
                     <span className="flex items-center gap-1 text-[10px] sm:text-xs text-gray-500">
                       <BookOpen className="h-3.5 w-3.5" />
-                      {path.courses?.length || path.course_count || 0} courses
+                      {path.course_count} courses
                     </span>
                     <span className="flex items-center gap-1 text-[10px] sm:text-xs text-gray-500">
                       <Clock className="h-3.5 w-3.5" />
                       {path.duration || "Flexible"}
                     </span>
-                    {path.students !== undefined && (
-                      <span className="flex items-center gap-1 text-[10px] sm:text-xs text-gray-500">
-                        <Users className="h-3.5 w-3.5" />
-                        {path.students.toLocaleString()}
-                      </span>
-                    )}
-                    {path.rating !== undefined && (
-                      <span className="flex items-center gap-1 text-[10px] sm:text-xs text-gray-500">
-                        <Star className="h-3.5 w-3.5 text-amber-400 fill-current" />
-                        {path.rating.toFixed(1)}
-                      </span>
-                    )}
                   </div>
 
                   {/* Skills */}
@@ -258,10 +207,10 @@ function LearningPaths() {
                   {/* Action Button */}
                   <Link
                     to={`/student/path/$slug`}
-                    params={{ slug: path.slug || path.id || "path" }}
+                    params={{ slug: path.slug }}
                     className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs sm:text-sm font-medium text-white hover:bg-blue-700 transition-colors active:scale-95 touch-manipulation"
                   >
-                    {progress > 0 ? "Continue Path" : "Start Path"}
+                    View path
                     <ChevronRight className="h-3.5 w-3.5" />
                   </Link>
                 </div>

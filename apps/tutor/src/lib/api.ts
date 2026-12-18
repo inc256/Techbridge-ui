@@ -338,6 +338,7 @@ export function resolveTutorMedia(value: unknown, folder: "audio" | "pdf" | "ppt
   try {
     decodedFilename = decodeURIComponent(filename);
   } catch {}
+    decodedFilename = filename;}
   if (folder === "thumbnails")
     return `${SUPABASE_THUMBNAIL_PREFIX}${encodeURIComponent(decodedFilename)}`;
   return `${SUPABASE_MEDIA_URL}/courses/${folder}/${encodeURIComponent(decodedFilename)}`;
@@ -1295,9 +1296,9 @@ export async function getTutorStudents(courseIds: string[]) {
   if (allowedCourseIds.size === 0) return [];
 
   const tutorId = String(readSession()?.user?.id ?? "");
-  const payload = await apiRequest<unknown>("/enrollments/");
+  const payload = await apiRequest<unknown>("/tutor/students/");
   const records = getApiRecords(payload, "results", "enrollments", "students", "data");
-  const enrollments = records.filter((record) => {
+  return records.filter((record) => {
     const course = asApiRecord(record.course ?? record.course_detail ?? record.course_data);
     const courseReference =
       record.course_id ?? course.id ?? record.enrolled_course_id ?? "";
@@ -1323,87 +1324,6 @@ export async function getTutorStudents(courseIds: string[]) {
         ? String(asApiRecord(userReference).id ?? asApiRecord(userReference).user_id ?? "")
         : String(userReference);
     return allowedCourseIds.has(courseId) && userId !== tutorId;
-  });
-
-  const getProfile = (record: ApiRecord) => {
-    const user = asApiRecord(
-      record.user ??
-        record.student ??
-        record.learner ??
-        record.profile ??
-        record.student_profile ??
-        record.student_details ??
-        record.user_details ??
-        record.student_data ??
-        record.user_data ??
-        record.profile_data,
-    );
-    return {
-      ...user,
-      ...asApiRecord(user.profile),
-      ...asApiRecord(user.user_detail),
-      ...asApiRecord(user.student_profile),
-      ...asApiRecord(user.profile_data),
-    };
-  };
-  const getDisplayName = (record: ApiRecord) => {
-    const firstName = String(record.first_name ?? record.firstName ?? "").trim();
-    const lastName = String(
-      record.second_name ?? record.last_name ?? record.secondName ?? record.lastName ?? "",
-    ).trim();
-    const candidates = [
-      record.full_name,
-      record.fullName,
-      record.display_name,
-      record.displayName,
-      record.name,
-      [firstName, lastName].filter(Boolean).join(" "),
-    ];
-    return candidates
-      .map((candidate) => String(candidate ?? "").trim())
-      .find((name) => name && !/^student\s+[a-z0-9-]{8,}$/i.test(name));
-  };
-
-  if (!enrollments.some((record) => !getDisplayName(getProfile(record)))) {
-    return enrollments;
-  }
-
-  const profilesPayload = await apiRequest<unknown>("/tutor/students/");
-  const profiles = getApiRecords(profilesPayload, "results", "students", "data");
-  const profilesById = new Map<string, ApiRecord>();
-  for (const profile of profiles) {
-    const profileReference = profile.user_id ?? profile.id ?? "";
-    const profileId =
-      typeof profileReference === "object" && profileReference !== null
-        ? String(asApiRecord(profileReference).id ?? asApiRecord(profileReference).user_id ?? "")
-        : String(profileReference);
-    if (profileId) profilesById.set(profileId, { ...profile, id: profileId });
-  }
-
-  return enrollments.map((record) => {
-    const currentProfile = getProfile(record);
-    const userReference =
-      record.user_id ??
-      record.student_id ??
-      currentProfile.id ??
-      currentProfile.user_id ??
-      "";
-    const userId =
-      typeof userReference === "object" && userReference !== null
-        ? String(asApiRecord(userReference).id ?? asApiRecord(userReference).user_id ?? "")
-        : String(userReference);
-    const profile = profilesById.get(userId);
-    if (!profile) return record;
-
-    const mergedProfile = { ...profile, ...currentProfile };
-    const displayName =
-      getDisplayName(currentProfile) ??
-      getDisplayName(getProfile(profile)) ??
-      getDisplayName(profile);
-    return {
-      ...record,
-      user: displayName ? { ...mergedProfile, full_name: displayName } : mergedProfile,
-    };
   });
 }
 
@@ -1444,10 +1364,30 @@ export async function getModuleAssignments(moduleId: string) {
 
 export async function createModuleAssignment(
   moduleId: string,
-  data: { title: string; questions: string; total_score?: number | null },
+  data: {
+    title: string;
+    questions: string;
+    total_score?: number | null;
+    pass_mark?: number;
+  },
 ) {
   return apiRequest<any>(`/modules/${encodeURIComponent(moduleId)}/assignments/`, {
     method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateAssignment(
+  assignmentId: string,
+  data: {
+    title?: string;
+    questions?: string;
+    total_score?: number | null;
+    pass_mark?: number;
+  },
+) {
+  return apiRequest<unknown>(`/assignments/${encodeURIComponent(assignmentId)}/`, {
+    method: "PATCH",
     body: JSON.stringify(data),
   });
 }
@@ -1471,7 +1411,7 @@ export async function getAssignmentSubmissionDownloadUrl(submissionId: string): 
 
 export async function reviewAssignmentSubmission(
   submissionId: string,
-  data: { score?: number; xp_value?: number },
+  data: { score: number },
 ) {
   return apiRequest<any>(`/assignment-submissions/${encodeURIComponent(submissionId)}/`, {
     method: "PATCH",
