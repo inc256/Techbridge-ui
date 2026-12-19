@@ -337,8 +337,9 @@ export function resolveTutorMedia(value: unknown, folder: "audio" | "pdf" | "ppt
   let decodedFilename = filename;
   try {
     decodedFilename = decodeURIComponent(filename);
-  } catch {}
-    decodedFilename = filename;}
+  } catch {
+    decodedFilename = filename;
+  }
   if (folder === "thumbnails")
     return `${SUPABASE_THUMBNAIL_PREFIX}${encodeURIComponent(decodedFilename)}`;
   return `${SUPABASE_MEDIA_URL}/courses/${folder}/${encodeURIComponent(decodedFilename)}`;
