@@ -16,6 +16,12 @@
     "build:student": "npm run build --workspace @bridge-skills/student",
     "build:tutor": "npm run build --workspace @bridge-skills/tutor",
     "build:admin": "npm run build --workspace @bridge-skills/admin",
+    "cf:create:student": "wrangler pages project create techbridge-ui-student --production-branch main",
+    "cf:create:tutor": "wrangler pages project create techbridge-ui-tutor --production-branch main",
+    "cf:create:admin": "wrangler pages project create techbridge-ui-admin --production-branch main",
+    "deploy:student": "npm run build:student && wrangler pages deploy apps/student/dist --project-name=techbridge-ui-student --branch=main",
+    "deploy:tutor": "npm run build:tutor && wrangler pages deploy apps/tutor/dist --project-name=techbridge-ui-tutor --branch=main",
+    "deploy:admin": "npm run build:admin && wrangler pages deploy apps/admin/dist --project-name=techbridge-ui-admin --branch=main",
     "lint": "eslint .",
     "format": "prettier --write ."
   },

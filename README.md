@@ -26,14 +26,14 @@ npm run dev:tutor
 npm run dev:admin
 ```
 
-The student, tutor, and admin apps proxy `/api` requests to `http://127.0.0.1:8002` during local development. Add the Supabase project URL and anon/publishable key to `apps/student/.env.local` and `apps/tutor/.env.local`:
+The student, tutor, and admin apps proxy `/api` requests to `http://127.0.0.1:8002` during local development. Add the Supabase project URL and anon/publishable key to the app's `.env.local`:
 
 ```env
 VITE_SUPABASE_URL=https://your-project-ref.supabase.co
 VITE_SUPABASE_ANON_KEY=your-anon-or-publishable-key
 ```
 
-Do not use a Supabase service-role key in the browser. On localhost the API base defaults to `/api` and uses the Vite proxy. On deployed Vercel hosts it defaults to `https://tecbridge-backend.vercel.app/api`; set `VITE_API_BASE_URL` to override the API origin.
+Do not use a Supabase service-role key in the browser. On localhost the API base defaults to `/api` and uses the Vite proxy. On deployed hosts it defaults to `https://backend.techbridge.namielusgroup.com/api`; set `VITE_API_BASE_URL` in the Vercel project environment to override it.
 
 Build all apps:
 

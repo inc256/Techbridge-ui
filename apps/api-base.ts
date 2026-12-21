@@ -1,4 +1,4 @@
-const FALLBACK_PRODUCTION_API_BASE = "https://tecbridge-backend.vercel.app/api";
+const FALLBACK_PRODUCTION_API_BASE = "https://backend.techbridge.namielusgroup.com/api";
 
 export function getApiBaseUrl() {
   const configured = import.meta.env?.VITE_API_BASE_URL as string | undefined;

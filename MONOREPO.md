@@ -114,6 +114,32 @@ What they do:
 - `build` builds all workspace apps
 - `build:*` builds a single workspace app
 
+## Deploying to Vercel
+
+Deploy each app as a separate Vercel project connected to this repository. Set the **Root Directory** to the app directory (`apps/student`, `apps/tutor`, or `apps/admin`); each app's `vercel.json` installs dependencies from the workspace root and configures its SPA rewrite. Use Node.js 22 for Vite 8.
+
+Set these variables for both Production and Preview in every app project:
+
+- `VITE_API_BASE_URL=https://backend.techbridge.namielusgroup.com/api`
+- `VITE_SUPABASE_URL`: the Supabase project URL.
+- `VITE_SUPABASE_ANON_KEY`: the Supabase publishable/anon key.
+
+The API base URL has a production fallback, but setting it explicitly ensures all three deployments target the same backend. `VITE_*` values are included in browser assets. Do not put service-role keys or other private credentials in these variables.
+
+## Deploying to Cloudflare Pages
+
+Deploy each app as a separate Pages project connected to this repository. Leave the root directory at the repository root, use the React (Vite) framework preset, and set `NODE_VERSION` to `22`.
+
+| Pages project | Build command | Build output directory |
+| --- | --- | --- |
+| Student | `npm run build:student` | `apps/student/dist` |
+| Tutor | `npm run build:tutor` | `apps/tutor/dist` |
+| Admin | `npm run build:admin` | `apps/admin/dist` |
+
+Cloudflare Pages detects the root `package-lock.json` and installs the workspace dependencies. Set the same `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` variables for both Production and Preview builds.
+
+These are client-side SPAs; Pages serves `index.html` for unmatched paths as long as there is no top-level `404.html` in the build output. No Pages Functions are required for the current frontend builds.
+
 ## Typical Workflow
 
 ### Install dependencies
