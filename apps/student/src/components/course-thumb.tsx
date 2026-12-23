@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { getApiBaseUrl } from "../../../api-base";
 
-const SUPABASE_THUMBNAIL_PREFIX = "https://fsncymdbnxvcmnogzixt.supabase.co/storage/v1/object/public/Course_Thumbnails/courses/thumbnails/";
+const SUPABASE_THUMBNAIL_PREFIX = "https://egnysfimxsjlfxsbtnez.supabase.co/storage/v1/object/public/Course_Thumbnails/courses/thumbnails/";
 const API_BASE = getApiBaseUrl();
 
 export function resolveCourseThumbnail(value?: unknown) {

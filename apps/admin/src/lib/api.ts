@@ -254,8 +254,6 @@ export type AdminXpSetting = {
 
 const API_BASE = getApiBaseUrl();
 const SUPABASE_THUMBNAIL_BUCKET = "Course_Thumbnails";
-const SUPABASE_URL = getSharedSupabaseConfig().url;
-const SUPABASE_ANON_KEY = getSharedSupabaseConfig().anonKey;
 const ADMIN_GET_CACHE_TTL_MS = 15_000;
 const ADMIN_GET_CACHE_MAX_ENTRIES = 50;
 const adminGetCache = new Map<string, { expiresAt: number; value: unknown }>();
@@ -371,10 +369,7 @@ function writeSession(session: any | null, keepSignedIn?: boolean) {
 }
 
 function getSupabaseConfig() {
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-    throw new Error("Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to enable admin sign-in.");
-  }
-  return { url: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY };
+  return getSharedSupabaseConfig();
 }
 
 function normalizeSession(session: SupabaseAuthSession) {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 const SUPABASE_THUMBNAIL_PREFIX =
-  "https://fsncymdbnxvcmnogzixt.supabase.co/storage/v1/object/public/Course_Thumbnails/courses/thumbnails/";
+  "https://egnysfimxsjlfxsbtnez.supabase.co/storage/v1/object/public/Course_Thumbnails/courses/thumbnails/";
 import { getApiBaseUrl } from "../../../api-base";
 
 const API_BASE = getApiBaseUrl();

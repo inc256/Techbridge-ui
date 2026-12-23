@@ -231,11 +231,9 @@ export type TutorProfile = {
 
 const API_BASE = getApiBaseUrl();
 const SUPABASE_MEDIA_URL =
-  "https://xcxuhqghaddopvzhapgw.supabase.co/storage/v1/object/public/media";
+  "https://egnysfimxsjlfxsbtnez.supabase.co/storage/v1/object/public/media";
 const SUPABASE_THUMBNAIL_BUCKET = "Course_Thumbnails";
-const SUPABASE_THUMBNAIL_PREFIX = `https://fsncymdbnxvcmnogzixt.supabase.co/storage/v1/object/public/${SUPABASE_THUMBNAIL_BUCKET}/courses/thumbnails/`;
-const SUPABASE_URL = getSharedSupabaseConfig().url;
-const SUPABASE_ANON_KEY = getSharedSupabaseConfig().anonKey;
+const SUPABASE_THUMBNAIL_PREFIX = `https://egnysfimxsjlfxsbtnez.supabase.co/storage/v1/object/public/${SUPABASE_THUMBNAIL_BUCKET}/courses/thumbnails/`;
 
 type SupabaseAuthUser = {
   id: string;
@@ -264,10 +262,7 @@ function isSupabaseAuthUser(
 }
 
 function getSupabaseConfig() {
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-    throw new Error("Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to enable sign-in.");
-  }
-  return { url: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY };
+  return getSharedSupabaseConfig();
 }
 
 function normalizeSession(session: SupabaseSession) {
