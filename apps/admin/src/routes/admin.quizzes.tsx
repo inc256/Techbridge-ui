@@ -247,8 +247,8 @@ function AdminQuizzes() {
   };
 
   const saveQuiz = async () => {
-    if (!selectedLessonId || !quizForm.title.trim() || !quizForm.objectives.trim()) {
-      setError("Select a lesson and enter a quiz title and objectives.");
+    if (!selectedLessonId || !quizForm.title.trim()) {
+      setError("Select a lesson and enter a quiz title.");
       return;
     }
     const xpValue = Number(quizForm.xp_value);
@@ -559,7 +559,7 @@ function AdminQuizzes() {
             />
           </label>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-            Objectives
+            Objectives (optional)
             <textarea
               value={quizForm.objectives}
               onChange={(event) =>

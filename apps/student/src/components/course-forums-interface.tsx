@@ -9,6 +9,7 @@ import {
   type ForumDiscussion,
   type ForumPost,
 } from "@/lib/api";
+import { CourseThumb } from "./course-thumb";
 import { StudentPageSkeleton } from "./student-page-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -17,7 +18,9 @@ type CourseForumView = {
   courseId: string;
   forumId: string | null;
   title: string;
-  avatarInitials: string;
+  thumbnail: string | null;
+  image: string;
+  color: string;
   updatedAt: string;
   previewAuthor: string;
   preview: string;
@@ -27,6 +30,10 @@ type CourseForumView = {
 export type ForumCourseReference = {
   id: string;
   title: string;
+  thumbnail?: string | null;
+  profilePicture?: string | null;
+  image?: string;
+  color?: string;
 };
 
 type CourseForumsInterfaceProps = {
@@ -50,18 +57,6 @@ function formatForumDate(value?: string) {
   return Number.isNaN(date.getTime())
     ? "Recently"
     : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
-function getInitials(value: string) {
-  return (
-    value
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0])
-      .join("")
-      .toUpperCase() || "TB"
-  );
 }
 
 function getPostAuthor(post: ForumPost) {
@@ -124,7 +119,9 @@ export function CourseForumsInterface({
                 courseId: course.id,
                 forumId: forum === null ? null : forum.id,
                 title: course.title,
-                avatarInitials: getInitials(course.title),
+                thumbnail: course.thumbnail ?? course.profilePicture ?? null,
+                image: course.image ?? "default",
+                color: course.color ?? "#15803d",
                 updatedAt: formatForumDate(latestDiscussion?.updated_at),
                 previewAuthor: latestDiscussion?.title ?? (forum ? "Course forum" : "Course"),
                 preview: latestDiscussion
@@ -358,8 +355,14 @@ export function CourseForumsInterface({
                     selectedForum?.id === forum.id ? "bg-[#166534]/5" : "bg-card"
                   }`}
                 >
-                  <span className="mr-3 grid h-11 w-11 shrink-0 place-items-center rounded-full bg-secondary text-xs font-semibold text-[#166534] dark:text-emerald-300 sm:mr-4 sm:h-[50px] sm:w-[50px]">
-                    {forum.avatarInitials}
+                  <span className="mr-3 grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full bg-secondary text-xs font-semibold text-[#166534] dark:text-emerald-300 sm:mr-4 sm:h-[50px] sm:w-[50px]">
+                    <CourseThumb
+                      variant={forum.image}
+                      color={forum.color}
+                      thumbnail={forum.thumbnail}
+                      title={`${forum.title} forum`}
+                      className="h-full w-full"
+                    />
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="mb-1 flex items-center justify-between gap-2">
@@ -395,8 +398,14 @@ export function CourseForumsInterface({
                 >
                   <ArrowLeft className="h-5 w-5" aria-hidden="true" />
                 </button>
-                <div className="mb-3 grid h-16 w-16 place-items-center rounded-full border-[3px] border-emerald-300/60 bg-white/10 text-lg font-semibold text-white sm:mb-4 sm:h-[90px] sm:w-[90px] sm:text-xl">
-                  {selectedForum.avatarInitials}
+                <div className="mb-3 h-16 w-16 overflow-hidden rounded-full border-[3px] border-emerald-300/60 bg-white/10 sm:mb-4 sm:h-[90px] sm:w-[90px]">
+                  <CourseThumb
+                    variant={selectedForum.image}
+                    color={selectedForum.color}
+                    thumbnail={selectedForum.thumbnail}
+                    title={`${selectedForum.title} forum`}
+                    className="h-full w-full"
+                  />
                 </div>
                 <h1 className="text-xl font-semibold tracking-wide sm:text-[26px]">
                   {selectedForum.title}

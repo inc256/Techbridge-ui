@@ -14,7 +14,16 @@ export const Route = createFileRoute("/student/forum/")({
 async function getStudentForumCourses(): Promise<ForumCourseReference[]> {
   const enrollments = await getMyEnrollments();
   return enrollments.flatMap((enrollment) =>
-    enrollment.course ? [{ id: enrollment.course.id, title: enrollment.course.title }] : [],
+    enrollment.course
+      ? [{
+          id: enrollment.course.id,
+          title: enrollment.course.title,
+          thumbnail: enrollment.course.thumbnail,
+          profilePicture: enrollment.course.instructorAvatar,
+          image: enrollment.course.image,
+          color: enrollment.course.color,
+        }]
+      : [],
   );
 }
 

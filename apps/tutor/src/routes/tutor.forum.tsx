@@ -13,7 +13,13 @@ export const Route = createFileRoute("/tutor/forum")({
 
 async function getTutorForumCourses(): Promise<ForumCourseReference[]> {
   const courses = await getTutorCourses();
-  return courses.map(({ id, title }) => ({ id, title }));
+  return courses.map(({ id, title, thumbnail, image, color }) => ({
+    id,
+    title,
+    thumbnail,
+    image,
+    color,
+  }));
 }
 
 function TutorCourseForums() {

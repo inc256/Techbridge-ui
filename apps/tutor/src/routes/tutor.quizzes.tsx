@@ -438,11 +438,10 @@ function TutorQuizzes() {
             </label>
           </div>
           <label className="block text-sm font-medium text-gray-700">
-            Objectives / instructions
+            Objectives / instructions (optional)
             <textarea
               value={objectives}
               onChange={(event) => setObjectives(event.currentTarget.value)}
-              required
               rows={2}
               className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
             />
