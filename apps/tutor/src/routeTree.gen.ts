@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as TutorRouteImport } from './routes/tutor'
+import { Route as VerifyEmailRouteImport } from './routes/verify-email'
 import { Route as TutorIndexRouteImport } from './routes/tutor.index'
 import { Route as TutorAnalyticsRouteImport } from './routes/tutor.analytics'
 import { Route as TutorAssignmentsRouteImport } from './routes/tutor.assignments'
@@ -21,6 +22,7 @@ import { Route as TutorDashboardRouteImport } from './routes/tutor.dashboard'
 import { Route as TutorForumRouteImport } from './routes/tutor.forum'
 import { Route as TutorLearningRouteImport } from './routes/tutor.learning'
 import { Route as TutorMessagesRouteImport } from './routes/tutor.messages'
+import { Route as TutorPayoutsRouteImport } from './routes/tutor.payouts'
 import { Route as TutorQuizzesRouteImport } from './routes/tutor.quizzes'
 import { Route as TutorSettingsRouteImport } from './routes/tutor.settings'
 import { Route as TutorStudentsRouteImport } from './routes/tutor.students'
@@ -37,6 +39,11 @@ const IndexRoute = IndexRouteImport.update({
 const TutorRoute = TutorRouteImport.update({
   id: '/tutor',
   path: '/tutor',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VerifyEmailRoute = VerifyEmailRouteImport.update({
+  id: '/verify-email',
+  path: '/verify-email',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TutorIndexRoute = TutorIndexRouteImport.update({
@@ -89,6 +96,11 @@ const TutorMessagesRoute = TutorMessagesRouteImport.update({
   path: '/messages',
   getParentRoute: () => TutorRoute,
 } as any)
+const TutorPayoutsRoute = TutorPayoutsRouteImport.update({
+  id: '/payouts',
+  path: '/payouts',
+  getParentRoute: () => TutorRoute,
+} as any)
 const TutorQuizzesRoute = TutorQuizzesRouteImport.update({
   id: '/quizzes',
   path: '/quizzes',
@@ -128,6 +140,7 @@ const TutorLearningCourseSlugRoute = TutorLearningCourseSlugRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/tutor': typeof TutorRouteWithChildren
+  '/verify-email': typeof VerifyEmailRoute
   '/tutor/analytics': typeof TutorAnalyticsRoute
   '/tutor/assignments': typeof TutorAssignmentsRoute
   '/tutor/builder': typeof TutorBuilderRoute
@@ -137,6 +150,7 @@ export interface FileRoutesByFullPath {
   '/tutor/forum': typeof TutorForumRouteWithChildren
   '/tutor/learning': typeof TutorLearningRouteWithChildren
   '/tutor/messages': typeof TutorMessagesRoute
+  '/tutor/payouts': typeof TutorPayoutsRoute
   '/tutor/quizzes': typeof TutorQuizzesRoute
   '/tutor/settings': typeof TutorSettingsRoute
   '/tutor/students': typeof TutorStudentsRoute
@@ -148,6 +162,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/verify-email': typeof VerifyEmailRoute
   '/tutor/analytics': typeof TutorAnalyticsRoute
   '/tutor/assignments': typeof TutorAssignmentsRoute
   '/tutor/builder': typeof TutorBuilderRoute
@@ -156,6 +171,7 @@ export interface FileRoutesByTo {
   '/tutor/dashboard': typeof TutorDashboardRoute
   '/tutor/forum': typeof TutorForumRouteWithChildren
   '/tutor/messages': typeof TutorMessagesRoute
+  '/tutor/payouts': typeof TutorPayoutsRoute
   '/tutor/quizzes': typeof TutorQuizzesRoute
   '/tutor/settings': typeof TutorSettingsRoute
   '/tutor/students': typeof TutorStudentsRoute
@@ -169,6 +185,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/tutor': typeof TutorRouteWithChildren
+  '/verify-email': typeof VerifyEmailRoute
   '/tutor/analytics': typeof TutorAnalyticsRoute
   '/tutor/assignments': typeof TutorAssignmentsRoute
   '/tutor/builder': typeof TutorBuilderRoute
@@ -178,6 +195,7 @@ export interface FileRoutesById {
   '/tutor/forum': typeof TutorForumRouteWithChildren
   '/tutor/learning': typeof TutorLearningRouteWithChildren
   '/tutor/messages': typeof TutorMessagesRoute
+  '/tutor/payouts': typeof TutorPayoutsRoute
   '/tutor/quizzes': typeof TutorQuizzesRoute
   '/tutor/settings': typeof TutorSettingsRoute
   '/tutor/students': typeof TutorStudentsRoute
@@ -192,6 +210,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/tutor'
+    | '/verify-email'
     | '/tutor/analytics'
     | '/tutor/assignments'
     | '/tutor/builder'
@@ -201,6 +220,7 @@ export interface FileRouteTypes {
     | '/tutor/forum'
     | '/tutor/learning'
     | '/tutor/messages'
+    | '/tutor/payouts'
     | '/tutor/quizzes'
     | '/tutor/settings'
     | '/tutor/students'
@@ -212,6 +232,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/verify-email'
     | '/tutor/analytics'
     | '/tutor/assignments'
     | '/tutor/builder'
@@ -220,6 +241,7 @@ export interface FileRouteTypes {
     | '/tutor/dashboard'
     | '/tutor/forum'
     | '/tutor/messages'
+    | '/tutor/payouts'
     | '/tutor/quizzes'
     | '/tutor/settings'
     | '/tutor/students'
@@ -232,6 +254,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/tutor'
+    | '/verify-email'
     | '/tutor/analytics'
     | '/tutor/assignments'
     | '/tutor/builder'
@@ -241,6 +264,7 @@ export interface FileRouteTypes {
     | '/tutor/forum'
     | '/tutor/learning'
     | '/tutor/messages'
+    | '/tutor/payouts'
     | '/tutor/quizzes'
     | '/tutor/settings'
     | '/tutor/students'
@@ -254,6 +278,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   TutorRoute: typeof TutorRouteWithChildren
+  VerifyEmailRoute: typeof VerifyEmailRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -270,6 +295,13 @@ declare module '@tanstack/react-router' {
       path: '/tutor'
       fullPath: '/tutor'
       preLoaderRoute: typeof TutorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/verify-email': {
+      id: '/verify-email'
+      path: '/verify-email'
+      fullPath: '/verify-email'
+      preLoaderRoute: typeof VerifyEmailRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tutor/': {
@@ -340,6 +372,13 @@ declare module '@tanstack/react-router' {
       path: '/messages'
       fullPath: '/tutor/messages'
       preLoaderRoute: typeof TutorMessagesRouteImport
+      parentRoute: typeof TutorRoute
+    }
+    '/tutor/payouts': {
+      id: '/tutor/payouts'
+      path: '/payouts'
+      fullPath: '/tutor/payouts'
+      preLoaderRoute: typeof TutorPayoutsRouteImport
       parentRoute: typeof TutorRoute
     }
     '/tutor/quizzes': {
@@ -432,6 +471,7 @@ interface TutorRouteChildren {
   TutorForumRoute: typeof TutorForumRouteWithChildren
   TutorLearningRoute: typeof TutorLearningRouteWithChildren
   TutorMessagesRoute: typeof TutorMessagesRoute
+  TutorPayoutsRoute: typeof TutorPayoutsRoute
   TutorQuizzesRoute: typeof TutorQuizzesRoute
   TutorSettingsRoute: typeof TutorSettingsRoute
   TutorStudentsRoute: typeof TutorStudentsRoute
@@ -448,6 +488,7 @@ const TutorRouteChildren: TutorRouteChildren = {
   TutorForumRoute: TutorForumRouteWithChildren,
   TutorLearningRoute: TutorLearningRouteWithChildren,
   TutorMessagesRoute: TutorMessagesRoute,
+  TutorPayoutsRoute: TutorPayoutsRoute,
   TutorQuizzesRoute: TutorQuizzesRoute,
   TutorSettingsRoute: TutorSettingsRoute,
   TutorStudentsRoute: TutorStudentsRoute,
@@ -459,6 +500,7 @@ const TutorRouteWithChildren = TutorRoute._addFileChildren(TutorRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   TutorRoute: TutorRouteWithChildren,
+  VerifyEmailRoute: VerifyEmailRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

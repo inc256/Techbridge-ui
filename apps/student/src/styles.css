@@ -3,6 +3,8 @@
 @import "tw-animate-css";
 @import "../../auth-page.css";
 @import "../../portal-sidebar.css";
+@import "../../lms-ui.css";
+@import "../../settings-ui.css";
 
 @custom-variant dark (&:is(.dark *));
 

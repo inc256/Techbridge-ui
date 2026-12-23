@@ -1,0 +1,145 @@
+.professional-settings {
+  --settings-accent: var(--color-primary);
+  color: var(--color-foreground);
+}
+
+.professional-settings > header,
+.professional-settings > div:first-of-type:not(.absolute) {
+  position: relative;
+  z-index: 1;
+}
+
+.professional-settings h1,
+.professional-settings h2,
+.professional-settings h3 {
+  letter-spacing: -0.025em;
+}
+
+.professional-settings section[class*="border"],
+.professional-settings div[class*="bg-white"][class*="border"],
+.professional-settings div[class*="bg-card"][class*="border"] {
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(16, 42, 67, 0.03), 0 8px 24px rgba(16, 42, 67, 0.045);
+}
+
+.professional-settings section[class*="border"]:hover,
+.professional-settings div[class*="bg-white"][class*="border"]:hover,
+.professional-settings div[class*="bg-card"][class*="border"]:hover {
+  border-color: color-mix(in srgb, var(--settings-accent) 18%, var(--color-border));
+}
+
+.professional-settings input:not([type="checkbox"]):not([type="file"]),
+.professional-settings textarea,
+.professional-settings select {
+  min-height: 42px;
+  border-radius: 9px;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    background-color 160ms ease;
+}
+
+.professional-settings input:not([type="checkbox"]):not([type="file"]):focus,
+.professional-settings textarea:focus,
+.professional-settings select:focus {
+  border-color: var(--settings-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--settings-accent) 12%, transparent);
+  outline: none;
+}
+
+.professional-settings button {
+  transition:
+    color 160ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.professional-settings button:not(:disabled):active {
+  transform: scale(0.985);
+}
+
+.professional-settings [role="alert"],
+.professional-settings [role="status"] {
+  border-radius: 10px;
+}
+
+.professional-settings dl {
+  margin: 0;
+}
+
+/* Consistent settings navigation */
+.professional-settings button[class*="rounded-lg"][class*="px-3"],
+.professional-settings button[class*="rounded-xl"][class*="px-3"],
+.professional-settings a[class*="rounded-lg"][class*="px-3"] {
+  outline: none;
+}
+
+/* Student settings */
+.professional-settings .sm\:hidden + div,
+.professional-settings .sm\:hidden + div:empty {
+  display: none;
+}
+
+/* Admin settings */
+.professional-settings .lg\:w-56 {
+  border-right: 1px solid transparent;
+}
+
+.professional-settings .lg\:w-56 [class*="space-y-1"] > button {
+  min-height: 42px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  font-weight: 600;
+}
+
+.professional-settings .lg\:w-56 [class*="space-y-1"] > button:hover {
+  border-color: var(--color-border);
+  background: var(--color-secondary);
+}
+
+.professional-settings .lg\:w-56 [class*="space-y-1"] > button.bg-blue-600,
+.professional-settings .lg\:w-56 [class*="space-y-1"] > button[class*="bg-primary"] {
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--settings-accent) 18%, transparent);
+}
+
+/* Tutor profile settings */
+.professional-settings > main > section:first-of-type {
+  overflow: visible;
+}
+
+.professional-settings input[type="file"] {
+  cursor: pointer;
+}
+
+.professional-settings input[type="file"]::file-selector-button {
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+@media (min-width: 1024px) {
+  .professional-settings .lg\:w-56 {
+    position: sticky;
+    top: 88px;
+    align-self: flex-start;
+  }
+}
+
+@media (max-width: 639px) {
+  .professional-settings section[class*="border"],
+  .professional-settings div[class*="bg-white"][class*="border"],
+  .professional-settings div[class*="bg-card"][class*="border"] {
+    border-radius: 12px;
+  }
+}
+
+.dark .professional-settings section[class*="border"],
+.dark .professional-settings div[class*="bg-white"][class*="border"],
+.dark .professional-settings div[class*="bg-card"][class*="border"] {
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+}

@@ -11,6 +11,11 @@ import {
 } from "../../../error-messages";
 import { getSupabaseConfig as getSharedSupabaseConfig } from "../../../supabase-config";
 import type { CertificateTemplateId } from "../../../student/src/lib/certificate-designs";
+import {
+  getConfirmationRedirectUrl,
+  resendSignupConfirmation,
+  verifySignupConfirmation,
+} from "../../../supabase-email-confirmation";
 
 export type Course = {
   id: string;
@@ -717,17 +722,32 @@ export async function register(payload: {
     throw new Error("Email, password, first name, and second name are required.");
   }
 
-  const data = await supabaseAuthRequest<SupabaseSignUpResponse | SupabaseAuthUser>("/signup", {
-    email,
-    password: payload.password,
-    data: {
-      first_name: firstName,
-      second_name: secondName,
-      role: "Tutor",
+  const redirectTo = encodeURIComponent(getConfirmationRedirectUrl());
+  const data = await supabaseAuthRequest<SupabaseSignUpResponse | SupabaseAuthUser>(
+    `/signup?redirect_to=${redirectTo}`,
+    {
+      email,
+      password: payload.password,
+      data: {
+        first_name: firstName,
+        second_name: secondName,
+        role: "Tutor",
+      },
     },
-  });
+  );
 
   return isSupabaseAuthUser(data) ? { user: data } : data;
+}
+
+export async function completeSignupEmailConfirmation(hash: string, search: string) {
+  const confirmedSession = await verifySignupConfirmation(hash, search);
+  const session = normalizeSession(confirmedSession);
+  writeSession(session, true);
+  return session;
+}
+
+export function resendSignupEmail(email: string) {
+  return resendSignupConfirmation(email);
 }
 
 // Rest of your api.ts functions remain the same...
@@ -1663,5 +1683,35 @@ export async function updateTutorLesson(lessonId: string, data: Record<string, a
 export async function deleteTutorLesson(lessonId: string) {
   return await apiRequest<void>(`/lessons/${encodeURIComponent(lessonId)}/`, {
     method: "DELETE",
+  });
+}
+
+export type TutorPaymentDestination = {
+  configured: boolean;
+  settlement_method: "merchant" | "mobile_money" | "bank" | null;
+  masked_last_four: string | null;
+};
+
+export async function getTutorPaymentDestination() {
+  return apiRequest<{ destination: TutorPaymentDestination }>("/tutor/payment-destination/");
+}
+
+export async function saveTutorPaymentDestination(
+  payload:
+    | { settlement_method: "merchant"; merchant_account_no: string }
+    | { settlement_method: "mobile_money"; phone_number: string }
+    | {
+        settlement_method: "bank";
+        bank_code: string;
+        account_number: string;
+        account_name: string;
+      },
+) {
+  return apiRequest<{
+    destination: TutorPaymentDestination;
+    cleanup_pending: boolean;
+  }>("/tutor/payment-destination/", {
+    method: "PUT",
+    body: JSON.stringify(payload),
   });
 }

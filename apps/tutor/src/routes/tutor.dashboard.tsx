@@ -186,10 +186,10 @@ export function TutorDashboard() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1200px] px-1 pb-24 sm:px-2 lg:pb-8">
+    <div className="tutor-dashboard mx-auto w-full max-w-[1200px] px-1 pb-24 sm:px-2 lg:pb-8">
       <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
         <div>
-          <h1 className="font-[Georgia,'Times_New_Roman',serif] text-[1.8rem] font-bold leading-[1.2] text-[#1a4d2e] dark:text-[#a7d8ae] sm:text-[2.375rem]">
+          <h1 className="text-[1.8rem] font-bold leading-[1.2] text-[#1a4d2e] dark:text-[#a7d8ae] sm:text-[2.375rem]">
             {greeting}, {user?.first_name ?? user?.full_name?.split(" ")[0] ?? "Tutor"}
           </h1>
           <p className="mt-2 text-xs font-semibold leading-[1.4] text-foreground sm:text-base">

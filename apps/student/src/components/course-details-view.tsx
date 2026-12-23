@@ -14,6 +14,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { CourseThumb } from "./course-thumb";
 import { jsPDF } from "jspdf";
 import {
+  getPaymentStatus,
+  initiatePayment,
   getLocalWishlistCourses,
   toggleLocalWishlist,
   type Course,
@@ -115,12 +117,22 @@ export function CourseDetailsView({
   const [enrolling, setEnrolling] = useState(false);
   const [enrollmentError, setEnrollmentError] = useState<string | null>(null);
   const [enrollmentMessage, setEnrollmentMessage] = useState<string | null>(null);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "card">("mobile_money");
+  const [phoneNumber, setPhoneNumber] = useState("");
+  const [payerEmail, setPayerEmail] = useState("");
+  const [paymentReference, setPaymentReference] = useState<string | null>(null);
+  const [paymentStatus, setPaymentStatus] = useState<string | null>(null);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [paymentLoading, setPaymentLoading] = useState(false);
   const [isBookmarked, setIsBookmarked] = useState(() =>
     getLocalWishlistCourses().some((item) => item.slug === course.slug),
   );
   const [bookmarking, setBookmarking] = useState(false);
   const [bookmarkError, setBookmarkError] = useState<string | null>(null);
   const raw = (course.raw ?? {}) as Record<string, any>;
+  const courseAmount = Number(raw.price ?? 0);
+  const isPaidCourse = Number.isFinite(courseAmount) && courseAmount > 0;
 
   useEffect(() => {
     setModules(initialModules);
@@ -298,6 +310,13 @@ export function CourseDetailsView({
 
   async function handleAccessCourse() {
     if (enrolled) return;
+    if (isPaidCourse) {
+      setPaymentError(null);
+      setPaymentReference(null);
+      setPaymentStatus(null);
+      setCheckoutOpen(true);
+      return;
+    }
     setEnrolling(true);
     setEnrollmentError(null);
     setEnrollmentMessage(null);
@@ -311,6 +330,56 @@ export function CourseDetailsView({
       );
     } finally {
       setEnrolling(false);
+    }
+  }
+
+  async function startPayment() {
+    setPaymentLoading(true);
+    setPaymentError(null);
+    try {
+      const result = await initiatePayment("makypay", {
+        course_id: course.id,
+        method: paymentMethod,
+        ...(paymentMethod === "mobile_money"
+          ? { phone_number: phoneNumber.trim() }
+          : { email: payerEmail.trim() }),
+      });
+      const payment = result?.payment;
+      if (typeof payment?.reference !== "string") {
+        throw new Error("The payment service did not return a payment reference.");
+      }
+      if (typeof result.redirect_url === "string" && result.redirect_url) {
+        window.location.assign(result.redirect_url);
+        return;
+      }
+      setPaymentReference(payment.reference);
+      setPaymentStatus(String(payment.status ?? "pending"));
+    } catch (cause) {
+      setPaymentError(
+        cause instanceof Error ? cause.message : "Could not start the course payment.",
+      );
+    } finally {
+      setPaymentLoading(false);
+    }
+  }
+
+  async function checkPaymentStatus() {
+    if (!paymentReference) return;
+    setPaymentLoading(true);
+    setPaymentError(null);
+    try {
+      const result = await getPaymentStatus(paymentReference);
+      const status = String(result?.payment?.status ?? "pending");
+      setPaymentStatus(status);
+      if (status === "completed") {
+        setEnrolled(true);
+        setCheckoutOpen(false);
+        setEnrollmentMessage("Payment confirmed. You can start learning now.");
+      }
+    } catch (cause) {
+      setPaymentError(cause instanceof Error ? cause.message : "Could not check payment status.");
+    } finally {
+      setPaymentLoading(false);
     }
   }
 
@@ -854,7 +923,9 @@ export function CourseDetailsView({
                   ? "Checking..."
                   : enrolling
                     ? "Processing..."
-                    : "Enroll and start"}
+                    : isPaidCourse
+                      ? "Buy course"
+                      : "Enroll and start"}
               </button>
             )}
             {enrollmentError && <p className="mt-3 text-xs text-destructive">{enrollmentError}</p>}
@@ -908,6 +979,150 @@ export function CourseDetailsView({
           </div>
         </aside>
       </div>
+      {checkoutOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="course-checkout-title"
+            className="w-full max-w-lg space-y-5 rounded-2xl border border-border bg-card p-5 shadow-xl sm:p-7"
+          >
+            <div>
+              <h2 id="course-checkout-title" className="text-xl font-semibold">
+                Buy {course.title}
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Course price: {course.price}. MakyPay’s collection fee is added to the customer
+                charge.
+              </p>
+            </div>
+
+            {paymentError && (
+              <p
+                role="alert"
+                className="rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive"
+              >
+                {paymentError}
+              </p>
+            )}
+
+            {paymentReference ? (
+              <div className="space-y-3">
+                <p role="status" className="text-sm">
+                  Payment status: <strong className="capitalize">{paymentStatus}</strong>
+                </p>
+                {paymentStatus !== "completed" && (
+                  <p className="text-sm text-muted-foreground">
+                    Complete the payment prompt sent by MakyPay, then check the status here.
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={() => void checkPaymentStatus()}
+                    disabled={paymentLoading}
+                    className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-60"
+                  >
+                    {paymentLoading ? "Checking…" : "Check payment"}
+                  </button>
+                  <a
+                    href="/student/payments"
+                    className="rounded-xl border border-border px-4 py-2.5 text-sm font-medium hover:bg-muted"
+                  >
+                    Payment history
+                  </a>
+                  {paymentStatus !== "completed" && (
+                    <button
+                      type="button"
+                      onClick={() => setCheckoutOpen(false)}
+                      className="rounded-xl border border-border px-4 py-2.5 text-sm font-medium hover:bg-muted"
+                    >
+                      Close
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <>
+                <fieldset className="space-y-2">
+                  <legend className="text-sm font-medium">Payment method</legend>
+                  <label className="flex items-center gap-2 rounded-xl border border-border p-3 text-sm">
+                    <input
+                      type="radio"
+                      name="makypay-method"
+                      value="mobile_money"
+                      checked={paymentMethod === "mobile_money"}
+                      onChange={() => setPaymentMethod("mobile_money")}
+                    />
+                    Mobile Money (MTN or Airtel)
+                  </label>
+                  <label className="flex items-center gap-2 rounded-xl border border-border p-3 text-sm">
+                    <input
+                      type="radio"
+                      name="makypay-method"
+                      value="card"
+                      checked={paymentMethod === "card"}
+                      onChange={() => setPaymentMethod("card")}
+                    />
+                    Card (Visa or Mastercard)
+                  </label>
+                </fieldset>
+
+                {paymentMethod === "mobile_money" ? (
+                  <label className="block space-y-2 text-sm font-medium">
+                    Uganda mobile number
+                    <input
+                      type="tel"
+                      autoComplete="tel"
+                      required
+                      value={phoneNumber}
+                      onChange={(event) => setPhoneNumber(event.target.value)}
+                      placeholder="+256 7XX XXX XXX"
+                      className="w-full rounded-xl border border-border bg-background px-3 py-2.5 font-normal outline-none focus:ring-2 focus:ring-primary/40"
+                    />
+                  </label>
+                ) : (
+                  <label className="block space-y-2 text-sm font-medium">
+                    Email for secure card checkout
+                    <input
+                      type="email"
+                      autoComplete="email"
+                      required
+                      value={payerEmail}
+                      onChange={(event) => setPayerEmail(event.target.value)}
+                      placeholder="you@example.com"
+                      className="w-full rounded-xl border border-border bg-background px-3 py-2.5 font-normal outline-none focus:ring-2 focus:ring-primary/40"
+                    />
+                  </label>
+                )}
+
+                <div className="flex flex-wrap justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setCheckoutOpen(false)}
+                    disabled={paymentLoading}
+                    className="rounded-xl border border-border px-4 py-2.5 text-sm font-medium hover:bg-muted disabled:opacity-60"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void startPayment()}
+                    disabled={
+                      paymentLoading ||
+                      (paymentMethod === "mobile_money" && !phoneNumber.trim()) ||
+                      (paymentMethod === "card" && !payerEmail.trim())
+                    }
+                    className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {paymentLoading ? "Starting…" : "Continue to payment"}
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }

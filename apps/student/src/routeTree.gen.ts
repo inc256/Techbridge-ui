@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as StudentRouteImport } from './routes/student'
+import { Route as VerifyEmailRouteImport } from './routes/verify-email'
 import { Route as StudentIndexRouteImport } from './routes/student.index'
 import { Route as StudentAchievementsRouteImport } from './routes/student.achievements'
 import { Route as StudentAssignmentsRouteImport } from './routes/student.assignments'
@@ -41,6 +42,11 @@ const IndexRoute = IndexRouteImport.update({
 const StudentRoute = StudentRouteImport.update({
   id: '/student',
   path: '/student',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VerifyEmailRoute = VerifyEmailRouteImport.update({
+  id: '/verify-email',
+  path: '/verify-email',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StudentIndexRoute = StudentIndexRouteImport.update({
@@ -153,6 +159,7 @@ const StudentStudySlugRoute = StudentStudySlugRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/student': typeof StudentRouteWithChildren
+  '/verify-email': typeof VerifyEmailRoute
   '/student/achievements': typeof StudentAchievementsRoute
   '/student/assignments': typeof StudentAssignmentsRoute
   '/student/blog': typeof StudentBlogRoute
@@ -177,6 +184,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/verify-email': typeof VerifyEmailRoute
   '/student/achievements': typeof StudentAchievementsRoute
   '/student/assignments': typeof StudentAssignmentsRoute
   '/student/blog': typeof StudentBlogRoute
@@ -202,6 +210,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/student': typeof StudentRouteWithChildren
+  '/verify-email': typeof VerifyEmailRoute
   '/student/achievements': typeof StudentAchievementsRoute
   '/student/assignments': typeof StudentAssignmentsRoute
   '/student/blog': typeof StudentBlogRoute
@@ -229,6 +238,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/student'
+    | '/verify-email'
     | '/student/achievements'
     | '/student/assignments'
     | '/student/blog'
@@ -253,6 +263,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/verify-email'
     | '/student/achievements'
     | '/student/assignments'
     | '/student/blog'
@@ -277,6 +288,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/student'
+    | '/verify-email'
     | '/student/achievements'
     | '/student/assignments'
     | '/student/blog'
@@ -303,6 +315,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   StudentRoute: typeof StudentRouteWithChildren
+  VerifyEmailRoute: typeof VerifyEmailRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -319,6 +332,13 @@ declare module '@tanstack/react-router' {
       path: '/student'
       fullPath: '/student'
       preLoaderRoute: typeof StudentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/verify-email': {
+      id: '/verify-email'
+      path: '/verify-email'
+      fullPath: '/verify-email'
+      preLoaderRoute: typeof VerifyEmailRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/student/': {
@@ -535,6 +555,7 @@ const StudentRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   StudentRoute: StudentRouteWithChildren,
+  VerifyEmailRoute: VerifyEmailRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

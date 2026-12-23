@@ -13,7 +13,6 @@ import {
   ChevronUp,
   LayoutDashboard,
   BookOpen,
-  GraduationCap,
   Users,
   ClipboardList,
   HelpCircle,
@@ -288,12 +287,11 @@ export function PortalShell({
             >
               {accent !== "student" && (
                 <div className="flex items-center gap-2">
-                  <div className={`rounded-xl ${accentStyle.iconBg} p-1.5`}>
-                    <GraduationCap className="h-5 w-5" />
-                  </div>
-                  <span className="text-sm font-bold text-gray-900 dark:text-white">
-                    TechBridge
-                  </span>
+                  <img
+                    src="/techbridge-logo.png"
+                    alt="TechBridge Skills Hub"
+                    className="h-10 w-auto"
+                  />
                   <span
                     className={`text-[10px] font-medium ${accentStyle.text} ${accentStyle.bg} px-2 py-0.5 rounded-full`}
                   >
@@ -425,9 +423,11 @@ export function PortalShell({
             <div
               className={`flex items-center ${desktopNavCollapsed ? "justify-center" : "gap-2"}`}
             >
-              <div className={`rounded-xl ${accentStyle.iconBg} p-2`}>
-                <GraduationCap className="h-6 w-6" />
-              </div>
+              <img
+                src="/techbridge-logo.png"
+                alt="TechBridge Skills Hub"
+                className={desktopNavCollapsed ? "h-9 w-9 object-contain" : "h-10 max-w-[190px] w-auto object-contain"}
+              />
               {!desktopNavCollapsed && (
                 <div>
                   <span className="text-sm font-bold text-gray-900 dark:text-white">

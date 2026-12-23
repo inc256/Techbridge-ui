@@ -33,6 +33,7 @@ import {
   Cloud,
   Lock,
   UserCog,
+  CreditCard,
 } from "lucide-react";
 import { PortalShell } from "@/components/portal-shell";
 import { AdminAuthPage } from "@/components/admin-auth-page";
@@ -87,6 +88,7 @@ const NAV_SECTIONS = [
     label: "Platform",
     items: [
       { label: "Reports", to: "/admin/reports", icon: <BarChart3 className="h-4 w-4" /> },
+      { label: "Payments", to: "/admin/payments", icon: <CreditCard className="h-4 w-4" /> },
     ]
   },
   {

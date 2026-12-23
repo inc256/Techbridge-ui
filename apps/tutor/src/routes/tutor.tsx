@@ -10,6 +10,7 @@ import {
   PlusSquare,
   Settings,
   Users,
+  Wallet,
 } from "lucide-react";
 import { PortalShell } from "@/components/portal-shell";
 import { TutorAuthPage } from "@/components/tutor-auth-page";
@@ -57,6 +58,7 @@ const NAV_SECTIONS = [
     label: "",
     items: [
       { label: "Certificates", to: "/tutor/certificates", icon: <Award className="h-4 w-4" /> },
+      { label: "Course payouts", to: "/tutor/payouts", icon: <Wallet className="h-4 w-4" /> },
       { label: "Settings", to: "/tutor/settings", icon: <Settings className="h-4 w-4" /> },
     ],
   },

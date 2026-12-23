@@ -117,7 +117,7 @@ function TutorSettings() {
   }
 
   return (
-    <div className="-mx-3 -mt-4 min-h-[calc(100vh-4rem)] bg-white pb-8 dark:bg-background sm:-mx-6 sm:-mt-6 lg:-mx-8 lg:-mt-8">
+    <div className="professional-settings -mx-3 -mt-4 min-h-[calc(100vh-4rem)] bg-white pb-8 dark:bg-background sm:-mx-6 sm:-mt-6 lg:-mx-8 lg:-mt-8">
       <div
         className="absolute left-0 right-0 top-0 h-[200px] bg-[#166534] dark:bg-[#111b16] sm:h-[220px]"
         aria-hidden="true"

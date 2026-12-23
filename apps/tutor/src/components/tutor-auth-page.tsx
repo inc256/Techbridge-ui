@@ -1,7 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { AlertCircle } from "lucide-react";
 import { useState } from "react";
-import { register } from "@/lib/api";
+import { register, resendSignupEmail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { getUserFacingErrorMessage } from "../../../error-messages";
 
@@ -14,6 +14,7 @@ export function TutorAuthPage() {
   const [secondName, setSecondName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isRegistering, setIsRegistering] = useState(false);
@@ -37,10 +38,17 @@ export function TutorAuthPage() {
           first_name: firstName,
           second_name: secondName,
         });
-        if (!registration?.user) throw new Error("The authentication service did not return a registered user.");
-        setNotice(registration.access_token
-          ? "Tutor account created. You can now sign in."
-          : "Tutor sign-up received. Confirm your email, then sign in here.");
+        if (!registration?.user) {
+          throw new Error("The authentication service did not return a registered user.");
+        }
+        if (registration.access_token) {
+          setNotice("Tutor account created. You can now sign in.");
+        } else {
+          setConfirmationEmail(email.trim());
+          setNotice(
+            "Check your inbox for a link to verify your email and activate your Tutor account.",
+          );
+        }
         setPassword("");
         setIsRegistering(false);
         return;
@@ -61,6 +69,26 @@ export function TutorAuthPage() {
           isRegistering
             ? "We couldn't create your account. Please try again."
             : "We couldn't sign you in. Check your details and try again.",
+        ),
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function resendVerificationEmail() {
+    if (!confirmationEmail) return;
+    setLoading(true);
+    setError(null);
+    try {
+      await resendSignupEmail(confirmationEmail);
+      setNotice(`A new verification link has been sent to ${confirmationEmail}.`);
+    } catch (cause: unknown) {
+      setError(
+        getUserFacingErrorMessage(
+          cause,
+          0,
+          "We couldn't resend the verification email. Please try again.",
         ),
       );
     } finally {
@@ -95,6 +123,11 @@ export function TutorAuthPage() {
 
       <section className="auth-form-section">
         <div className="auth-content">
+          <img
+            className="auth-brand-logo"
+            src="/techbridge-logo.png"
+            alt="TechBridge Skills Hub"
+          />
           <h1>{isRegistering ? "Join For Success" : "Tutor Sign In"}</h1>
           <p className="auth-subtitle">
             {isRegistering
@@ -112,6 +145,7 @@ export function TutorAuthPage() {
                 setIsRegistering(false);
                 setError(null);
                 setNotice(null);
+                setConfirmationEmail(null);
               }}
             >
               Log In
@@ -125,11 +159,13 @@ export function TutorAuthPage() {
                 setIsRegistering(true);
                 setError(null);
                 setNotice(null);
+                setConfirmationEmail(null);
               }}
             >
               Sign Up
             </button>
           </div>
+
 
           <form className="auth-form" onSubmit={handleSubmit}>
             {isRegistering && (
@@ -188,7 +224,21 @@ export function TutorAuthPage() {
               />
             </div>
 
-            {notice && <div className="auth-success" role="status">{notice}</div>}
+            {notice && (
+              <div className="auth-success" role="status">
+                <p>{notice}</p>
+                {confirmationEmail && (
+                  <button
+                    className="mt-2 font-semibold underline disabled:opacity-60"
+                    type="button"
+                    disabled={loading}
+                    onClick={() => void resendVerificationEmail()}
+                  >
+                    {loading ? "Sending..." : "Resend verification email"}
+                  </button>
+                )}
+              </div>
+            )}
 
             {error && (
               <div className="auth-error" role="alert">
@@ -207,7 +257,7 @@ export function TutorAuthPage() {
                 type="button"
                 onClick={() => setError("Password reset functionality coming soon.")}
               >
-                Forgot password?
+                {isRegistering ? "" : "Forgot password?"}
               </button>
               <label className="auth-remember">
                 <input
@@ -219,24 +269,23 @@ export function TutorAuthPage() {
               </label>
             </div>
 
-            <div className="auth-divider">
-              <span>{isRegistering ? "Or sign up with" : "Or sign in with"}</span>
-            </div>
-
-            <div className="auth-social-buttons">
-              <button className="auth-social-button" type="button" aria-label="Continue with Google">
-                <img src="/google-color-svgrepo-com.svg" alt="" aria-hidden="true" />
-              </button>
-              <button className="auth-social-button" type="button" aria-label="Continue with Apple">
-                <img src="/apple-svgrepo-com.svg" alt="" aria-hidden="true" />
-              </button>
-            </div>
-
-            <p className="auth-terms">
-              {isRegistering ? "By signing up, you agree to the " : "By continuing, you agree to the "}
-              <a href="#">Terms of Service</a> and{" "}
-              <a href="#">Privacy Policy</a>
-            </p>
+            {isRegistering ? (
+              <>
+                <div className="auth-divider">
+                  <span>Or sign up with</span>
+                </div>
+                <div className="auth-social-buttons">
+                  <button className="auth-social-button" type="button" aria-label="Continue with Google">
+                    <img src="/google-color-svgrepo-com.svg" alt="" aria-hidden="true" />
+                    <span>Continue with Google</span>
+                  </button>
+                </div>
+                <p className="auth-terms">
+                  By signing up, you agree to the <a href="#">Terms of Service</a> and{" "}
+                  <a href="#">Privacy Policy</a>
+                </p>
+              </>
+            ) : null}
           </form>
         </div>
       </section>

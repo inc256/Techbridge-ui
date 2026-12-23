@@ -185,7 +185,7 @@ function Settings() {
   }
 
   return (
-    <div className="space-y-4 sm:space-y-6 lg:space-y-8 p-3 sm:p-4 md:p-6 lg:p-8 max-w-7xl mx-auto">
+    <div className="professional-settings space-y-4 sm:space-y-6 lg:space-y-8 p-3 sm:p-4 md:p-6 lg:p-8 max-w-7xl mx-auto">
       {/* Header */}
       <div className="flex flex-col xs:flex-row xs:items-center justify-between gap-3">
         <div className="min-w-0">

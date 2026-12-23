@@ -67,6 +67,11 @@ export function AdminAuthPage() {
 
       <section className="auth-form-section">
         <div className="auth-content">
+          <img
+            className="auth-brand-logo"
+            src="/techbridge-logo.png"
+            alt="TechBridge Skills Hub"
+          />
           <h1>Admin Sign In</h1>
           <p className="auth-subtitle">
             Sign in to securely access the TechBridge admin portal.

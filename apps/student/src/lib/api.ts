@@ -11,6 +11,11 @@ import {
   getUserFacingErrorMessage,
 } from "../../../error-messages";
 import { getSupabaseConfig as getSharedSupabaseConfig } from "../../../supabase-config";
+import {
+  getConfirmationRedirectUrl,
+  resendSignupConfirmation,
+  verifySignupConfirmation,
+} from "../../../supabase-email-confirmation";
 
 const API_BASE = getApiBaseUrl();
 
@@ -664,9 +669,10 @@ export async function register(
     throw new Error("Email, password, first name, and second name are required.");
   }
 
+  const redirectTo = encodeURIComponent(getConfirmationRedirectUrl());
   const data = await supabaseAuthRequest<
     SupabaseSession | { user?: SupabaseSession["user"]; access_token?: string }
-  >("/signup", {
+  >(`/signup?redirect_to=${redirectTo}`, {
     email,
     password: payload.password,
     data: {
@@ -680,6 +686,17 @@ export async function register(
     return session;
   }
   return data;
+}
+
+export async function completeSignupEmailConfirmation(hash: string, search: string) {
+  const confirmedSession = await verifySignupConfirmation(hash, search);
+  const session = normalizeSession(confirmedSession);
+  writeSession(session, true);
+  return session;
+}
+
+export function resendSignupEmail(email: string) {
+  return resendSignupConfirmation(email);
 }
 
 function titleCase(value: string) {
@@ -1478,7 +1495,7 @@ export async function getPaymentHistory() {
 }
 
 export async function initiatePayment(
-  provider: "makypay" | "mtn" | "stripe",
+  provider: "makypay",
   payload: Record<string, unknown>,
 ) {
   return apiRequest<any>(`/payments/${provider}/`, {

@@ -35,6 +35,8 @@ VITE_SUPABASE_ANON_KEY=your-anon-or-publishable-key
 
 Do not use a Supabase service-role key in the browser. On localhost the API base defaults to `/api` and uses the Vite proxy. On deployed hosts it defaults to `https://backend.techbridge.namielusgroup.com/api`; set `VITE_API_BASE_URL` in the Vercel project environment to override it.
 
+Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in each deployed frontend's build environment as well. The apps intentionally fail clearly if these values are missing rather than connecting to a fallback Supabase project.
+
 Build all apps:
 
 ```sh

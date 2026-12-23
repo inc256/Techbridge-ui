@@ -876,6 +876,22 @@ export async function updateAdminXpSettings(
   });
 }
 
+export type AdminPaymentSettings = {
+  commission_percent: number;
+  updated_at: string;
+};
+
+export async function getAdminPaymentSettings() {
+  return apiRequest<{ settings: AdminPaymentSettings }>("/admin/payments/settings/");
+}
+
+export async function updateAdminPaymentSettings(commissionPercent: number) {
+  return apiRequest<{ settings: AdminPaymentSettings }>("/admin/payments/settings/", {
+    method: "PUT",
+    body: JSON.stringify({ commission_percent: commissionPercent }),
+  });
+}
+
 export async function getAdminAssignmentTotalScore(assignmentId: string): Promise<number | null> {
   const response = await apiRequest<{ assignment?: { total_score?: number | null } }>(
     `/assignments/${encodeURIComponent(assignmentId)}/`,

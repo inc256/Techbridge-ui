@@ -3,6 +3,8 @@
 @import "tw-animate-css";
 @import "../../portal-sidebar.css";
 @import "../../auth-page.css";
+@import "../../lms-ui.css";
+@import "../../settings-ui.css";
 
 @source "../../student/src/components/course-details-view.tsx";
 @source "../../student/src/components/course-study-interface.tsx";
@@ -775,15 +777,16 @@
 
 .auth-social-buttons {
   display: flex;
-  gap: 15px;
+  width: 100%;
   margin-bottom: 20px;
 }
 
 .auth-social-button {
   display: flex;
-  flex: 1;
+  width: 100%;
   align-items: center;
   justify-content: center;
+  gap: 10px;
   padding: 12px;
   border: 1px solid #d1d5db;
   border-radius: 8px;
