@@ -6,6 +6,7 @@ type EmailVerificationPageProps = {
   continueHref: string;
   signInHref: string;
   verify: (hash: string, search: string) => Promise<void>;
+  verifiedDescription?: string;
 };
 
 export function EmailVerificationPage({
@@ -13,6 +14,7 @@ export function EmailVerificationPage({
   continueHref,
   signInHref,
   verify,
+  verifiedDescription,
 }: EmailVerificationPageProps) {
   const [status, setStatus] = useState<"verifying" | "verified" | "error">("verifying");
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +78,8 @@ export function EmailVerificationPage({
             {status === "verifying"
               ? "Please wait while we confirm your TechBridge account."
               : status === "verified"
-                ? `Your email is confirmed. Your ${portalName} account is ready.`
+                ? (verifiedDescription ??
+                  `Your email is confirmed. Your ${portalName} account is ready.`)
                 : error}
           </p>
           {status === "verified" ? (

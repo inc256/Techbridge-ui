@@ -20,7 +20,7 @@ import { StudentDashboardSkeleton } from "@/components/student-dashboard-skeleto
 export const Route = createFileRoute("/student")({
   head: () => ({
     meta: [
-      { title: "Student — TechBridge" },
+      { title: "Techbridge" },
       { name: "description", content: "Student dashboard for TechBridge Skills Hub." },
     ],
   }),

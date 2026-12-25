@@ -1,6 +1,6 @@
 {
-  "name": "TechBridge",
-  "short_name": "TechBridge",
+  "name": "Admin - Techbridge",
+  "short_name": "Admin - Techbridge",
   "description": "TechBridge administration and learning management platform",
   "start_url": "/",
   "scope": "/",

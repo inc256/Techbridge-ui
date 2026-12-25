@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as VerifyEmailRouteImport } from './routes/verify-email'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminAssignmentsRouteImport } from './routes/admin.assignments'
 import { Route as AdminAuditRouteImport } from './routes/admin.audit'
@@ -36,6 +37,7 @@ import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
 import { Route as AdminStudentsRouteImport } from './routes/admin.students'
 import { Route as AdminSupportRouteImport } from './routes/admin.support'
 import { Route as AdminTutorsRouteImport } from './routes/admin.tutors'
+import { Route as AuthResetPasswordRouteImport } from './routes/auth.reset-password'
 import { Route as AdminLearningIndexRouteImport } from './routes/admin.learning.index'
 import { Route as AdminLearningSlugRouteImport } from './routes/admin.learning.$slug'
 import { Route as AdminLearningCourseSlugRouteImport } from './routes/admin.learning.course.$slug'
@@ -48,6 +50,11 @@ const IndexRoute = IndexRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VerifyEmailRoute = VerifyEmailRouteImport.update({
+  id: '/verify-email',
+  path: '/verify-email',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
@@ -175,6 +182,11 @@ const AdminTutorsRoute = AdminTutorsRouteImport.update({
   path: '/tutors',
   getParentRoute: () => AdminRoute,
 } as any)
+const AuthResetPasswordRoute = AuthResetPasswordRouteImport.update({
+  id: '/auth/reset-password',
+  path: '/auth/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminLearningIndexRoute = AdminLearningIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -194,6 +206,7 @@ const AdminLearningCourseSlugRoute = AdminLearningCourseSlugRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
+  '/verify-email': typeof VerifyEmailRoute
   '/admin/assignments': typeof AdminAssignmentsRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/auditlogs': typeof AdminAuditlogsRoute
@@ -218,6 +231,7 @@ export interface FileRoutesByFullPath {
   '/admin/students': typeof AdminStudentsRoute
   '/admin/support': typeof AdminSupportRoute
   '/admin/tutors': typeof AdminTutorsRoute
+  '/auth/reset-password': typeof AuthResetPasswordRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/learning/$slug': typeof AdminLearningSlugRoute
   '/admin/learning/': typeof AdminLearningIndexRoute
@@ -225,6 +239,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/verify-email': typeof VerifyEmailRoute
   '/admin/assignments': typeof AdminAssignmentsRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/auditlogs': typeof AdminAuditlogsRoute
@@ -248,6 +263,7 @@ export interface FileRoutesByTo {
   '/admin/students': typeof AdminStudentsRoute
   '/admin/support': typeof AdminSupportRoute
   '/admin/tutors': typeof AdminTutorsRoute
+  '/auth/reset-password': typeof AuthResetPasswordRoute
   '/admin': typeof AdminIndexRoute
   '/admin/learning/$slug': typeof AdminLearningSlugRoute
   '/admin/learning': typeof AdminLearningIndexRoute
@@ -257,6 +273,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
+  '/verify-email': typeof VerifyEmailRoute
   '/admin/assignments': typeof AdminAssignmentsRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/auditlogs': typeof AdminAuditlogsRoute
@@ -281,6 +298,7 @@ export interface FileRoutesById {
   '/admin/students': typeof AdminStudentsRoute
   '/admin/support': typeof AdminSupportRoute
   '/admin/tutors': typeof AdminTutorsRoute
+  '/auth/reset-password': typeof AuthResetPasswordRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/learning/$slug': typeof AdminLearningSlugRoute
   '/admin/learning/': typeof AdminLearningIndexRoute
@@ -291,6 +309,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/admin'
+    | '/verify-email'
     | '/admin/assignments'
     | '/admin/audit'
     | '/admin/auditlogs'
@@ -315,6 +334,7 @@ export interface FileRouteTypes {
     | '/admin/students'
     | '/admin/support'
     | '/admin/tutors'
+    | '/auth/reset-password'
     | '/admin/'
     | '/admin/learning/$slug'
     | '/admin/learning/'
@@ -322,6 +342,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/verify-email'
     | '/admin/assignments'
     | '/admin/audit'
     | '/admin/auditlogs'
@@ -345,6 +366,7 @@ export interface FileRouteTypes {
     | '/admin/students'
     | '/admin/support'
     | '/admin/tutors'
+    | '/auth/reset-password'
     | '/admin'
     | '/admin/learning/$slug'
     | '/admin/learning'
@@ -353,6 +375,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/admin'
+    | '/verify-email'
     | '/admin/assignments'
     | '/admin/audit'
     | '/admin/auditlogs'
@@ -377,6 +400,7 @@ export interface FileRouteTypes {
     | '/admin/students'
     | '/admin/support'
     | '/admin/tutors'
+    | '/auth/reset-password'
     | '/admin/'
     | '/admin/learning/$slug'
     | '/admin/learning/'
@@ -386,6 +410,8 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRouteWithChildren
+  VerifyEmailRoute: typeof VerifyEmailRoute
+  AuthResetPasswordRoute: typeof AuthResetPasswordRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -402,6 +428,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/verify-email': {
+      id: '/verify-email'
+      path: '/verify-email'
+      fullPath: '/verify-email'
+      preLoaderRoute: typeof VerifyEmailRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/': {
@@ -579,6 +612,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminTutorsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/auth/reset-password': {
+      id: '/auth/reset-password'
+      path: '/auth/reset-password'
+      fullPath: '/auth/reset-password'
+      preLoaderRoute: typeof AuthResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/learning/': {
       id: '/admin/learning/'
       path: '/'
@@ -680,6 +720,8 @@ const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRouteWithChildren,
+  VerifyEmailRoute: VerifyEmailRoute,
+  AuthResetPasswordRoute: AuthResetPasswordRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

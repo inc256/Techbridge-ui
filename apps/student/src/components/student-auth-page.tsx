@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import { useAuth } from "@/lib/auth";
 import { getProfile, register, resendSignupEmail } from "@/lib/api";
 import { getUserFacingErrorMessage } from "../../../error-messages";
+import { PasswordResetRequestPage } from "../../../password-reset-request-page";
 
 export function StudentAuthPage() {
   const router = useRouter();
@@ -20,6 +21,7 @@ export function StudentAuthPage() {
   const [firstName, setFirstName] = useState("");
   const [secondName, setSecondName] = useState("");
   const [isClient, setIsClient] = useState(false);
+  const [isRequestingPasswordReset, setIsRequestingPasswordReset] = useState(false);
 
   useEffect(() => {
     setIsClient(true);
@@ -30,22 +32,33 @@ export function StudentAuthPage() {
     setError(null);
     setNotice(null);
     setLoading(true);
-    
+
     try {
-      if (!email.trim() || !password || (isRegistering && (!firstName.trim() || !secondName.trim()))) {
-        setError(isRegistering ? "Please complete all required fields." : "Please enter both email and password.");
+      if (
+        !email.trim() ||
+        !password ||
+        (isRegistering && (!firstName.trim() || !secondName.trim()))
+      ) {
+        setError(
+          isRegistering
+            ? "Please complete all required fields."
+            : "Please enter both email and password.",
+        );
         setLoading(false);
         return;
       }
 
       try {
         if (isRegistering) {
-          const session = await register({
-            email: email.trim(),
-            password,
-            first_name: firstName,
-            second_name: secondName,
-          }, keepSignedIn);
+          const session = await register(
+            {
+              email: email.trim(),
+              password,
+              first_name: firstName,
+              second_name: secondName,
+            },
+            keepSignedIn,
+          );
           if (session && "access" in session && session.access) {
             const profile = await getProfile();
             setUser(profile);
@@ -65,7 +78,10 @@ export function StudentAuthPage() {
       } catch (err: unknown) {
         console.error("Login error:", err);
         const status =
-          typeof err === "object" && err !== null && "status" in err && typeof err.status === "number"
+          typeof err === "object" &&
+          err !== null &&
+          "status" in err &&
+          typeof err.status === "number"
             ? err.status
             : 0;
         setError(
@@ -82,11 +98,7 @@ export function StudentAuthPage() {
     } catch (err: any) {
       console.error("Auth error:", err);
       setError(
-        getUserFacingErrorMessage(
-          err,
-          0,
-          "We couldn't finish signing you in. Please try again.",
-        ),
+        getUserFacingErrorMessage(err, 0, "We couldn't finish signing you in. Please try again."),
       );
     } finally {
       setLoading(false);
@@ -122,6 +134,16 @@ export function StudentAuthPage() {
     );
   }
 
+  if (isRequestingPasswordReset) {
+    return (
+      <PasswordResetRequestPage
+        portalName="Student Portal"
+        initialEmail={email}
+        onBack={() => setIsRequestingPasswordReset(false)}
+      />
+    );
+  }
+
   return (
     <main className="auth-screen">
       <section className="auth-image" aria-label="Students working together">
@@ -130,11 +152,7 @@ export function StudentAuthPage() {
 
       <section className="auth-form-section">
         <div className="auth-content">
-          <img
-            className="auth-brand-logo"
-            src="/techbridge-logo.png"
-            alt="TechBridge Skills Hub"
-          />
+          <img className="auth-brand-logo" src="/techbridge-logo.png" alt="TechBridge Skills Hub" />
           <h1>{isRegistering ? "Join For Success" : "Student Sign In"}</h1>
           <p className="auth-subtitle">
             {isRegistering
@@ -264,7 +282,7 @@ export function StudentAuthPage() {
               <button
                 className="auth-forgot"
                 type="button"
-                onClick={() => setError("Password reset functionality coming soon.")}
+                onClick={() => setIsRequestingPasswordReset(true)}
               >
                 {isRegistering ? "" : "Forgot password?"}
               </button>
@@ -284,7 +302,11 @@ export function StudentAuthPage() {
                   <span>Or sign up with</span>
                 </div>
                 <div className="auth-social-buttons">
-                  <button className="auth-social-button" type="button" aria-label="Continue with Google">
+                  <button
+                    className="auth-social-button"
+                    type="button"
+                    aria-label="Continue with Google"
+                  >
                     <img src="/google-color-svgrepo-com.svg" alt="" aria-hidden="true" />
                     <span>Continue with Google</span>
                   </button>

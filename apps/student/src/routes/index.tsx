@@ -5,7 +5,7 @@ import { StudentAuthPage } from "@/components/student-auth-page";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Student Portal — TechBridge" },
+      { title: "Techbridge" },
       { name: "description", content: "Student application for the TechBridge learning experience." },
     ],
   }),

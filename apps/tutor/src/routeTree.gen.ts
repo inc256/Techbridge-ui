@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as TutorRouteImport } from './routes/tutor'
 import { Route as VerifyEmailRouteImport } from './routes/verify-email'
+import { Route as AuthResetPasswordRouteImport } from './routes/auth.reset-password'
 import { Route as TutorIndexRouteImport } from './routes/tutor.index'
 import { Route as TutorAnalyticsRouteImport } from './routes/tutor.analytics'
 import { Route as TutorAssignmentsRouteImport } from './routes/tutor.assignments'
@@ -44,6 +45,11 @@ const TutorRoute = TutorRouteImport.update({
 const VerifyEmailRoute = VerifyEmailRouteImport.update({
   id: '/verify-email',
   path: '/verify-email',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthResetPasswordRoute = AuthResetPasswordRouteImport.update({
+  id: '/auth/reset-password',
+  path: '/auth/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TutorIndexRoute = TutorIndexRouteImport.update({
@@ -141,6 +147,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/tutor': typeof TutorRouteWithChildren
   '/verify-email': typeof VerifyEmailRoute
+  '/auth/reset-password': typeof AuthResetPasswordRoute
   '/tutor/analytics': typeof TutorAnalyticsRoute
   '/tutor/assignments': typeof TutorAssignmentsRoute
   '/tutor/builder': typeof TutorBuilderRoute
@@ -163,6 +170,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/auth/reset-password': typeof AuthResetPasswordRoute
   '/tutor/analytics': typeof TutorAnalyticsRoute
   '/tutor/assignments': typeof TutorAssignmentsRoute
   '/tutor/builder': typeof TutorBuilderRoute
@@ -186,6 +194,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/tutor': typeof TutorRouteWithChildren
   '/verify-email': typeof VerifyEmailRoute
+  '/auth/reset-password': typeof AuthResetPasswordRoute
   '/tutor/analytics': typeof TutorAnalyticsRoute
   '/tutor/assignments': typeof TutorAssignmentsRoute
   '/tutor/builder': typeof TutorBuilderRoute
@@ -211,6 +220,7 @@ export interface FileRouteTypes {
     | '/'
     | '/tutor'
     | '/verify-email'
+    | '/auth/reset-password'
     | '/tutor/analytics'
     | '/tutor/assignments'
     | '/tutor/builder'
@@ -233,6 +243,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/verify-email'
+    | '/auth/reset-password'
     | '/tutor/analytics'
     | '/tutor/assignments'
     | '/tutor/builder'
@@ -255,6 +266,7 @@ export interface FileRouteTypes {
     | '/'
     | '/tutor'
     | '/verify-email'
+    | '/auth/reset-password'
     | '/tutor/analytics'
     | '/tutor/assignments'
     | '/tutor/builder'
@@ -279,6 +291,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   TutorRoute: typeof TutorRouteWithChildren
   VerifyEmailRoute: typeof VerifyEmailRoute
+  AuthResetPasswordRoute: typeof AuthResetPasswordRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -302,6 +315,13 @@ declare module '@tanstack/react-router' {
       path: '/verify-email'
       fullPath: '/verify-email'
       preLoaderRoute: typeof VerifyEmailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/reset-password': {
+      id: '/auth/reset-password'
+      path: '/auth/reset-password'
+      fullPath: '/auth/reset-password'
+      preLoaderRoute: typeof AuthResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tutor/': {
@@ -501,6 +521,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   TutorRoute: TutorRouteWithChildren,
   VerifyEmailRoute: VerifyEmailRoute,
+  AuthResetPasswordRoute: AuthResetPasswordRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

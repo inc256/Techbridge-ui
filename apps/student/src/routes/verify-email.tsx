@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/auth";
 export const Route = createFileRoute("/verify-email")({
   head: () => ({
     meta: [
-      { title: "Verify your email — TechBridge" },
+      { title: "Verify your email — Techbridge" },
       { name: "description", content: "Confirm your TechBridge student account." },
     ],
   }),

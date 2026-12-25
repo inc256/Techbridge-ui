@@ -65,7 +65,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "TechBridge Skills Hub — Learn Practical Skills That Build Real Careers" },
+      { title: "Admin - Techbridge" },
       { name: "description", content: "TechBridge Skills Hub is a modern learning platform for networking, cybersecurity, software engineering, and AI. Learn from expert tutors and earn industry certificates." },
       { property: "og:title", content: "TechBridge Skills Hub" },
       { property: "og:description", content: "Learn practical skills that build real careers." },

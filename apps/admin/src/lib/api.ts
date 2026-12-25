@@ -6,6 +6,10 @@ import {
   getUserFacingErrorMessage,
 } from "../../../error-messages";
 import { getSupabaseConfig as getSharedSupabaseConfig } from "../../../supabase-config";
+import {
+  getConfirmationRedirectUrl,
+  resendSignupConfirmation,
+} from "../../../supabase-email-confirmation";
 
 // api.ts - Admin portal API client (enhanced, auth-safe version)
 
@@ -164,6 +168,14 @@ export type AdminDirectoryUser = {
   created_at: string;
   avatar: string | null;
   bio: string | null;
+};
+
+export type AdminSignupRequest = {
+  id: string;
+  first_name: string;
+  second_name: string;
+  email: string | null;
+  created_at: string;
 };
 
 export type AdminCertificate = {
@@ -722,6 +734,39 @@ export async function login(identifier: string, password: string, keepSignedIn =
   return session;
 }
 
+export async function registerAdmin(payload: {
+  email: string;
+  password: string;
+  first_name: string;
+  second_name: string;
+}): Promise<{ requiresEmailConfirmation: boolean }> {
+  const email = payload.email.trim();
+  const firstName = payload.first_name.trim();
+  const secondName = payload.second_name.trim();
+  if (!email || !payload.password || !firstName || !secondName) {
+    throw new Error("Email, password, first name, and second name are required.");
+  }
+
+  const redirectTo = encodeURIComponent(getConfirmationRedirectUrl());
+  const response = await supabaseAuthRequest<{ access_token?: string }>(
+    `/signup?redirect_to=${redirectTo}`,
+    {
+      email,
+      password: payload.password,
+      data: {
+        first_name: firstName,
+        second_name: secondName,
+        role: "Admin",
+      },
+    },
+  );
+  return { requiresEmailConfirmation: !response.access_token };
+}
+
+export function resendAdminSignupEmail(email: string) {
+  return resendSignupConfirmation(email);
+}
+
 export async function getCurrentUser() {
   const response = await apiRequest<any>("/me/");
   const profile = response?.profile ?? response;
@@ -807,6 +852,32 @@ export async function getAdminUsers(params: {
   return apiRequest<AdminAnalyticsPage<AdminDirectoryUser>>(
     `/admin/users/?${query.toString()}`,
   );
+}
+
+export async function getAdminSignupRequests(
+  params: {
+    limit?: number;
+    offset?: number;
+  } = {},
+): Promise<AdminAnalyticsPage<AdminSignupRequest>> {
+  const query = new URLSearchParams({
+    limit: String(params.limit ?? 10),
+    offset: String(params.offset ?? 0),
+  });
+  return apiRequest<AdminAnalyticsPage<AdminSignupRequest>>(
+    `/admin/signup-requests/?${query.toString()}`,
+  );
+}
+
+export async function approveAdminSignupRequest(userId: string) {
+  return apiRequest<{
+    user: Omit<AdminSignupRequest, "created_at"> & {
+      role: "Admin";
+      admin_signup_status: "approved";
+    };
+  }>(`/admin/signup-requests/${encodeURIComponent(userId)}/approve/`, {
+    method: "POST",
+  });
 }
 
 export async function getAdminCertificates(params: {

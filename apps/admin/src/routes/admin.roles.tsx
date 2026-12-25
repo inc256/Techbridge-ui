@@ -25,7 +25,12 @@ import {
   ShieldQuestion,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { getAdminLmsAnalytics } from "@/lib/api";
+import {
+  approveAdminSignupRequest,
+  getAdminLmsAnalytics,
+  getAdminSignupRequests,
+  type AdminSignupRequest,
+} from "@/lib/api";
 
 export const Route = createFileRoute("/admin/roles")({
   component: AdminRoles,
@@ -111,6 +116,8 @@ const ROLE_DEFS: RoleDef[] = [
   },
 ];
 
+const SIGNUP_REQUESTS_PAGE_SIZE = 10;
+
 // ===================== COMPONENTS =====================
 
 // Stat Card Component
@@ -166,9 +173,11 @@ function RoleCard({ role, count }: RoleCardProps) {
                 {role.role}
               </span>
             </div>
-            <p className="text-sm font-semibold" style={{ color: role.color }}>
-              {count.toLocaleString()} {role.role}s
-            </p>
+            {role.role !== "admin" && (
+              <p className="text-sm font-semibold" style={{ color: role.color }}>
+                {count.toLocaleString()} {role.role}s
+              </p>
+            )}
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{role.description}</p>
           </div>
         </div>
@@ -225,6 +234,12 @@ function AdminRoles() {
   const [counts, setCounts] = useState<RoleCounts>({ admin: 0, instructor: 0, student: 0 });
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [signupRequests, setSignupRequests] = useState<AdminSignupRequest[]>([]);
+  const [signupRequestsTotal, setSignupRequestsTotal] = useState(0);
+  const [signupRequestsOffset, setSignupRequestsOffset] = useState(0);
+  const [signupRequestsBusy, setSignupRequestsBusy] = useState(true);
+  const [signupRequestsError, setSignupRequestsError] = useState<string | null>(null);
+  const [approvingUserId, setApprovingUserId] = useState<string | null>(null);
 
   const loadCounts = useCallback(async () => {
     setBusy(true);
@@ -244,9 +259,57 @@ function AdminRoles() {
     }
   }, []);
 
+  const loadSignupRequests = useCallback(
+    async (offset = signupRequestsOffset) => {
+      setSignupRequestsBusy(true);
+      setSignupRequestsError(null);
+      try {
+        const page = await getAdminSignupRequests({
+          limit: SIGNUP_REQUESTS_PAGE_SIZE,
+          offset,
+        });
+        setSignupRequests(page.results);
+        setSignupRequestsTotal(page.total);
+      } catch (err) {
+        console.error("Failed to load Admin signup requests:", err);
+        setSignupRequestsError(
+          err instanceof Error ? err.message : "Failed to load Admin signup requests.",
+        );
+      } finally {
+        setSignupRequestsBusy(false);
+      }
+    },
+    [signupRequestsOffset],
+  );
+
   useEffect(() => {
     void loadCounts();
   }, [loadCounts]);
+
+  useEffect(() => {
+    void loadSignupRequests();
+  }, [loadSignupRequests]);
+
+  async function approveSignupRequest(request: AdminSignupRequest) {
+    setApprovingUserId(request.id);
+    setSignupRequestsError(null);
+    try {
+      await approveAdminSignupRequest(request.id);
+      setSignupRequests((current) => current.filter((item) => item.id !== request.id));
+      setSignupRequestsTotal((total) => Math.max(0, total - 1));
+      setCounts((current) => ({ ...current, admin: current.admin + 1 }));
+      if (signupRequests.length === 1 && signupRequestsOffset > 0) {
+        setSignupRequestsOffset(Math.max(0, signupRequestsOffset - SIGNUP_REQUESTS_PAGE_SIZE));
+      }
+    } catch (err) {
+      console.error("Failed to approve Admin signup request:", err);
+      setSignupRequestsError(
+        err instanceof Error ? err.message : "Could not approve this Admin signup request.",
+      );
+    } finally {
+      setApprovingUserId(null);
+    }
+  }
 
   const totalUsers = counts.admin + counts.instructor + counts.student;
 
@@ -275,10 +338,15 @@ function AdminRoles() {
           </p>
         </div>
         <button
-          onClick={loadCounts}
+          onClick={() => {
+            void loadCounts();
+            void loadSignupRequests();
+          }}
           className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
         >
-          <RefreshCw className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${busy ? "animate-spin" : ""}`} />
+          <RefreshCw
+            className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${busy || signupRequestsBusy ? "animate-spin" : ""}`}
+          />
           <span className="hidden xs:inline">Refresh</span>
         </button>
       </div>
@@ -290,6 +358,136 @@ function AdminRoles() {
           <span>{error}</span>
         </div>
       )}
+
+      <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
+        <div className="flex flex-col gap-2 border-b border-gray-200 px-4 py-4 dark:border-gray-700 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-semibold text-gray-900 dark:text-white">
+              <UserCheck className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+              Pending Admin sign-ups
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                {signupRequestsTotal}
+              </span>
+            </h2>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              Review requests and approve access for applicants you recognize.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadSignupRequests()}
+            disabled={signupRequestsBusy}
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-wait disabled:opacity-60 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700"
+          >
+            <RefreshCw className={`h-4 w-4 ${signupRequestsBusy ? "animate-spin" : ""}`} />
+            Refresh requests
+          </button>
+        </div>
+
+        {signupRequestsError && (
+          <div className="mx-4 mt-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300 sm:mx-5">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{signupRequestsError}</span>
+          </div>
+        )}
+
+        {signupRequestsBusy ? (
+          <div
+            className="px-5 py-8 text-center text-sm text-gray-500 dark:text-gray-400"
+            role="status"
+          >
+            Loading signup requests…
+          </div>
+        ) : signupRequests.length === 0 ? (
+          <div className="flex flex-col items-center px-5 py-8 text-center">
+            <ShieldCheck className="mb-2 h-8 w-8 text-emerald-600 dark:text-emerald-400" />
+            <p className="font-medium text-gray-900 dark:text-white">No pending requests</p>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              New Admin signup requests will appear here for review.
+            </p>
+          </div>
+        ) : (
+          <>
+            <ul
+              className="divide-y divide-gray-100 dark:divide-gray-700"
+              aria-busy={approvingUserId !== null}
+            >
+              {signupRequests.map((request) => {
+                const applicantName =
+                  [request.first_name, request.second_name].filter(Boolean).join(" ") ||
+                  "Name not provided";
+                return (
+                  <li
+                    key={request.id}
+                    className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-gray-900 dark:text-white">
+                        {applicantName}
+                      </p>
+                      <p className="truncate text-sm text-gray-600 dark:text-gray-300">
+                        {request.email ?? "Email unavailable"}
+                      </p>
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        Requested {new Date(request.created_at).toLocaleDateString()}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void approveSignupRequest(request)}
+                      disabled={approvingUserId !== null}
+                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                    >
+                      {approvingUserId === request.id ? (
+                        <RefreshCw className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Check className="h-4 w-4" />
+                      )}
+                      {approvingUserId === request.id ? "Approving…" : "Approve Admin"}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {signupRequestsTotal > SIGNUP_REQUESTS_PAGE_SIZE && (
+              <div className="flex items-center justify-between border-t border-gray-200 px-4 py-3 dark:border-gray-700 sm:px-5">
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Showing {signupRequestsOffset + 1}–
+                  {Math.min(signupRequestsOffset + signupRequests.length, signupRequestsTotal)} of{" "}
+                  {signupRequestsTotal}
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSignupRequestsOffset((offset) =>
+                        Math.max(0, offset - SIGNUP_REQUESTS_PAGE_SIZE),
+                      )
+                    }
+                    disabled={signupRequestsOffset === 0 || signupRequestsBusy}
+                    className="rounded-md border border-gray-300 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-gray-600"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSignupRequestsOffset((offset) => offset + SIGNUP_REQUESTS_PAGE_SIZE)
+                    }
+                    disabled={
+                      signupRequestsOffset + SIGNUP_REQUESTS_PAGE_SIZE >= signupRequestsTotal ||
+                      signupRequestsBusy
+                    }
+                    className="rounded-md border border-gray-300 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-gray-600"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </section>
 
       {/* Stats Row */}
       <div className="grid grid-cols-3 gap-3 sm:gap-4">

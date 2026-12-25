@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as StudentRouteImport } from './routes/student'
 import { Route as VerifyEmailRouteImport } from './routes/verify-email'
+import { Route as AuthResetPasswordRouteImport } from './routes/auth.reset-password'
 import { Route as StudentIndexRouteImport } from './routes/student.index'
 import { Route as StudentAchievementsRouteImport } from './routes/student.achievements'
 import { Route as StudentAssignmentsRouteImport } from './routes/student.assignments'
@@ -47,6 +48,11 @@ const StudentRoute = StudentRouteImport.update({
 const VerifyEmailRoute = VerifyEmailRouteImport.update({
   id: '/verify-email',
   path: '/verify-email',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthResetPasswordRoute = AuthResetPasswordRouteImport.update({
+  id: '/auth/reset-password',
+  path: '/auth/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StudentIndexRoute = StudentIndexRouteImport.update({
@@ -160,6 +166,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/student': typeof StudentRouteWithChildren
   '/verify-email': typeof VerifyEmailRoute
+  '/auth/reset-password': typeof AuthResetPasswordRoute
   '/student/achievements': typeof StudentAchievementsRoute
   '/student/assignments': typeof StudentAssignmentsRoute
   '/student/blog': typeof StudentBlogRoute
@@ -185,6 +192,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/auth/reset-password': typeof AuthResetPasswordRoute
   '/student/achievements': typeof StudentAchievementsRoute
   '/student/assignments': typeof StudentAssignmentsRoute
   '/student/blog': typeof StudentBlogRoute
@@ -211,6 +219,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/student': typeof StudentRouteWithChildren
   '/verify-email': typeof VerifyEmailRoute
+  '/auth/reset-password': typeof AuthResetPasswordRoute
   '/student/achievements': typeof StudentAchievementsRoute
   '/student/assignments': typeof StudentAssignmentsRoute
   '/student/blog': typeof StudentBlogRoute
@@ -239,6 +248,7 @@ export interface FileRouteTypes {
     | '/'
     | '/student'
     | '/verify-email'
+    | '/auth/reset-password'
     | '/student/achievements'
     | '/student/assignments'
     | '/student/blog'
@@ -264,6 +274,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/verify-email'
+    | '/auth/reset-password'
     | '/student/achievements'
     | '/student/assignments'
     | '/student/blog'
@@ -289,6 +300,7 @@ export interface FileRouteTypes {
     | '/'
     | '/student'
     | '/verify-email'
+    | '/auth/reset-password'
     | '/student/achievements'
     | '/student/assignments'
     | '/student/blog'
@@ -316,6 +328,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   StudentRoute: typeof StudentRouteWithChildren
   VerifyEmailRoute: typeof VerifyEmailRoute
+  AuthResetPasswordRoute: typeof AuthResetPasswordRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -339,6 +352,13 @@ declare module '@tanstack/react-router' {
       path: '/verify-email'
       fullPath: '/verify-email'
       preLoaderRoute: typeof VerifyEmailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/reset-password': {
+      id: '/auth/reset-password'
+      path: '/auth/reset-password'
+      fullPath: '/auth/reset-password'
+      preLoaderRoute: typeof AuthResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/student/': {
@@ -556,6 +576,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   StudentRoute: StudentRouteWithChildren,
   VerifyEmailRoute: VerifyEmailRoute,
+  AuthResetPasswordRoute: AuthResetPasswordRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -67,7 +67,7 @@ const NAV_SECTIONS = [
 export const Route = createFileRoute("/tutor")({
   head: () => ({
     meta: [
-      { title: "Tutor — TechBridge" },
+      { title: "Tutor - Techbridge" },
       {
         name: "description",
         content: "Tutor dashboard: manage your courses and students on TechBridge.",

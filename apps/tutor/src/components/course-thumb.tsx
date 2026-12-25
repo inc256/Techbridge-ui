@@ -180,13 +180,6 @@ export function CourseThumb({
           )}
         </svg>
       )}
-      {title && (
-        <div className="absolute inset-x-0 bottom-0 p-4">
-          <div className="text-[11px] font-medium uppercase tracking-widest text-white/70">
-            TechBridge
-          </div>
-        </div>
-      )}
     </div>
   );
 }

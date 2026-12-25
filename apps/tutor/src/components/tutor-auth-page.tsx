@@ -4,6 +4,7 @@ import { useState } from "react";
 import { register, resendSignupEmail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { getUserFacingErrorMessage } from "../../../error-messages";
+import { PasswordResetRequestPage } from "../../../password-reset-request-page";
 
 export function TutorAuthPage() {
   const router = useRouter();
@@ -18,16 +19,25 @@ export function TutorAuthPage() {
   const [loading, setLoading] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isRegistering, setIsRegistering] = useState(false);
+  const [isRequestingPasswordReset, setIsRequestingPasswordReset] = useState(false);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     setNotice(null);
     setLoading(true);
-    
+
     try {
-      if (!email.trim() || !password || (isRegistering && (!firstName.trim() || !secondName.trim()))) {
-        setError(isRegistering ? "Please complete all required fields." : "Please enter both email and password.");
+      if (
+        !email.trim() ||
+        !password ||
+        (isRegistering && (!firstName.trim() || !secondName.trim()))
+      ) {
+        setError(
+          isRegistering
+            ? "Please complete all required fields."
+            : "Please enter both email and password.",
+        );
         return;
       }
 
@@ -58,9 +68,10 @@ export function TutorAuthPage() {
       await router.navigate({ to: "/tutor/dashboard" });
     } catch (err: unknown) {
       const errorMessage = formatAuthError(err);
-      const status = typeof err === "object" && err !== null && "status" in err && typeof err.status === "number"
-        ? err.status
-        : 0;
+      const status =
+        typeof err === "object" && err !== null && "status" in err && typeof err.status === "number"
+          ? err.status
+          : 0;
       console.error(isRegistering ? "Registration error:" : "Login error:", errorMessage);
       setError(
         getUserFacingErrorMessage(
@@ -115,6 +126,16 @@ export function TutorAuthPage() {
     return "Unable to create your account. Please try again.";
   }
 
+  if (isRequestingPasswordReset) {
+    return (
+      <PasswordResetRequestPage
+        portalName="Tutor Portal"
+        initialEmail={email}
+        onBack={() => setIsRequestingPasswordReset(false)}
+      />
+    );
+  }
+
   return (
     <main className="auth-screen">
       <section className="auth-image" aria-label="Students working together">
@@ -123,11 +144,7 @@ export function TutorAuthPage() {
 
       <section className="auth-form-section">
         <div className="auth-content">
-          <img
-            className="auth-brand-logo"
-            src="/techbridge-logo.png"
-            alt="TechBridge Skills Hub"
-          />
+          <img className="auth-brand-logo" src="/techbridge-logo.png" alt="TechBridge Skills Hub" />
           <h1>{isRegistering ? "Join For Success" : "Tutor Sign In"}</h1>
           <p className="auth-subtitle">
             {isRegistering
@@ -165,7 +182,6 @@ export function TutorAuthPage() {
               Sign Up
             </button>
           </div>
-
 
           <form className="auth-form" onSubmit={handleSubmit}>
             {isRegistering && (
@@ -255,7 +271,7 @@ export function TutorAuthPage() {
               <button
                 className="auth-forgot"
                 type="button"
-                onClick={() => setError("Password reset functionality coming soon.")}
+                onClick={() => setIsRequestingPasswordReset(true)}
               >
                 {isRegistering ? "" : "Forgot password?"}
               </button>
@@ -275,7 +291,11 @@ export function TutorAuthPage() {
                   <span>Or sign up with</span>
                 </div>
                 <div className="auth-social-buttons">
-                  <button className="auth-social-button" type="button" aria-label="Continue with Google">
+                  <button
+                    className="auth-social-button"
+                    type="button"
+                    aria-label="Continue with Google"
+                  >
                     <img src="/google-color-svgrepo-com.svg" alt="" aria-hidden="true" />
                     <span>Continue with Google</span>
                   </button>

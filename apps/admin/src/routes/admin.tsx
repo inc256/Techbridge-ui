@@ -42,7 +42,7 @@ import { clearStoredSession, getCurrentUser, getStoredSession, isAccessTokenExpi
 export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [
-      { title: "Admin — TechBridge" },
+      { title: "Admin - Techbridge" },
       { name: "description", content: "Super admin dashboard for TechBridge Skills Hub." },
     ],
   }),

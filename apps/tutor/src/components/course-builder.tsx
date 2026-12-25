@@ -63,15 +63,15 @@ const courseLevels = ["General", "Fundamental", "Intermediate", "Advanced"] as c
 const courseStatuses = ["Draft", "Published", "Cancelled"] as const;
 const courseCurrencies = [
   { code: "UGX", label: "UGX - Ugandan shilling" },
-  { code: "USD", label: "USD - US dollar" },
-  { code: "GHS", label: "GHS - Ghanaian cedi" },
-  { code: "KES", label: "KES - Kenyan shilling" },
-  { code: "TZS", label: "TZS - Tanzanian shilling" },
-  { code: "RWF", label: "RWF - Rwandan franc" },
-  { code: "BIF", label: "BIF - Burundian franc" },
-  { code: "ETB", label: "ETB - Ethiopian birr" },
-  { code: "NGN", label: "NGN - Nigerian naira" },
-  { code: "ZAR", label: "ZAR - South African rand" },
+  // { code: "USD", label: "USD - US dollar" },
+  // { code: "GHS", label: "GHS - Ghanaian cedi" },
+  // { code: "KES", label: "KES - Kenyan shilling" },
+  // { code: "TZS", label: "TZS - Tanzanian shilling" },
+  // { code: "RWF", label: "RWF - Rwandan franc" },
+  // { code: "BIF", label: "BIF - Burundian franc" },
+  // { code: "ETB", label: "ETB - Ethiopian birr" },
+  // { code: "NGN", label: "NGN - Nigerian naira" },
+  // { code: "ZAR", label: "ZAR - South African rand" },
 ] as const;
 
 type BuilderCourse = {
@@ -100,6 +100,7 @@ type CurriculumLesson = {
   contentUrl: string;
   notesText: string;
   xpReward: number;
+  open: boolean;
 };
 
 type CurriculumModule = {
@@ -108,6 +109,7 @@ type CurriculumModule = {
   title: string;
   description: string;
   lessons: CurriculumLesson[];
+  open: boolean;
 };
 
 function isCurriculumLessonType(value: unknown): value is CurriculumLesson["type"] {
@@ -284,7 +286,6 @@ export function CourseBuilder({ courseId, api }: { courseId?: string; api: Cours
     Record<number, { moduleId: string; lessonId: string }>
   >({});
 
-  const progress = Math.round((step / (steps.length - 1)) * 100);
   const lessonCount = modules.reduce((count, module) => count + module.lessons.length, 0);
   const savedModules = modules.filter((module) => module.id);
 
@@ -410,6 +411,7 @@ export function CourseBuilder({ courseId, api }: { courseId?: string; api: Cours
             id: String(module.id),
             title: String(module.title ?? ""),
             description: String(module.description ?? ""),
+            open: true,
             lessons: (module.lessons ?? []).map((lesson, lessonIndex) => ({
               clientId: String(lesson.id ?? `${module.id}-lesson-${lessonIndex}`),
               id: String(lesson.id),
@@ -418,6 +420,7 @@ export function CourseBuilder({ courseId, api }: { courseId?: string; api: Cours
               contentUrl: String(lesson.contentUrl ?? ""),
               notesText: String(lesson.notesText ?? ""),
               xpReward: Number(lesson.xpReward ?? 0),
+              open: false,
             })),
           }));
           const level = courseLevels.find((value) => value === data?.level) ?? "Fundamental";
@@ -692,23 +695,62 @@ export function CourseBuilder({ courseId, api }: { courseId?: string; api: Cours
         <div className="min-w-0 flex-1">
           <nav
             aria-label="Course setup steps"
-            className="mb-6 flex gap-2 overflow-x-auto rounded-xl border border-[#e5e7eb] bg-white p-2 shadow-[0_1px_3px_rgba(0,0,0,0.06)] dark:border-[#293b30] dark:bg-[#111b16]"
+            className="mb-6 rounded-[14px] bg-white px-3 py-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:bg-[#111b16] sm:px-10 sm:pb-6 sm:pt-7"
           >
-            {steps.map((label, index) => (
-              <button
-                key={label}
-                type="button"
-                onClick={() => void goToStep(index)}
-                disabled={saving || thumbnailUploading || loadingCourse || Boolean(loadError)}
-                className={`shrink-0 rounded-lg px-4 py-2.5 text-[15px] font-medium transition sm:px-6 ${
-                  step === index
-                    ? "bg-[#00c17a] text-white"
-                    : "text-[#00c17a] hover:bg-[#f0fdf4] dark:hover:bg-[#17251d]"
-                } disabled:cursor-wait disabled:opacity-50`}
-              >
-                {label}
-              </button>
-            ))}
+            <ol className="flex list-none items-start m-0 p-0">
+              {steps.map((label, index) => {
+                const isDone = index < step;
+                const isCurrent = index === step;
+                return (
+                  <li
+                    key={label}
+                    className={`relative flex min-w-0 flex-1 flex-col items-center before:absolute before:left-[-50%] before:right-1/2 before:top-4 before:z-0 before:h-[3px] before:-translate-x-3 before:content-[''] sm:before:top-5 sm:before:-translate-x-4 ${
+                      index > 0
+                        ? index <= step
+                          ? "before:bg-[#00c17a]"
+                          : "before:bg-[#e5e7eb] dark:before:bg-[#293b30]"
+                        : ""
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => void goToStep(index)}
+                      disabled={saving || thumbnailUploading || loadingCourse || Boolean(loadError)}
+                      aria-current={isCurrent ? "step" : undefined}
+                      className="z-10 flex w-full flex-col items-center bg-transparent p-0 text-center disabled:cursor-wait disabled:opacity-50"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`mb-2.5 grid h-8 w-8 place-items-center rounded-full border-2 text-base font-bold transition sm:h-10 sm:w-10 ${
+                          isDone
+                            ? "border-[#00c17a] bg-[#00c17a] text-white"
+                            : isCurrent
+                              ? "border-[#00c17a] bg-white text-[#00c17a] shadow-[0_0_0_4px_rgba(0,193,122,0.12)] dark:bg-[#111b16]"
+                              : "border-[#ececec] bg-white text-transparent dark:border-[#293b30] dark:bg-[#111b16]"
+                        }`}
+                      >
+                        {isDone ? (
+                          <Check className="h-4 w-4 stroke-[3]" />
+                        ) : isCurrent ? (
+                          <span className="h-[9px] w-[9px] rounded-full bg-[#00c17a]" />
+                        ) : null}
+                      </span>
+                      <span
+                        className={`whitespace-normal text-[11.5px] leading-[1.3] sm:whitespace-nowrap sm:text-sm ${
+                          isDone
+                            ? "text-[#047857]"
+                            : isCurrent
+                              ? "font-semibold text-[#00c17a]"
+                              : "text-[#9ca3af]"
+                        }`}
+                      >
+                        {label}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
           </nav>
 
           {loadError && (
@@ -1040,10 +1082,33 @@ export function CourseBuilder({ courseId, api }: { courseId?: string; api: Cours
                   {modules.map((module, moduleIndex) => (
                     <div
                       key={module.clientId}
-                      className="rounded-xl border border-[#e5e7eb] dark:border-[#293b30]"
+                      className="overflow-hidden rounded-xl border border-[#e5e7eb] dark:border-[#293b30]"
                     >
-                      <div className="flex items-center gap-3 border-b border-[#e5e7eb] px-4 py-3 dark:border-[#293b30]">
+                      <div
+                        className={`flex items-center gap-3 px-4 py-3 ${
+                          module.open ? "border-b border-[#e5e7eb] dark:border-[#293b30]" : ""
+                        } hover:bg-[#f9fafb] dark:hover:bg-[#17251d]`}
+                      >
                         <GripVertical className="h-4 w-4 shrink-0 text-[#9ca3af]" />
+                        <button
+                          type="button"
+                          aria-label={`${module.open ? "Collapse" : "Expand"} module ${moduleIndex + 1}`}
+                          aria-expanded={module.open}
+                          onClick={() =>
+                            updateModules((items) =>
+                              items.map((item, index) =>
+                                index === moduleIndex ? { ...item, open: !item.open } : item,
+                              ),
+                            )
+                          }
+                          className="shrink-0 rounded p-1 text-[#9ca3af] hover:bg-[#f3f4f6] dark:hover:bg-[#1f2f26]"
+                        >
+                          <ChevronRight
+                            className={`h-3.5 w-3.5 transition-transform ${
+                              module.open ? "rotate-90" : ""
+                            }`}
+                          />
+                        </button>
                         <input
                           aria-label={`Module ${moduleIndex + 1} title`}
                           value={module.title}
@@ -1059,9 +1124,12 @@ export function CourseBuilder({ courseId, api }: { courseId?: string; api: Cours
                           placeholder="Module title"
                           className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-[#1f2937] outline-none focus:border-[#00c17a] dark:text-white"
                         />
+                        <span className="shrink-0 text-xs text-[#6b7280] dark:text-[#a6b8aa]">
+                          {module.lessons.length} lesson{module.lessons.length === 1 ? "" : "s"}
+                        </span>
                         <button
                           type="button"
-                          aria-label="Remove module"
+                          aria-label={`Remove module ${moduleIndex + 1}`}
                           onClick={() =>
                             updateModules((items) =>
                               items.filter((_, index) => index !== moduleIndex),
@@ -1072,216 +1140,272 @@ export function CourseBuilder({ courseId, api }: { courseId?: string; api: Cours
                           <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
-                      <div className="space-y-2 p-3">
-                        <input
-                          aria-label={`Module ${moduleIndex + 1} description`}
-                          value={module.description}
-                          onChange={(event) =>
-                            updateModules((items) =>
-                              items.map((item, index) =>
-                                index === moduleIndex
-                                  ? { ...item, description: event.target.value }
-                                  : item,
-                              ),
-                            )
-                          }
-                          placeholder="Module description (optional)"
-                          className="w-full rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm text-[#1f2937] outline-none focus:border-[#00c17a] dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
-                        />
-                        {module.lessons.map((lesson, lessonIndex) => (
-                          <div
-                            key={lesson.clientId}
-                            className="space-y-2 rounded-lg bg-[#f9fafb] p-3 dark:bg-[#17251d]"
-                          >
-                            <div className="flex items-center gap-2">
-                              <input
-                                aria-label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} title`}
-                                value={lesson.title}
-                                onChange={(event) =>
-                                  updateModules((items) =>
-                                    items.map((item, index) =>
-                                      index === moduleIndex
-                                        ? {
-                                            ...item,
-                                            lessons: item.lessons.map((entry, entryIndex) =>
-                                              entryIndex === lessonIndex
-                                                ? { ...entry, title: event.target.value }
-                                                : entry,
-                                            ),
-                                          }
-                                        : item,
-                                    ),
-                                  )
-                                }
-                                placeholder="Lesson title"
-                                className="min-w-0 flex-1 rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm text-[#1f2937] outline-none focus:border-[#00c17a] dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
-                              />
-                              <button
-                                type="button"
-                                aria-label="Remove lesson"
-                                onClick={() =>
-                                  updateModules((items) =>
-                                    items.map((item, index) =>
-                                      index === moduleIndex
-                                        ? {
-                                            ...item,
-                                            lessons: item.lessons.filter(
-                                              (_, indexToRemove) => indexToRemove !== lessonIndex,
-                                            ),
-                                          }
-                                        : item,
-                                    ),
-                                  )
-                                }
-                                className="text-[#9ca3af] hover:text-red-600"
+                      {module.open && (
+                        <div className="space-y-2 p-3">
+                          <input
+                            aria-label={`Module ${moduleIndex + 1} description`}
+                            value={module.description}
+                            onChange={(event) =>
+                              updateModules((items) =>
+                                items.map((item, index) =>
+                                  index === moduleIndex
+                                    ? { ...item, description: event.target.value }
+                                    : item,
+                                ),
+                              )
+                            }
+                            placeholder="Module description (optional)"
+                            className="w-full rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm text-[#1f2937] outline-none focus:border-[#00c17a] dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+                          />
+                          {module.lessons.map((lesson, lessonIndex) => (
+                            <div
+                              key={lesson.clientId}
+                              className="overflow-hidden rounded-lg bg-[#f9fafb] dark:bg-[#17251d]"
+                            >
+                              <div
+                                className={`flex items-center gap-2 px-3 py-2 ${
+                                  lesson.open
+                                    ? "border-b border-[#e5e7eb] bg-white dark:border-[#293b30] dark:bg-[#111b16]"
+                                    : ""
+                                }`}
                               >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
-                            </div>
-                            <div className="grid gap-2 sm:grid-cols-[1fr_2fr_100px]">
-                              <select
-                                aria-label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} type`}
-                                value={lesson.type}
-                                onChange={(event) =>
-                                  updateModules((items) =>
-                                    items.map((item, index) =>
-                                      index === moduleIndex
-                                        ? {
-                                            ...item,
-                                            lessons: item.lessons.map((entry, entryIndex) =>
-                                              entryIndex === lessonIndex
-                                                ? {
-                                                    ...entry,
-                                                    type: event.target
-                                                      .value as CurriculumLesson["type"],
-                                                  }
-                                                : entry,
-                                            ),
-                                          }
-                                        : item,
-                                    ),
-                                  )
-                                }
-                                className="rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
-                              >
-                                {["Video", "Audio", "Text", "Pdf", "PPT"].map((type) => (
-                                  <option key={type}>{type}</option>
-                                ))}
-                              </select>
-                              <input
-                                aria-label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} content URL`}
-                                type="url"
-                                value={lesson.contentUrl}
-                                onChange={(event) =>
-                                  updateModules((items) =>
-                                    items.map((item, index) =>
-                                      index === moduleIndex
-                                        ? {
-                                            ...item,
-                                            lessons: item.lessons.map((entry, entryIndex) =>
-                                              entryIndex === lessonIndex
-                                                ? { ...entry, contentUrl: event.target.value }
-                                                : entry,
-                                            ),
-                                          }
-                                        : item,
-                                    ),
-                                  )
-                                }
-                                placeholder="Link to lesson media (optional)"
-                                className="min-w-0 rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
-                              />
-                              <input
-                                aria-label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} XP`}
-                                type="number"
-                                min="0"
-                                step="1"
-                                value={lesson.xpReward}
-                                onChange={(event) =>
-                                  updateModules((items) =>
-                                    items.map((item, index) =>
-                                      index === moduleIndex
-                                        ? {
-                                            ...item,
-                                            lessons: item.lessons.map((entry, entryIndex) =>
-                                              entryIndex === lessonIndex
-                                                ? { ...entry, xpReward: Number(event.target.value) }
-                                                : entry,
-                                            ),
-                                          }
-                                        : item,
-                                    ),
-                                  )
-                                }
-                                className="rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
-                              />
-                            </div>
-                            <textarea
-                              aria-label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} notes`}
-                              value={lesson.notesText}
-                              onChange={(event) =>
-                                updateModules((items) =>
-                                  items.map((item, index) =>
-                                    index === moduleIndex
-                                      ? {
-                                          ...item,
-                                          lessons: item.lessons.map((entry, entryIndex) =>
-                                            entryIndex === lessonIndex
-                                              ? { ...entry, notesText: event.target.value }
-                                              : entry,
+                                <button
+                                  type="button"
+                                  aria-label={`${lesson.open ? "Collapse" : "Expand"} lesson ${lessonIndex + 1}`}
+                                  aria-expanded={lesson.open}
+                                  onClick={() =>
+                                    updateModules((items) =>
+                                      items.map((item, index) =>
+                                        index === moduleIndex
+                                          ? {
+                                              ...item,
+                                              lessons: item.lessons.map((entry, entryIndex) =>
+                                                entryIndex === lessonIndex
+                                                  ? { ...entry, open: !entry.open }
+                                                  : entry,
+                                              ),
+                                            }
+                                          : item,
+                                      ),
+                                    )
+                                  }
+                                  className="shrink-0 rounded p-1 text-[#9ca3af] hover:bg-[#f3f4f6] dark:hover:bg-[#1f2f26]"
+                                >
+                                  <ChevronRight
+                                    className={`h-3.5 w-3.5 transition-transform ${
+                                      lesson.open ? "rotate-90" : ""
+                                    }`}
+                                  />
+                                </button>
+                                <input
+                                  aria-label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} title`}
+                                  value={lesson.title}
+                                  onChange={(event) =>
+                                    updateModules((items) =>
+                                      items.map((item, index) =>
+                                        index === moduleIndex
+                                          ? {
+                                              ...item,
+                                              lessons: item.lessons.map((entry, entryIndex) =>
+                                                entryIndex === lessonIndex
+                                                  ? { ...entry, title: event.target.value }
+                                                  : entry,
+                                              ),
+                                            }
+                                          : item,
+                                      ),
+                                    )
+                                  }
+                                  placeholder="Lesson title"
+                                  className="min-w-0 flex-1 rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm text-[#1f2937] outline-none focus:border-[#00c17a] dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+                                />
+                                <span className="shrink-0 text-xs text-[#6b7280] dark:text-[#a6b8aa]">
+                                  {lesson.type} · {lesson.xpReward} XP
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label={`Remove lesson ${lessonIndex + 1}`}
+                                  onClick={() =>
+                                    updateModules((items) =>
+                                      items.map((item, index) =>
+                                        index === moduleIndex
+                                          ? {
+                                              ...item,
+                                              lessons: item.lessons.filter(
+                                                (_, indexToRemove) => indexToRemove !== lessonIndex,
+                                              ),
+                                            }
+                                          : item,
+                                      ),
+                                    )
+                                  }
+                                  className="text-[#9ca3af] hover:text-red-600"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              </div>
+                              {lesson.open && (
+                                <div className="space-y-2 px-3 pb-3 pt-2">
+                                  <div className="grid gap-2 sm:grid-cols-[1fr_2fr_100px]">
+                                    <select
+                                      aria-label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} type`}
+                                      value={lesson.type}
+                                      onChange={(event) =>
+                                        updateModules((items) =>
+                                          items.map((item, index) =>
+                                            index === moduleIndex
+                                              ? {
+                                                  ...item,
+                                                  lessons: item.lessons.map((entry, entryIndex) =>
+                                                    entryIndex === lessonIndex
+                                                      ? {
+                                                          ...entry,
+                                                          type: event.target
+                                                            .value as CurriculumLesson["type"],
+                                                        }
+                                                      : entry,
+                                                  ),
+                                                }
+                                              : item,
                                           ),
-                                        }
-                                      : item,
-                                  ),
-                                )
-                              }
-                              rows={2}
-                              placeholder="Lesson notes (optional)"
-                              className="w-full resize-y rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
-                            />
-                          </div>
-                        ))}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateModules((items) =>
-                              items.map((item, index) =>
-                                index === moduleIndex
-                                  ? {
-                                      ...item,
-                                      lessons: [
-                                        ...item.lessons,
-                                        {
-                                          clientId: `lesson-${Date.now()}`,
-                                          title: "New lesson",
-                                          type: "Video",
-                                          contentUrl: "",
-                                          notesText: "",
-                                          xpReward: 0,
-                                        },
-                                      ],
+                                        )
+                                      }
+                                      className="rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+                                    >
+                                      {["Video", "Audio", "Text", "Pdf", "PPT"].map((type) => (
+                                        <option key={type}>{type}</option>
+                                      ))}
+                                    </select>
+                                    <input
+                                      aria-label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} content URL`}
+                                      type="url"
+                                      value={lesson.contentUrl}
+                                      onChange={(event) =>
+                                        updateModules((items) =>
+                                          items.map((item, index) =>
+                                            index === moduleIndex
+                                              ? {
+                                                  ...item,
+                                                  lessons: item.lessons.map((entry, entryIndex) =>
+                                                    entryIndex === lessonIndex
+                                                      ? { ...entry, contentUrl: event.target.value }
+                                                      : entry,
+                                                  ),
+                                                }
+                                              : item,
+                                          ),
+                                        )
+                                      }
+                                      placeholder="Link to lesson media (optional)"
+                                      className="min-w-0 rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+                                    />
+                                    <input
+                                      aria-label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} XP`}
+                                      type="number"
+                                      min="0"
+                                      step="1"
+                                      value={lesson.xpReward}
+                                      onChange={(event) =>
+                                        updateModules((items) =>
+                                          items.map((item, index) =>
+                                            index === moduleIndex
+                                              ? {
+                                                  ...item,
+                                                  lessons: item.lessons.map((entry, entryIndex) =>
+                                                    entryIndex === lessonIndex
+                                                      ? {
+                                                          ...entry,
+                                                          xpReward: Number(event.target.value),
+                                                        }
+                                                      : entry,
+                                                  ),
+                                                }
+                                              : item,
+                                          ),
+                                        )
+                                      }
+                                      className="rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+                                    />
+                                  </div>
+                                  <textarea
+                                    aria-label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} notes`}
+                                    value={lesson.notesText}
+                                    onChange={(event) =>
+                                      updateModules((items) =>
+                                        items.map((item, index) =>
+                                          index === moduleIndex
+                                            ? {
+                                                ...item,
+                                                lessons: item.lessons.map((entry, entryIndex) =>
+                                                  entryIndex === lessonIndex
+                                                    ? { ...entry, notesText: event.target.value }
+                                                    : entry,
+                                                ),
+                                              }
+                                            : item,
+                                        ),
+                                      )
                                     }
-                                  : item,
-                              ),
-                            )
-                          }
-                          className="inline-flex items-center gap-2 rounded-lg border border-dashed border-[#00c17a]/50 px-3 py-2 text-sm font-medium text-[#00a86b] hover:bg-[#f0fdf4] dark:hover:bg-[#17251d]"
-                        >
-                          <Plus className="h-4 w-4" /> Add lesson
-                        </button>
-                      </div>
+                                    rows={2}
+                                    placeholder="Lesson notes (optional)"
+                                    className="w-full resize-y rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateModules((items) =>
+                                items.map((item, index) =>
+                                  index === moduleIndex
+                                    ? {
+                                        ...item,
+                                        open: true,
+                                        lessons: [
+                                          ...item.lessons.map((entry) => ({
+                                            ...entry,
+                                            open: false,
+                                          })),
+                                          {
+                                            clientId: `lesson-${Date.now()}`,
+                                            title: "New lesson",
+                                            type: "Video",
+                                            contentUrl: "",
+                                            notesText: "",
+                                            xpReward: 0,
+                                            open: true,
+                                          },
+                                        ],
+                                      }
+                                    : item,
+                                ),
+                              )
+                            }
+                            className="inline-flex items-center gap-2 rounded-lg border border-dashed border-[#00c17a]/50 px-3 py-2 text-sm font-medium text-[#00a86b] hover:bg-[#f0fdf4] dark:hover:bg-[#17251d]"
+                          >
+                            <Plus className="h-4 w-4" /> Add lesson
+                          </button>
+                        </div>
+                      )}
                     </div>
                   ))}
                   <button
                     type="button"
                     onClick={() =>
                       updateModules((items) => [
-                        ...items,
+                        ...items.map((item) => ({
+                          ...item,
+                          open: false,
+                          lessons: item.lessons.map((lesson) => ({ ...lesson, open: false })),
+                        })),
                         {
                           clientId: `module-${Date.now()}`,
                           title: "New module",
                           description: "",
                           lessons: [],
+                          open: true,
                         },
                       ])
                     }
@@ -1683,25 +1807,6 @@ export function CourseBuilder({ courseId, api }: { courseId?: string; api: Cours
           <p className="mt-3 border-b border-[#e5e7eb] pb-4 text-[13px] leading-[1.5] text-[#6b7280] dark:border-[#293b30] dark:text-[#a6b8aa]">
             {course.summary || "Add a summary to introduce your course."}
           </p>
-
-          <div className="mt-4 flex h-6 items-center gap-3">
-            <div
-              role="progressbar"
-              aria-label="Course setup progress"
-              aria-valuenow={progress}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              className="h-2 flex-1 overflow-hidden rounded-full bg-[#e5e7eb] dark:bg-[#293b30]"
-            >
-              <div
-                className="h-full rounded-full bg-[#00c17a] transition-[width] duration-300"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-            <span className="min-w-[30px] text-[13px] font-medium text-[#6b7280] dark:text-[#a6b8aa]">
-              {progress}%
-            </span>
-          </div>
 
           <div className="mt-4 grid grid-cols-2 gap-3">
             <div className="flex flex-col items-center justify-center gap-1 rounded-lg bg-[#f0fdf4] px-3 py-4 dark:bg-[#17251d]">
