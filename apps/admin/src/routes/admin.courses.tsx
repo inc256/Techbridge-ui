@@ -11,7 +11,7 @@ import {
   BookOpen,
   DollarSign,
 } from "lucide-react";
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { apiRequest as sharedApiRequest, getCategories, getCurrentUser } from "@/lib/api";
 import { CourseThumb } from "@/components/course-thumb";
 
@@ -25,6 +25,7 @@ interface Category {
   id: string;
   name: string;
   slug?: string;
+  parent_id?: string | null;
 }
 
 interface Course {
@@ -64,6 +65,10 @@ function normalizeCourseStatus(value: unknown): Course["status"] {
 
 function mapApiCourse(course: any, categories: Category[]): Course {
   const categoryId = course.category_id || course.category?.id || "";
+  const categoryRecord = categories.find((category) => category.id === categoryId);
+  const parentCategory = categoryRecord?.parent_id
+    ? categories.find((category) => category.id === categoryRecord.parent_id)
+    : undefined;
   const ownerCandidates = [
     course.created_by,
     course.created_by_id,
@@ -85,9 +90,11 @@ function mapApiCourse(course: any, categories: Category[]): Course {
     ownerId: ownerCandidates.find(Boolean) ?? "",
     category_id: categoryId,
     category:
+      (parentCategory
+        ? `${parentCategory.name} / ${categoryRecord?.name}`
+        : categoryRecord?.name) ||
       course.category?.name ||
       course.category_name ||
-      categories.find((category) => category.id === categoryId)?.name ||
       "General",
     level: normalizeCourseLevel(course.level),
     status: normalizeCourseStatus(course.status),
@@ -100,7 +107,6 @@ function mapApiCourse(course: any, categories: Category[]): Course {
     created_at: course.created_at || "",
     updated_at: course.updated_at || "",
   };
-
 }
 
 interface Toast {
@@ -214,10 +220,25 @@ function StatCard({
 function AdminCourses() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [currentUserId, setCurrentUserId] = useState("");
+  const [cats, setCats] = useState<Category[]>([]);
   const canManageCourse = (course: Course) =>
     Boolean(currentUserId && course.ownerId && course.ownerId === currentUserId);
   const [total, setTotal] = useState(0);
-  const [cats, setCats] = useState<Category[]>([]);
+  const categoryGroups = useMemo(
+    () =>
+      cats
+        .filter((category) => !category.parent_id)
+        .map((parent) => ({
+          parent,
+          children: cats
+            .filter((category) => category.parent_id === parent.id)
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        })),
+    [cats],
+  );
+  const standaloneCategories = categoryGroups
+    .filter((group) => group.children.length === 0)
+    .map((group) => group.parent);
   const [busy, setBusy] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -720,7 +741,9 @@ function AdminCourses() {
                             )}
                           </div>
                         ) : (
-                          <span className="text-xs text-gray-400 dark:text-gray-500">Read only</span>
+                          <span className="text-xs text-gray-400 dark:text-gray-500">
+                            Read only
+                          </span>
                         )}
                       </td>
                     </tr>
@@ -886,11 +909,27 @@ function AdminCourses() {
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
               >
                 <option value="">— No category —</option>
-                {cats.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
+                {categoryGroups
+                  .filter((group) => group.children.length > 0)
+                  .sort((a, b) => a.parent.name.localeCompare(b.parent.name))
+                  .map((group) => (
+                    <optgroup key={group.parent.id} label={group.parent.name}>
+                      {group.children.map((subcategory) => (
+                        <option key={subcategory.id} value={subcategory.id}>
+                          {subcategory.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                {standaloneCategories.length > 0 && (
+                  <optgroup label="Other categories">
+                    {standaloneCategories.map((category) => (
+                      <option key={category.id} value={category.id}>
+                        {category.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </div>
             <label className="flex items-center gap-3 rounded-lg border border-gray-200 px-3 py-3 text-sm text-gray-700 dark:border-gray-700 dark:text-gray-200">

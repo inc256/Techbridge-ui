@@ -20,7 +20,6 @@ import {
 import { TutorPageSkeleton } from "./tutor-page-skeleton";
 import {
   certificateStyles,
-  certificateTemplates,
   normalizeCertificateTemplate,
   renderCertificateMarkup,
   type CertificateTemplateId,
@@ -131,10 +130,42 @@ const emptyCourse: BuilderCourse = {
   price: "0",
   currency: "",
   certificateEnabled: false,
-  certificateTemplateId: "classic-completion",
+  certificateTemplateId: "techbridge-achievement",
   timeframeDays: "30",
   weeklyPlan: [],
 };
+
+function courseDetailsSnapshot(course: BuilderCourse): string {
+  return JSON.stringify({
+    title: course.title.trim(),
+    summary: course.summary.trim(),
+    description: course.description.trim(),
+    categoryId: course.categoryId,
+    thumbnailUrl: course.thumbnailUrl.trim(),
+    level: course.level,
+    price: course.price,
+    currency: course.currency.trim(),
+    certificateEnabled: course.certificateEnabled,
+    certificateTemplateId: course.certificateTemplateId,
+    timeframeDays: course.timeframeDays,
+  });
+}
+
+function curriculumSnapshot(modules: CurriculumModule[]): string {
+  return JSON.stringify(
+    modules.map((module) => ({
+      title: module.title.trim(),
+      description: module.description.trim(),
+      lessons: module.lessons.map((lesson) => ({
+        title: lesson.title.trim(),
+        type: lesson.type,
+        contentUrl: lesson.contentUrl.trim(),
+        notesText: lesson.notesText.trim(),
+        xpReward: lesson.xpReward,
+      })),
+    })),
+  );
+}
 
 function normalizeWeeklyPlan(value: unknown): WeeklyPlanWeek[] {
   if (!Array.isArray(value)) return [];
@@ -266,7 +297,15 @@ function StringListEditor({
   );
 }
 
-export function CourseBuilder({ courseId, api }: { courseId?: string; api: CourseBuilderApi }) {
+export function CourseBuilder({
+  courseId,
+  api,
+  onComplete,
+}: {
+  courseId?: string;
+  api: CourseBuilderApi;
+  onComplete?: () => void;
+}) {
   const [step, setStep] = useState(0);
   const [course, setCourse] = useState(emptyCourse);
   const [editingId, setEditingId] = useState(courseId);
@@ -278,6 +317,10 @@ export function CourseBuilder({ courseId, api }: { courseId?: string; api: Cours
   const [thumbnailUploading, setThumbnailUploading] = useState(false);
   const [thumbnailUploadError, setThumbnailUploadError] = useState<string | null>(null);
   const originalModulesRef = useRef<CurriculumModule[]>([]);
+  const originalCourseDetailsRef = useRef<string | null>(null);
+  const originalOutcomesRequirementsRef = useRef<string | null>(null);
+  const originalWeeklyPlanRef = useRef<string | null>(null);
+  const originalStatusRef = useRef<string | null>(null);
   const [categories, setCategories] = useState<CourseCategory[]>([]);
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [modules, setModules] = useState<CurriculumModule[]>([]);
@@ -386,6 +429,10 @@ export function CourseBuilder({ courseId, api }: { courseId?: string; api: Cours
     setSaveError(null);
     setSaveMessage(null);
     setLoadingCourse(Boolean(courseId));
+    originalCourseDetailsRef.current = null;
+    originalOutcomesRequirementsRef.current = null;
+    originalWeeklyPlanRef.current = null;
+    originalStatusRef.current = null;
 
     void api
       .getCourseCategories()
@@ -425,7 +472,7 @@ export function CourseBuilder({ courseId, api }: { courseId?: string; api: Cours
           }));
           const level = courseLevels.find((value) => value === data?.level) ?? "Fundamental";
           const status = courseStatuses.find((value) => value === data?.status) ?? "Draft";
-          setCourse({
+          const loadedCourse = {
             title: String(data?.title ?? ""),
             summary: String(data?.summary ?? ""),
             description: String(data?.description ?? ""),
@@ -445,7 +492,15 @@ export function CourseBuilder({ courseId, api }: { courseId?: string; api: Cours
             ),
             timeframeDays: String(data?.timeframe_days ?? 30),
             weeklyPlan: normalizeWeeklyPlan(data?.weekly_plan),
+          };
+          setCourse(loadedCourse);
+          originalCourseDetailsRef.current = courseDetailsSnapshot(loadedCourse);
+          originalOutcomesRequirementsRef.current = JSON.stringify({
+            outcomes: normalizeTextItems(data?.outcomes),
+            requirements: normalizeTextItems(data?.requirements),
           });
+          originalWeeklyPlanRef.current = JSON.stringify(loadedCourse.weeklyPlan);
+          originalStatusRef.current = status;
           setModules(loadedModules);
           originalModulesRef.current = loadedModules;
           setEditingId(String(data?.id ?? courseId));
@@ -464,6 +519,12 @@ export function CourseBuilder({ courseId, api }: { courseId?: string; api: Cours
   }, [api, courseId]);
 
   async function saveCurriculum(courseId: string) {
+    if (
+      originalModulesRef.current.length > 0 &&
+      curriculumSnapshot(modules) === curriculumSnapshot(originalModulesRef.current)
+    ) {
+      return;
+    }
     for (const original of [...originalModulesRef.current]) {
       if (modules.some((module) => module.id === original.id)) continue;
       if (!original.id) continue;
@@ -596,6 +657,13 @@ export function CourseBuilder({ courseId, api }: { courseId?: string; api: Cours
   }
 
   async function saveCourseDetails() {
+    if (
+      editingId &&
+      originalCourseDetailsRef.current !== null &&
+      courseDetailsSnapshot(course) === originalCourseDetailsRef.current
+    ) {
+      return;
+    }
     const payload = getCoursePayload();
     const response = editingId
       ? await api.patchCourse(editingId, payload)
@@ -604,6 +672,7 @@ export function CourseBuilder({ courseId, api }: { courseId?: string; api: Cours
     const savedCourseId = String(savedCourse?.id ?? editingId ?? "");
     if (!savedCourseId) throw new Error("The API did not return an ID for the saved course.");
     setEditingId(savedCourseId);
+    originalCourseDetailsRef.current = courseDetailsSnapshot(course);
     setSaveMessage("Course details saved.");
   }
 
@@ -617,14 +686,29 @@ export function CourseBuilder({ courseId, api }: { courseId?: string; api: Cours
         throw new Error("Save course details before adding outcomes and requirements.");
       const outcomes = normalizeTextItems(course.outcomes);
       const requirements = normalizeTextItems(course.requirements);
+      const snapshot = JSON.stringify({ outcomes, requirements });
+      if (
+        editingId &&
+        originalOutcomesRequirementsRef.current !== null &&
+        snapshot === originalOutcomesRequirementsRef.current
+      )
+        return;
       await api.patchCourse(editingId, { outcomes, requirements });
       setCourse((current) => ({ ...current, outcomes, requirements }));
+      originalOutcomesRequirementsRef.current = snapshot;
       setSaveMessage("Learning outcomes and requirements saved.");
       return;
     }
     if (step === 3) {
       if (!editingId) throw new Error("Save course details before adding a weekly plan.");
+      if (
+        editingId &&
+        originalWeeklyPlanRef.current !== null &&
+        JSON.stringify(course.weeklyPlan) === originalWeeklyPlanRef.current
+      )
+        return;
       await api.patchCourse(editingId, { weekly_plan: course.weeklyPlan });
+      originalWeeklyPlanRef.current = JSON.stringify(course.weeklyPlan);
       setSaveMessage("Learning Plan saved.");
       return;
     }
@@ -672,11 +756,16 @@ export function CourseBuilder({ courseId, api }: { courseId?: string; api: Cours
     setSaveMessage(null);
     setSaving(true);
     try {
-      const response = await api.patchCourse(editingId, { status: course.status });
-      const savedCourse = response?.course ?? response;
-      const status = courseStatuses.find((value) => value === savedCourse?.status) ?? course.status;
-      setCourse((current) => ({ ...current, status }));
+      if (originalStatusRef.current !== course.status) {
+        const response = await api.patchCourse(editingId, { status: course.status });
+        const savedCourse = response?.course ?? response;
+        const status =
+          courseStatuses.find((value) => value === savedCourse?.status) ?? course.status;
+        setCourse((current) => ({ ...current, status }));
+        originalStatusRef.current = status;
+      }
       setSaveMessage("Status saved.");
+      onComplete?.();
     } catch (cause) {
       console.error("Could not save course status:", cause);
       setSaveError(cause instanceof Error ? cause.message : "Could not save the course status.");
@@ -717,15 +806,15 @@ export function CourseBuilder({ courseId, api }: { courseId?: string; api: Cours
                       onClick={() => void goToStep(index)}
                       disabled={saving || thumbnailUploading || loadingCourse || Boolean(loadError)}
                       aria-current={isCurrent ? "step" : undefined}
-                      className="z-10 flex w-full flex-col items-center bg-transparent p-0 text-center disabled:cursor-wait disabled:opacity-50"
+                      className="group z-10 flex w-full flex-col items-center bg-transparent p-0 text-center outline-none disabled:cursor-wait disabled:opacity-50"
                     >
                       <span
                         aria-hidden="true"
-                        className={`mb-2.5 grid h-8 w-8 place-items-center rounded-full border-2 text-base font-bold transition sm:h-10 sm:w-10 ${
+                        className={`mb-2.5 grid h-8 w-8 place-items-center rounded-full border-2 text-base font-bold transition group-focus-visible:ring-2 group-focus-visible:ring-[#00c17a]/40 group-focus-visible:ring-offset-2 sm:h-10 sm:w-10 ${
                           isDone
                             ? "border-[#00c17a] bg-[#00c17a] text-white"
                             : isCurrent
-                              ? "border-[#00c17a] bg-white text-[#00c17a] shadow-[0_0_0_4px_rgba(0,193,122,0.12)] dark:bg-[#111b16]"
+                              ? "border-[#00c17a] bg-white text-[#00c17a] dark:bg-[#111b16]"
                               : "border-[#ececec] bg-white text-transparent dark:border-[#293b30] dark:bg-[#111b16]"
                         }`}
                       >
@@ -824,63 +913,26 @@ export function CourseBuilder({ courseId, api }: { courseId?: string; api: Cours
                         id="certificate-template-heading"
                         className="text-sm font-semibold text-[#1f2937] dark:text-white"
                       >
-                        Certificate design
+                        Official TechBridge certificate
                       </h2>
                       <p className="mt-1 text-xs text-[#6b7280] dark:text-[#a6b8aa]">
-                        Choose the A4 landscape design students will receive when they complete this
-                        course.
+                        Every eligible course uses the same branded A4 landscape certificate.
                       </p>
                     </div>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      {certificateTemplates.map((template) => (
-                        <label
-                          key={template.id}
-                          className={`cursor-pointer rounded-xl border p-3 transition ${
-                            course.certificateTemplateId === template.id
-                              ? "border-[#00a86b] bg-[#00c17a]/5 ring-2 ring-[#00c17a]/15"
-                              : "border-[#e5e7eb] hover:border-[#00c17a]/50 dark:border-[#293b30]"
-                          }`}
-                        >
-                          <span className="flex items-start gap-2">
-                            <input
-                              type="radio"
-                              name="certificate-template"
-                              value={template.id}
-                              checked={course.certificateTemplateId === template.id}
-                              onChange={() => update("certificateTemplateId", template.id)}
-                              className="mt-1 h-4 w-4 accent-[#00a86b]"
-                            />
-                            <span>
-                              <span className="block text-sm font-medium text-[#1f2937] dark:text-white">
-                                {template.name}
-                              </span>
-                              <span className="mt-0.5 block text-xs text-[#6b7280] dark:text-[#a6b8aa]">
-                                {template.description}
-                              </span>
-                            </span>
-                          </span>
-                          <div
-                            className="mt-3 overflow-hidden rounded-md border border-black/10"
-                            aria-hidden="true"
-                          >
-                            <div
-                              dangerouslySetInnerHTML={{
-                                __html: renderCertificateMarkup({
-                                  template: template.id,
-                                  studentName: "Student Name",
-                                  courseName: course.title || "Course Name",
-                                  date: new Intl.DateTimeFormat(undefined, {
-                                    day: "numeric",
-                                    month: "long",
-                                    year: "numeric",
-                                  }).format(new Date()),
-                                  year: String(new Date().getFullYear()),
-                                }),
-                              }}
-                            />
-                          </div>
-                        </label>
-                      ))}
+                    <div
+                      className="overflow-hidden rounded-lg border border-black/10"
+                      aria-label="Official certificate preview"
+                    >
+                      <div
+                        dangerouslySetInnerHTML={{
+                          __html: renderCertificateMarkup({
+                            studentName: "Student Name",
+                            courseName: course.title || "Course Name",
+                            date: "[DATE OF AWARD]",
+                            year: String(new Date().getFullYear()),
+                          }),
+                        }}
+                      />
                     </div>
                   </section>
                 )}
@@ -979,11 +1031,26 @@ export function CourseBuilder({ courseId, api }: { courseId?: string; api: Cours
                       !categories.some((category) => category.id === course.categoryId) && (
                         <option value={course.categoryId}>Current category</option>
                       )}
-                    {categories.map((category) => (
-                      <option key={category.id} value={category.id}>
-                        {category.name}
-                      </option>
-                    ))}
+                    {categories
+                      .filter((category) => !category.parent_id)
+                      .map((parent) => {
+                        const children = categories
+                          .filter((category) => category.parent_id === parent.id)
+                          .sort((a, b) => a.name.localeCompare(b.name));
+                        return children.length > 0 ? (
+                          <optgroup key={parent.id} label={parent.name}>
+                            {children.map((subcategory) => (
+                              <option key={subcategory.id} value={subcategory.id}>
+                                {subcategory.name}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ) : (
+                          <option key={parent.id} value={parent.id}>
+                            {parent.name}
+                          </option>
+                        );
+                      })}
                   </select>
                   {categoryError && (
                     <span role="alert" className="text-xs text-red-600">

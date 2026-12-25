@@ -188,6 +188,14 @@ export type AdminCertificate = {
   issued_at: string;
 };
 
+export type AdminCertificateBranding = {
+  company_slogan: string;
+  logo_url: string | null;
+  signature_url: string | null;
+  signatory_name: string;
+  signatory_title: string;
+};
+
 export type AdminAtRiskLearner = {
   enrollment_id: string;
   user_id: string;
@@ -257,7 +265,8 @@ export type AdminXpAction =
   | "course_completion"
   | "discussion_post"
   | "lesson_comment"
-  | "assignment_review";
+  | "assignment_review"
+  | "quiz_completion";
 
 export type AdminXpSetting = {
   action: AdminXpAction;
@@ -416,9 +425,9 @@ async function supabaseAuthRequest<T>(path: string, body: Record<string, unknown
     const payload = await response.json().catch(() => null);
     const message =
       payload?.msg ?? payload?.message ?? payload?.error_description ?? payload?.error;
-    const error = new Error(
-      getUserFacingErrorMessage(message, response.status),
-    ) as Error & { status?: number };
+    const error = new Error(getUserFacingErrorMessage(message, response.status)) as Error & {
+      status?: number;
+    };
     error.status = response.status;
     throw error;
   }
@@ -513,9 +522,7 @@ export async function uploadCourseThumbnail(file: File): Promise<string> {
     });
   } catch (error) {
     console.error("Course thumbnail upload could not connect to storage:", error);
-    throw new Error(
-      getUserFacingConnectionErrorMessage(),
-    );
+    throw new Error(getUserFacingConnectionErrorMessage());
   }
 
   if (!response.ok) {
@@ -838,20 +845,20 @@ export async function getAdminLmsAnalytics(): Promise<AdminLmsAnalytics> {
   return apiRequest<AdminLmsAnalytics>("/analytics/admin/");
 }
 
-export async function getAdminUsers(params: {
-  role?: "admin" | "tutor" | "instructor" | "student";
-  search?: string;
-  limit?: number;
-  offset?: number;
-} = {}): Promise<AdminAnalyticsPage<AdminDirectoryUser>> {
+export async function getAdminUsers(
+  params: {
+    role?: "admin" | "tutor" | "instructor" | "student";
+    search?: string;
+    limit?: number;
+    offset?: number;
+  } = {},
+): Promise<AdminAnalyticsPage<AdminDirectoryUser>> {
   const query = new URLSearchParams();
   if (params.role) query.set("role", params.role);
   if (params.search) query.set("search", params.search);
   query.set("limit", String(params.limit ?? 50));
   query.set("offset", String(params.offset ?? 0));
-  return apiRequest<AdminAnalyticsPage<AdminDirectoryUser>>(
-    `/admin/users/?${query.toString()}`,
-  );
+  return apiRequest<AdminAnalyticsPage<AdminDirectoryUser>>(`/admin/users/?${query.toString()}`);
 }
 
 export async function getAdminSignupRequests(
@@ -880,11 +887,13 @@ export async function approveAdminSignupRequest(userId: string) {
   });
 }
 
-export async function getAdminCertificates(params: {
-  limit?: number;
-  offset?: number;
-  certificate_id?: string;
-} = {}): Promise<AdminAnalyticsPage<AdminCertificate>> {
+export async function getAdminCertificates(
+  params: {
+    limit?: number;
+    offset?: number;
+    certificate_id?: string;
+  } = {},
+): Promise<AdminAnalyticsPage<AdminCertificate>> {
   const query = new URLSearchParams();
   query.set("limit", String(params.limit ?? 50));
   query.set("offset", String(params.offset ?? 0));
@@ -892,6 +901,41 @@ export async function getAdminCertificates(params: {
   return apiRequest<AdminAnalyticsPage<AdminCertificate>>(
     `/admin/certificates/?${query.toString()}`,
   );
+}
+
+export function getAdminCertificateQrUrl(certificateId: string): string {
+  return `${API_BASE.replace(/\/+$/, "")}/certificates/${encodeURIComponent(certificateId)}/qr/`;
+}
+
+export async function getCertificateBranding(): Promise<AdminCertificateBranding> {
+  const response = await apiRequest<{ branding: AdminCertificateBranding }>(
+    "/certificate-branding/",
+  );
+  return response.branding;
+}
+
+export async function saveCertificateBranding(
+  branding: Pick<AdminCertificateBranding, "company_slogan" | "signatory_name" | "signatory_title">,
+): Promise<AdminCertificateBranding> {
+  const response = await apiRequest<{ branding: AdminCertificateBranding }>(
+    "/certificate-branding/",
+    { method: "PUT", body: JSON.stringify(branding) },
+  );
+  return response.branding;
+}
+
+export async function uploadCertificateBrandingAsset(
+  assetType: "logo" | "signature",
+  file: File,
+): Promise<AdminCertificateBranding> {
+  const body = new FormData();
+  body.set("asset_type", assetType);
+  body.set("file", file);
+  const response = await apiRequest<{ branding: AdminCertificateBranding }>(
+    "/admin/certificate-branding/assets/",
+    { method: "POST", body },
+  );
+  return response.branding;
 }
 
 export async function getAdminAtRiskLearners(
@@ -965,10 +1009,7 @@ export async function getAdminAssignmentTotalScore(assignmentId: string): Promis
   return response.assignment?.total_score ?? null;
 }
 
-export async function gradeAdminAssignmentSubmission(
-  submissionId: string,
-  score: number,
-) {
+export async function gradeAdminAssignmentSubmission(submissionId: string, score: number) {
   return apiRequest<unknown>(`/assignment-submissions/${encodeURIComponent(submissionId)}/`, {
     method: "PATCH",
     body: JSON.stringify({ score }),
@@ -1329,6 +1370,8 @@ export async function getCategories() {
   return list.map((item: any) => ({
     id: item?.id || "",
     name: item?.name || "Uncategorized",
+    slug: item?.slug || "",
+    parent_id: item?.parent_id || null,
     students: Number(item?.total_students || 0),
     courses: Number(item?.courses_count || 0),
     percentage:

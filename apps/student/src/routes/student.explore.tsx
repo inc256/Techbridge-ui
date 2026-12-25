@@ -11,7 +11,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CourseThumb } from "@/components/course-thumb";
 import { StudentCoursesSkeleton } from "@/components/student-courses-skeleton";
 import {
@@ -45,6 +45,7 @@ function Explore() {
   const [filteredCourses, setFilteredCourses] = useState<Course[]>([]);
   const [enrolledSlugs, setEnrolledSlugs] = useState<Set<string>>(new Set());
   const [cat, setCat] = useState("All");
+  const [subcategory, setSubcategory] = useState("");
   const [level, setLevel] = useState("Any level");
   const [q, setQ] = useState(routeSearch.q);
   const [sortBy, setSortBy] = useState("Newest");
@@ -57,6 +58,26 @@ function Explore() {
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [courseStatsError, setCourseStatsError] = useState<string | null>(null);
   const courseCategoryNames = useRef<Map<string, string>>(new Map());
+  const categoriesById = useMemo(
+    () => new Map(courseCategories.map((category) => [category.id, category])),
+    [courseCategories],
+  );
+  const mainCategories = useMemo(
+    () =>
+      courseCategories
+        .filter((category) => !category.parent_id)
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [courseCategories],
+  );
+  const subcategories = useMemo(
+    () =>
+      courseCategories
+        .filter((category) => category.parent_id === cat)
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [courseCategories, cat],
+  );
+  const selectedCategory = categoriesById.get(cat);
+  const selectedSubcategory = categoriesById.get(subcategory);
 
   useEffect(() => {
     setQ(routeSearch.q);
@@ -100,8 +121,7 @@ function Explore() {
           };
         }),
       );
-      if (failedCourseStats)
-        setCourseStatsError("Some course lesson details could not be loaded.");
+      if (failedCourseStats) setCourseStatsError("Some course lesson details could not be loaded.");
     }
 
     async function loadCourses() {
@@ -132,9 +152,7 @@ function Explore() {
           })
           .catch((cause: unknown) => {
             if (active)
-              setError(
-                cause instanceof Error ? cause.message : "Could not load your enrollments.",
-              );
+              setError(cause instanceof Error ? cause.message : "Could not load your enrollments.");
           })
           .finally(() => {
             if (active) setEnrollmentsLoading(false);
@@ -180,25 +198,31 @@ function Explore() {
     // Search filter
     if (q) {
       const query = q.toLowerCase();
-      filtered = filtered.filter(
-        (c) =>
+      filtered = filtered.filter((c) => {
+        const categoryId = String(c.raw?.category_id ?? "");
+        const courseCategory = categoriesById.get(categoryId);
+        const parentCategory = courseCategory?.parent_id
+          ? categoriesById.get(courseCategory.parent_id)
+          : undefined;
+        return (
           c.title?.toLowerCase().includes(query) ||
           c.instructor?.toLowerCase().includes(query) ||
-          c.category?.toLowerCase().includes(query) ||
-          c.description?.toLowerCase().includes(query),
-      );
+          `${c.category ?? ""} ${parentCategory?.name ?? ""}`.toLowerCase().includes(query) ||
+          c.description?.toLowerCase().includes(query)
+        );
+      });
     }
 
     // Category filter
     if (cat !== "All") {
-      const selectedCategory = courseCategories.find((category) => category.name === cat);
       filtered = filtered.filter((course) => {
         const categoryId = String(course.raw?.category_id ?? "");
-        return (
-          course.category?.toLowerCase() === cat.toLowerCase() ||
-          Boolean(selectedCategory && categoryId === selectedCategory.id)
-        );
+        const courseCategory = categoriesById.get(categoryId);
+        return categoryId === cat || courseCategory?.parent_id === cat;
       });
+    }
+    if (subcategory) {
+      filtered = filtered.filter((course) => String(course.raw?.category_id ?? "") === subcategory);
     }
 
     // Level filter
@@ -219,17 +243,17 @@ function Explore() {
     }
 
     setFilteredCourses(filtered);
-  }, [courses, courseCategories, q, cat, level, sortBy]);
+  }, [courses, categoriesById, q, cat, subcategory, level, sortBy]);
 
   const clearFilters = () => {
     setQ("");
     setCat("All");
+    setSubcategory("");
     setLevel("Any level");
     setSortBy("Newest");
   };
 
-  const hasActiveFilters = q || cat !== "All" || level !== "Any level";
-  const categories = ["All", ...new Set(courseCategories.map((category) => category.name))];
+  const hasActiveFilters = q || cat !== "All" || subcategory || level !== "Any level";
   const myCourses = filteredCourses.filter((course) => enrolledSlugs.has(course.slug));
   const savedCourses = filteredCourses.filter((course) => savedSlugs.has(course.slug));
   const recommendedCourses = filteredCourses
@@ -336,23 +360,41 @@ function Explore() {
 
         {/* Category Filters */}
         {showFilters && (
-          <div
-            id="course-category-filters"
-            className="mt-3 flex max-w-full gap-2 overflow-x-auto pb-1 sm:mt-4 sm:flex-wrap sm:overflow-visible"
-          >
-            {categories.map((c) => (
-              <button
-                key={c}
-                onClick={() => setCat(c)}
-                className={`shrink-0 rounded-full px-3 py-1 text-[10px] font-medium transition-all active:scale-95 touch-manipulation sm:px-4 sm:py-1.5 sm:text-xs ${
-                  cat === c
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "border border-border bg-background text-muted-foreground hover:bg-secondary"
-                }`}
+          <div id="course-category-filters" className="mt-3 grid gap-3 sm:mt-4 sm:grid-cols-2">
+            <label className="text-xs font-medium text-muted-foreground">
+              Main category
+              <select
+                value={cat}
+                onChange={(event) => {
+                  setCat(event.target.value);
+                  setSubcategory("");
+                }}
+                className="mt-1.5 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
               >
-                {c}
-              </button>
-            ))}
+                <option value="All">All categories</option>
+                {mainCategories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-xs font-medium text-muted-foreground">
+              Subcategory
+              <select
+                value={subcategory}
+                onChange={(event) => setSubcategory(event.target.value)}
+                disabled={cat === "All"}
+                className="mt-1.5 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground disabled:cursor-not-allowed disabled:opacity-50 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+              >
+                <option value="">All subcategories</option>
+                {subcategories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
         )}
 
@@ -368,10 +410,24 @@ function Explore() {
                 </button>
               </span>
             )}
-            {cat !== "All" && (
+            {cat !== "All" && selectedCategory && (
               <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[10px] text-primary sm:text-xs">
-                {cat}
-                <button onClick={() => setCat("All")} className="hover:text-primary-dark">
+                {selectedCategory.name}
+                <button
+                  onClick={() => {
+                    setCat("All");
+                    setSubcategory("");
+                  }}
+                  className="hover:text-primary-dark"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            )}
+            {selectedSubcategory && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[10px] text-primary sm:text-xs">
+                {selectedSubcategory.name}
+                <button onClick={() => setSubcategory("")} className="hover:text-primary-dark">
                   <X className="h-3 w-3" />
                 </button>
               </span>
@@ -473,7 +529,11 @@ function Explore() {
           {error}
         </p>
       ) : activeTab === "my-courses" && enrollmentsLoading ? (
-        <p className="py-12 text-center text-sm text-muted-foreground" role="status" aria-busy="true">
+        <p
+          className="py-12 text-center text-sm text-muted-foreground"
+          role="status"
+          aria-busy="true"
+        >
           Loading your enrollments…
         </p>
       ) : visibleCourses.length === 0 ? (

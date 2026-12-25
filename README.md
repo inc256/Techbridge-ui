@@ -31,7 +31,15 @@ The student, tutor, and admin apps proxy `/api` requests to `http://127.0.0.1:80
 ```env
 VITE_SUPABASE_URL=https://your-project-ref.supabase.co
 VITE_SUPABASE_ANON_KEY=your-anon-or-publishable-key
+VITE_PASSWORD_RESET_REDIRECT_URL=https://student.techbridge.namielusgroup.com/auth/reset-password
 ```
+
+Set `VITE_PASSWORD_RESET_REDIRECT_URL` separately for each deployed portal
+(student, tutor, or admin). In Supabase Auth, set the Site URL to the main
+production origin and add each portal's reset and verification callback to
+Additional Redirect URLs. If a reset email opens `localhost`, it usually means
+the deployed redirect was not allowlisted or the Supabase Site URL/template
+fallback is still configured for localhost.
 
 Do not use a Supabase service-role key in the browser. On localhost the API base defaults to `/api` and uses the Vite proxy. On deployed hosts it defaults to `https://backend.techbridge.namielusgroup.com/api`; set `VITE_API_BASE_URL` in the Vercel project environment to override it.
 

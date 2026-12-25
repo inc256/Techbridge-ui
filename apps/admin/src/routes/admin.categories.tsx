@@ -1,22 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
-import {
-  Layers,
-  Edit2,
-  RefreshCw,
-  MoreHorizontal,
-  Plus,
-  X,
-  Search,
-  Tag,
-  CheckCircle,
-  Trash2,
-  Filter,
-  Grid3x3,
-  List,
-  Save,
-  Zap,
-} from "lucide-react";
+import { Layers, Edit2, Plus, X, Search, Tag, CheckCircle, Trash2, Save, Zap } from "lucide-react";
 import { useEffect, useState, useCallback } from "react";
 // Import the authenticated apiRequest from lib/api
 import {
@@ -38,6 +22,7 @@ interface Category {
   name: string;
   slug?: string;
   description?: string;
+  parent_id?: string | null;
   created_at?: string;
   updated_at?: string;
   icon?: string;
@@ -74,6 +59,11 @@ const xpActions: Array<{ id: AdminXpAction; label: string; description: string }
     label: "Assignment review",
     description: "Awarded when course staff grade an assignment submission.",
   },
+  {
+    id: "quiz_completion",
+    label: "Quiz completion",
+    description: "Awarded once when a learner passes a quiz.",
+  },
 ];
 
 function xpSettingsToForm(results: AdminXpSetting[]): Record<AdminXpAction, string> {
@@ -83,6 +73,7 @@ function xpSettingsToForm(results: AdminXpSetting[]): Record<AdminXpAction, stri
     discussion_post: "",
     lesson_comment: "",
     assignment_review: "",
+    quiz_completion: "",
   };
   for (const result of results) {
     if (Object.prototype.hasOwnProperty.call(form, result.action)) {
@@ -90,7 +81,7 @@ function xpSettingsToForm(results: AdminXpSetting[]): Record<AdminXpAction, stri
     }
   }
   if (Object.values(form).some((value) => value === "")) {
-    throw new Error("The API did not return all five XP reward settings.");
+    throw new Error("The API did not return all six XP reward settings.");
   }
   return form;
 }
@@ -163,18 +154,20 @@ interface StatCardProps {
   icon: React.ElementType;
   value: string | number;
   label: string;
-  color?: string;
-  iconColor?: string;
+  color: "blue" | "green" | "purple";
 }
 
-function StatCard({ icon: Icon, value, label, color = "blue", iconColor = "blue" }: StatCardProps) {
+function StatCard({ icon: Icon, value, label, color }: StatCardProps) {
+  const colors = {
+    blue: "bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400",
+    green: "bg-green-50 text-green-600 dark:bg-green-900/20 dark:text-green-400",
+    purple: "bg-purple-50 text-purple-600 dark:bg-purple-900/20 dark:text-purple-400",
+  };
   return (
     <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-3 sm:p-4 shadow-sm hover:shadow-md transition-shadow">
       <div className="flex items-center gap-2 sm:gap-3">
-        <div className={`p-2 sm:p-2.5 rounded-xl bg-${color}-50 dark:bg-${color}-900/20`}>
-          <Icon
-            className={`h-4 w-4 sm:h-5 sm:w-5 text-${iconColor}-600 dark:text-${iconColor}-400`}
-          />
+        <div className={`p-2 sm:p-2.5 rounded-xl ${colors[color]}`}>
+          <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
         </div>
         <div className="min-w-0">
           <p className="text-lg sm:text-2xl font-bold text-gray-900 dark:text-white">{value}</p>
@@ -188,71 +181,106 @@ function StatCard({ icon: Icon, value, label, color = "blue", iconColor = "blue"
 // Category Card Component
 interface CategoryCardProps {
   category: Category;
+  subcategories: Category[];
+  showMatchingSubcategories: boolean;
   onEdit: (category: Category) => void;
   onDelete: (category: Category) => void;
 }
 
-function CategoryCard({ category, onEdit, onDelete }: CategoryCardProps) {
-  const iconMap: Record<string, string> = {
-    Networking: "🌐",
-    Cybersecurity: "🔒",
-    "Software Engineering": "💻",
-    "Artificial Intelligence": "🤖",
-    "Cloud Computing": "☁️",
-    Design: "🎨",
-    "Data Science": "📊",
-    "Machine Learning": "🧠",
-    "Web Development": "🌐",
-    "Mobile Development": "📱",
-    Blockchain: "⛓️",
-    DevOps: "⚙️",
-    Database: "🗄️",
-    "UI/UX": "🎯",
-  };
-
-  const icon = iconMap[category.name] || "📚";
-
+function CategoryCard({
+  category,
+  subcategories,
+  showMatchingSubcategories,
+  onEdit,
+  onDelete,
+}: CategoryCardProps) {
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 sm:p-5 shadow-sm hover:shadow-md hover:border-blue-200 dark:hover:border-blue-800 transition-all duration-200">
-      <div className="flex items-start gap-3">
-        <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-blue-50 dark:bg-blue-900/20 text-2xl">
-          {icon}
+    <details
+      open={showMatchingSubcategories || undefined}
+      className="group rounded-xl border border-gray-200 bg-white shadow-sm transition-shadow open:shadow-md dark:border-gray-700 dark:bg-gray-800"
+    >
+      <summary className="flex cursor-pointer list-none items-center gap-3 p-4 sm:p-5 [&::-webkit-details-marker]:hidden">
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400">
+          <Layers className="h-5 w-5" aria-hidden="true" />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <div className="text-sm font-semibold truncate text-gray-900 dark:text-white">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="truncate text-sm font-semibold text-gray-900 dark:text-white">
               {category.name}
-            </div>
+            </h3>
+            <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
+              Main category
+            </span>
           </div>
-          {category.slug && (
-            <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-1 truncate">
-              {category.slug}
-            </p>
-          )}
-          {category.description && (
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 line-clamp-2">
-              {category.description}
-            </p>
-          )}
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            {subcategories.length} {subcategories.length === 1 ? "subcategory" : "subcategories"}
+          </p>
         </div>
+        <span className="text-xs font-medium text-gray-500 group-open:rotate-180 dark:text-gray-400">
+          <span aria-hidden="true">⌄</span>
+        </span>
+      </summary>
+      <div className="border-t border-gray-100 px-4 py-3 dark:border-gray-700 sm:px-5">
+        <div className="mb-3 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => onEdit(category)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700"
+          >
+            <Edit2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Edit main category
+          </button>
+          <button
+            type="button"
+            onClick={() => onDelete(category)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-50 dark:border-gray-700 dark:text-red-400 dark:hover:bg-red-900/20"
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Delete
+          </button>
+        </div>
+        {subcategories.length === 0 ? (
+          <p className="rounded-lg bg-gray-50 px-3 py-4 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
+            No subcategories yet.
+          </p>
+        ) : (
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {subcategories.map((subcategory) => (
+              <li
+                key={subcategory.id}
+                className="flex min-w-0 items-center gap-3 rounded-lg border border-gray-100 px-3 py-2.5 dark:border-gray-700"
+              >
+                <Tag className="h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-gray-800 dark:text-gray-200">
+                    {subcategory.name}
+                  </p>
+                  {subcategory.slug && (
+                    <p className="truncate text-[10px] text-gray-400">{subcategory.slug}</p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onEdit(subcategory)}
+                  aria-label={`Edit ${subcategory.name}`}
+                  className="rounded-md p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-blue-600 dark:hover:bg-gray-700"
+                >
+                  <Edit2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDelete(subcategory)}
+                  aria-label={`Delete ${subcategory.name}`}
+                  className="rounded-md p-1.5 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
-      <div className="mt-3 flex gap-2 pt-3 border-t border-gray-100 dark:border-gray-700">
-        <button
-          onClick={() => onEdit(category)}
-          className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-1.5 text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-        >
-          <Edit2 className="h-3.5 w-3.5" />
-          <span className="hidden xs:inline">Edit</span>
-        </button>
-        <button
-          onClick={() => onDelete(category)}
-          className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-          <span className="hidden xs:inline">Delete</span>
-        </button>
-      </div>
-    </div>
+    </details>
   );
 }
 
@@ -264,6 +292,7 @@ function AdminCategories() {
   const [toast, setToast] = useState<Toast | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const [activeTab, setActiveTab] = useState<"categories" | "xp">("categories");
   const [modal, setModal] = useState<"add" | "edit" | null>(null);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [saving, setSaving] = useState(false);
@@ -271,6 +300,7 @@ function AdminCategories() {
     name: "",
     slug: "",
     description: "",
+    parent_id: null,
   });
   const [xpForm, setXpForm] = useState<Record<AdminXpAction, string>>({
     lesson_completion: "",
@@ -278,6 +308,7 @@ function AdminCategories() {
     discussion_post: "",
     lesson_comment: "",
     assignment_review: "",
+    quiz_completion: "",
   });
   const [xpLoading, setXpLoading] = useState(false);
   const [xpLoaded, setXpLoaded] = useState(false);
@@ -345,6 +376,7 @@ function AdminCategories() {
         discussion_post: Number(xpForm.discussion_post),
         lesson_comment: Number(xpForm.lesson_comment),
         assignment_review: Number(xpForm.assignment_review),
+        quiz_completion: Number(xpForm.quiz_completion),
       });
       setXpForm(xpSettingsToForm(response.results));
       showToast("XP reward settings saved. Changes apply to future awards.");
@@ -356,7 +388,7 @@ function AdminCategories() {
   };
 
   const openAddModal = () => {
-    setForm({ name: "", slug: "", description: "" });
+    setForm({ name: "", slug: "", description: "", parent_id: null });
     setEditingCategory(null);
     setModal("add");
   };
@@ -367,6 +399,7 @@ function AdminCategories() {
       name: category.name,
       slug: category.slug || "",
       description: category.description || "",
+      parent_id: category.parent_id ?? null,
     });
     setModal("edit");
   };
@@ -379,17 +412,18 @@ function AdminCategories() {
 
     setSaving(true);
     try {
-      const slug =
-        form.slug?.trim() ||
-        (form.name || "")
-          .trim()
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-|-$/g, "");
+      const slugSegment = (form.name || "")
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+      const parentSlug = categories.find((category) => category.id === form.parent_id)?.slug;
+      const slug = form.slug?.trim() || [parentSlug, slugSegment].filter(Boolean).join("-");
       const payload = {
         name: form.name?.trim(),
         slug,
         ...(form.description?.trim() ? { description: form.description.trim() } : {}),
+        parent_id: form.parent_id || null,
       };
       if (editingCategory) {
         await updateCategory(editingCategory.id, payload);
@@ -408,6 +442,10 @@ function AdminCategories() {
   };
 
   const handleDeleteCategory = async (category: Category) => {
+    if (categories.some((item) => item.parent_id === category.id)) {
+      showToast("Move or delete this category's subcategories before deleting it.", false);
+      return;
+    }
     if (!window.confirm(`Delete category "${category.name}"? This may affect courses.`)) return;
     try {
       await deleteCategory(category.id);
@@ -426,17 +464,30 @@ function AdminCategories() {
       setForm((prev) => ({ ...prev, [key]: value }));
     };
 
-  // Filter categories by search
-  const filteredCategories = categories.filter(
-    (c) =>
-      c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (c.description && c.description.toLowerCase().includes(searchTerm.toLowerCase())),
-  );
-
-  // Calculate stats
-  const totalCategories = categories.length;
-  const categoriesWithDescription = categories.filter((c) => Boolean(c.description?.trim())).length;
-  const categoriesWithoutDescription = totalCategories - categoriesWithDescription;
+  const matchesSearch = (category: Category) => {
+    const term = searchTerm.trim().toLowerCase();
+    return (
+      !term ||
+      category.name.toLowerCase().includes(term) ||
+      Boolean(category.description?.toLowerCase().includes(term)) ||
+      Boolean(category.slug?.toLowerCase().includes(term))
+    );
+  };
+  const mainCategories = categories.filter((category) => !category.parent_id);
+  const subcategoryCount = categories.filter((category) => Boolean(category.parent_id)).length;
+  const filteredCategoryGroups = mainCategories.flatMap((category) => {
+    const children = categories.filter((item) => item.parent_id === category.id);
+    const parentMatches = matchesSearch(category);
+    const matchingChildren = children.filter(matchesSearch);
+    if (!parentMatches && matchingChildren.length === 0) return [];
+    return [
+      {
+        category,
+        subcategories: parentMatches ? children : matchingChildren,
+        showMatchingSubcategories: Boolean(searchTerm.trim()),
+      },
+    ];
+  });
 
   if (busy) {
     return (
@@ -447,7 +498,7 @@ function AdminCategories() {
   }
 
   return (
-    <div className="space-y-4 sm:space-y-6 md:space-y-8 px-3 sm:px-4 md:px-6 lg:px-8 max-w-7xl mx-auto pb-20 sm:pb-0">
+    <div className="mx-auto max-w-7xl space-y-5 px-3 pb-20 sm:px-4 sm:pb-0 md:space-y-7 md:px-6 lg:px-8">
       {/* Toast Notification */}
       {toast && (
         <div
@@ -467,207 +518,234 @@ function AdminCategories() {
       )}
 
       {/* Header */}
-      <div className="flex flex-col xs:flex-row xs:items-center justify-between gap-3 pt-2">
+      <div className="flex flex-col justify-between gap-3 pt-2 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-gray-900 dark:text-white">
-            Categories &amp; XPs
+            Categories &amp; XP
           </h1>
           <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-0.5 sm:mt-1">
-            Manage course categories and XP rewards for learning, community, and assignment reviews
+            Organize the course catalogue and manage learner reward settings.
           </p>
         </div>
-        <div className="flex gap-2 sm:gap-3">
+        {activeTab === "categories" && (
           <button
             onClick={openAddModal}
-            className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white text-xs sm:text-sm font-medium transition-colors shadow-sm w-full xs:w-auto"
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 sm:w-auto"
           >
-            <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-            <span>Add Category</span>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add category
           </button>
-        </div>
-      </div>
-
-      {/* Stats Row */}
-      <div className="grid grid-cols-3 gap-2 sm:gap-3 md:gap-4">
-        <StatCard
-          icon={Tag}
-          value={totalCategories}
-          label="Total Categories"
-          color="blue"
-          iconColor="blue"
-        />
-        <StatCard
-          icon={CheckCircle}
-          value={categoriesWithDescription}
-          label="With Description"
-          color="green"
-          iconColor="green"
-        />
-        <StatCard
-          icon={Tag}
-          value={categoriesWithoutDescription}
-          label="Without Description"
-          color="purple"
-          iconColor="purple"
-        />
-      </div>
-
-      <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800 sm:p-5">
-        <div className="flex items-start gap-3">
-          <div className="rounded-lg bg-amber-50 p-2 text-amber-600 dark:bg-amber-900/20 dark:text-amber-400">
-            <Zap className="h-5 w-5" />
-          </div>
-          <div>
-            <h2 className="text-base font-semibold text-gray-900 dark:text-white">Activity XP rewards</h2>
-            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400 sm:text-sm">
-              Set points for supported learning, community, and assignment review activities. Zero
-              disables a reward; changes apply to future awards only. Quiz XP is set on each quiz.
-            </p>
-          </div>
-        </div>
-        {xpError && (
-          <p
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
-          >
-            {xpError}
-          </p>
         )}
-        {xpLoading && !xpLoaded ? (
-          <div className="py-6 text-center text-sm text-gray-500" role="status">
-            Loading XP reward settings…
-          </div>
-        ) : !xpLoaded ? (
+      </div>
+
+      <div className="flex gap-1 rounded-xl border border-gray-200 bg-gray-100 p-1 dark:border-gray-700 dark:bg-gray-900/60">
+        {[
+          { id: "categories", label: "Course categories", count: categories.length },
+          { id: "xp", label: "XP rewards", count: null },
+        ].map((tab) => (
           <button
+            key={tab.id}
             type="button"
-            onClick={() => void loadXpSettings()}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
+            aria-pressed={activeTab === tab.id}
+            onClick={() => setActiveTab(tab.id as "categories" | "xp")}
+            className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${
+              activeTab === tab.id
+                ? "bg-white text-gray-900 shadow-sm dark:bg-gray-800 dark:text-white"
+                : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
+            }`}
           >
-            Try again
+            {tab.label}
+            {tab.count !== null && (
+              <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+                {mainCategories.length} + {subcategoryCount}
+              </span>
+            )}
           </button>
-        ) : (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void saveXpSettings();
-            }}
-            className="space-y-4"
-          >
-            <div className="grid gap-3 sm:grid-cols-2">
-              {xpActions.map((action) => (
-                <label
-                  key={action.id}
-                  htmlFor={`admin-xp-${action.id}`}
-                  className="rounded-xl border border-gray-200 p-4 dark:border-gray-700"
-                >
-                  <span className="block text-sm font-semibold text-gray-900 dark:text-white">
-                    {action.label}
-                  </span>
-                  <span className="mt-1 block text-xs text-gray-500 dark:text-gray-400">
-                    {action.description}
-                  </span>
-                  <span className="mt-3 flex items-center gap-2">
-                    <input
-                      id={`admin-xp-${action.id}`}
-                      type="number"
-                      min={0}
-                      max={10000}
-                      step={1}
-                      required
-                      value={xpForm[action.id]}
-                      disabled={xpSaving}
-                      onChange={(event) => {
-                        setXpError(null);
-                        setXpForm((current) => ({
-                          ...current,
-                          [action.id]: event.target.value,
-                        }));
-                      }}
-                      className="w-28 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
-                    />
-                    <span className="text-sm text-gray-500 dark:text-gray-400">XP</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={xpSaving}
-                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <Save className="h-4 w-4" aria-hidden="true" />
-                {xpSaving ? "Saving…" : "Save XP rewards"}
-              </button>
-            </div>
-          </form>
-        )}
-      </section>
-
-      {/* Search */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-3 sm:p-4 shadow-sm">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 sm:h-4 sm:w-4 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
-          <input
-            type="text"
-            placeholder="Search categories by name or description..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
-          />
-          {searchTerm && (
-            <button
-              onClick={() => setSearchTerm("")}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-            >
-              <X size={14} />
-            </button>
-          )}
-        </div>
+        ))}
       </div>
 
-      {/* Error Message */}
-      {error && (
-        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-3 sm:p-4 text-sm text-red-700 dark:text-red-400">
-          <strong>Error:</strong> {error}
-        </div>
+      {activeTab === "xp" && (
+        <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800 sm:p-5">
+          <div className="flex items-start gap-3">
+            <div className="rounded-lg bg-amber-50 p-2 text-amber-600 dark:bg-amber-900/20 dark:text-amber-400">
+              <Zap className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                Activity XP rewards
+              </h2>
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400 sm:text-sm">
+                Set points for supported learning, community, and assignment review activities. Zero
+                disables a reward; changes apply to future awards only. Quiz XP is set on each quiz.
+              </p>
+            </div>
+          </div>
+          {xpError && (
+            <p
+              role="alert"
+              className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
+            >
+              {xpError}
+            </p>
+          )}
+          {xpLoading && !xpLoaded ? (
+            <div className="py-6 text-center text-sm text-gray-500" role="status">
+              Loading XP reward settings…
+            </div>
+          ) : !xpLoaded ? (
+            <button
+              type="button"
+              onClick={() => void loadXpSettings()}
+              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
+            >
+              Try again
+            </button>
+          ) : (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void saveXpSettings();
+              }}
+              className="space-y-4"
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                {xpActions.map((action) => (
+                  <label
+                    key={action.id}
+                    htmlFor={`admin-xp-${action.id}`}
+                    className="rounded-xl border border-gray-200 p-4 dark:border-gray-700"
+                  >
+                    <span className="block text-sm font-semibold text-gray-900 dark:text-white">
+                      {action.label}
+                    </span>
+                    <span className="mt-1 block text-xs text-gray-500 dark:text-gray-400">
+                      {action.description}
+                    </span>
+                    <span className="mt-3 flex items-center gap-2">
+                      <input
+                        id={`admin-xp-${action.id}`}
+                        type="number"
+                        min={0}
+                        max={10000}
+                        step={1}
+                        required
+                        value={xpForm[action.id]}
+                        disabled={xpSaving}
+                        onChange={(event) => {
+                          setXpError(null);
+                          setXpForm((current) => ({
+                            ...current,
+                            [action.id]: event.target.value,
+                          }));
+                        }}
+                        className="w-28 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+                      />
+                      <span className="text-sm text-gray-500 dark:text-gray-400">XP</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={xpSaving}
+                  className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <Save className="h-4 w-4" aria-hidden="true" />
+                  {xpSaving ? "Saving…" : "Save XP rewards"}
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
       )}
 
-      {/* Categories Grid */}
-      <div className="grid gap-3 sm:gap-4 grid-cols-1 xs:grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-        {filteredCategories.length === 0 ? (
-          <div className="col-span-full text-center py-8 sm:py-12">
-            {searchTerm ? (
-              <>
-                <Search className="h-10 w-10 sm:h-12 sm:w-12 text-gray-300 dark:text-gray-600 mx-auto mb-3" />
-                <p className="text-sm text-gray-500 dark:text-gray-400">
-                  No categories match your search
-                </p>
-                <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
-                  Try a different search term
-                </p>
-              </>
+      {activeTab === "categories" && (
+        <>
+          <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 md:gap-4">
+            <StatCard
+              icon={Layers}
+              value={mainCategories.length}
+              label="Main categories"
+              color="blue"
+            />
+            <StatCard icon={Tag} value={subcategoryCount} label="Subcategories" color="green" />
+            <StatCard
+              icon={CheckCircle}
+              value={categories.length}
+              label="Total catalogue entries"
+              color="purple"
+            />
+          </div>
+
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-3 sm:p-4 shadow-sm">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 sm:h-4 sm:w-4 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
+              <input
+                type="text"
+                placeholder="Search categories by name or description..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+              />
+              {searchTerm && (
+                <button
+                  onClick={() => setSearchTerm("")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Error Message */}
+          {error && (
+            <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-3 sm:p-4 text-sm text-red-700 dark:text-red-400">
+              <strong>Error:</strong> {error}
+            </div>
+          )}
+
+          <div className="space-y-3">
+            {filteredCategoryGroups.length === 0 ? (
+              <div className="text-center py-8 sm:py-12">
+                {searchTerm ? (
+                  <>
+                    <Search className="h-10 w-10 sm:h-12 sm:w-12 text-gray-300 dark:text-gray-600 mx-auto mb-3" />
+                    <p className="text-sm text-gray-500 dark:text-gray-400">
+                      No categories match your search
+                    </p>
+                    <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+                      Try a different search term
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <Tag className="h-10 w-10 sm:h-12 sm:w-12 text-gray-300 dark:text-gray-600 mx-auto mb-3" />
+                    <p className="text-sm text-gray-500 dark:text-gray-400">No categories found</p>
+                    <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+                      Use “Add category” to create a main category or a subcategory
+                    </p>
+                  </>
+                )}
+              </div>
             ) : (
-              <>
-                <Tag className="h-10 w-10 sm:h-12 sm:w-12 text-gray-300 dark:text-gray-600 mx-auto mb-3" />
-                <p className="text-sm text-gray-500 dark:text-gray-400">No categories found</p>
-                <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
-                  Click "Add Category" to create your first one
-                </p>
-              </>
+              filteredCategoryGroups.map(
+                ({ category, subcategories, showMatchingSubcategories }) => (
+                  <CategoryCard
+                    key={category.id}
+                    category={category}
+                    subcategories={subcategories}
+                    showMatchingSubcategories={showMatchingSubcategories}
+                    onEdit={openEditModal}
+                    onDelete={handleDeleteCategory}
+                  />
+                ),
+              )
             )}
           </div>
-        ) : (
-          filteredCategories.map((category) => (
-            <CategoryCard
-              key={category.id}
-              category={category}
-              onEdit={openEditModal}
-              onDelete={handleDeleteCategory}
-            />
-          ))
-        )}
-      </div>
+        </>
+      )}
 
       {/* Add/Edit Modal */}
       {(modal === "add" || modal === "edit") && (
@@ -686,6 +764,29 @@ function AdminCategories() {
                 placeholder="e.g. Cloud Computing"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
               />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
+                Parent category
+              </label>
+              <select
+                value={form.parent_id || ""}
+                onChange={handleChange("parent_id")}
+                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+              >
+                <option value="">None — main category</option>
+                {mainCategories
+                  .filter((category) => category.id !== editingCategory?.id)
+                  .sort((a, b) => a.name.localeCompare(b.name))
+                  .map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
+              </select>
+              <p className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
+                Leave empty for a main category; choose a parent to create a subcategory.
+              </p>
             </div>
             <div>
               <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">

@@ -1,15 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AlertCircle, ChevronDown, Palette, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { getMyCertificates, getPublishedTutorCourses, patchCourse } from "@/lib/api";
+import {
+  getCertificateBranding,
+  getMyCertificates,
+  getPublishedTutorCourses,
+  patchCourse,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { TutorPageSkeleton } from "@/components/tutor-page-skeleton";
 import {
   certificateStyles,
-  certificateTemplates,
+  emptyCertificateBranding,
   normalizeCertificateTemplate,
   renderCertificateMarkup,
-  type CertificateTemplateId,
+  type CertificateBranding,
 } from "../../../student/src/lib/certificate-designs";
 
 export const Route = createFileRoute("/tutor/certificates")({
@@ -31,7 +36,6 @@ type TutorCourseCertificate = {
   id: string;
   title: string;
   certificateEnabled: boolean;
-  templateId: CertificateTemplateId;
 };
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -94,9 +98,9 @@ function TutorCertificates() {
   const [showConfigure, setShowConfigure] = useState(false);
   const [selectedCourseId, setSelectedCourseId] = useState("");
   const [certificateEnabled, setCertificateEnabled] = useState(false);
-  const [templateId, setTemplateId] = useState<CertificateTemplateId>("classic-completion");
   const [savingConfiguration, setSavingConfiguration] = useState(false);
   const [configurationMessage, setConfigurationMessage] = useState("");
+  const [branding, setBranding] = useState<CertificateBranding>(emptyCertificateBranding);
 
   useEffect(() => {
     let active = true;
@@ -112,9 +116,10 @@ function TutorCertificates() {
       };
     }
 
-    Promise.all([getPublishedTutorCourses(user.id), getMyCertificates()])
-      .then(([publishedCourses, records]) => {
+    Promise.all([getPublishedTutorCourses(user.id), getMyCertificates(), getCertificateBranding()])
+      .then(([publishedCourses, records, certificateBranding]) => {
         if (!active) return;
+        setBranding(certificateBranding);
         const courseTitles = new Map<string, string>(
           publishedCourses.map((course) => [course.id, course.title]),
         );
@@ -127,9 +132,6 @@ function TutorCertificates() {
               course.raw.certificate_enabled ??
               course.raw.has_certificate ??
               false,
-            ),
-            templateId: normalizeCertificateTemplate(
-              course.raw.certificate_template ?? course.raw.certificate_template_id,
             ),
           })),
         );
@@ -173,7 +175,6 @@ function TutorCertificates() {
     setConfigurationMessage("");
     setSelectedCourseId(course?.id ?? "");
     setCertificateEnabled(course?.certificateEnabled ?? false);
-    setTemplateId(course?.templateId ?? "classic-completion");
     setShowConfigure(true);
   }
 
@@ -181,7 +182,6 @@ function TutorCertificates() {
     const course = courses.find((item) => item.id === courseId);
     setSelectedCourseId(courseId);
     setCertificateEnabled(course?.certificateEnabled ?? false);
-    setTemplateId(course?.templateId ?? "classic-completion");
   }
 
   async function saveCertificateConfiguration() {
@@ -194,11 +194,11 @@ function TutorCertificates() {
     try {
       await patchCourse(selectedCourseId, {
         certificate: certificateEnabled,
-        certificate_template: templateId,
+        certificate_template: normalizeCertificateTemplate(null),
       });
       setCourses((current) =>
         current.map((course) =>
-          course.id === selectedCourseId ? { ...course, certificateEnabled, templateId } : course,
+          course.id === selectedCourseId ? { ...course, certificateEnabled } : course,
         ),
       );
       setConfigurationMessage("Certificate settings saved for this course.");
@@ -392,64 +392,27 @@ function TutorCertificates() {
                       id="certificate-design-title"
                       className="text-sm font-semibold text-foreground"
                     >
-                      Certificate design
+                      Official TechBridge certificate
                     </h3>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Select the design students will receive for this course.
+                      All eligible courses use the same branded A4 landscape certificate.
                     </p>
                   </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {certificateTemplates.map((template) => (
-                      <label
-                        key={template.id}
-                        className={`cursor-pointer rounded-xl border p-3 transition ${
-                          templateId === template.id
-                            ? "border-primary bg-primary/5 ring-2 ring-primary/15"
-                            : "border-border hover:border-primary/50"
-                        }`}
-                      >
-                        <span className="flex items-start gap-2">
-                          <input
-                            type="radio"
-                            name="tutor-certificate-template"
-                            value={template.id}
-                            checked={templateId === template.id}
-                            onChange={() => setTemplateId(template.id)}
-                            className="mt-1 h-4 w-4 accent-primary"
-                          />
-                          <span>
-                            <span className="block text-sm font-medium text-foreground">
-                              {template.name}
-                            </span>
-                            <span className="mt-0.5 block text-xs text-muted-foreground">
-                              {template.description}
-                            </span>
-                          </span>
-                        </span>
-                        <div
-                          className="mt-3 overflow-hidden rounded-md border border-black/10"
-                          aria-hidden="true"
-                        >
-                          <div
-                            dangerouslySetInnerHTML={{
-                              __html: renderCertificateMarkup({
-                                template: template.id,
-                                studentName: "Student Name",
-                                courseName:
-                                  courses.find((course) => course.id === selectedCourseId)?.title ??
-                                  "Course Name",
-                                date: new Intl.DateTimeFormat(undefined, {
-                                  day: "numeric",
-                                  month: "long",
-                                  year: "numeric",
-                                }).format(new Date()),
-                                year: String(new Date().getFullYear()),
-                              }),
-                            }}
-                          />
-                        </div>
-                      </label>
-                    ))}
+                  <div className="overflow-hidden rounded-lg border border-border">
+                    <style>{certificateStyles}</style>
+                    <div
+                      dangerouslySetInnerHTML={{
+                        __html: renderCertificateMarkup({
+                          studentName: "Student Name",
+                          courseName:
+                            courses.find((course) => course.id === selectedCourseId)?.title ??
+                            "Course Name",
+                          date: "[DATE OF AWARD]",
+                          year: String(new Date().getFullYear()),
+                          branding,
+                        }),
+                      }}
+                    />
                   </div>
                 </section>
               )}

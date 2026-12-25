@@ -5,6 +5,7 @@ import {
 } from "../../../supabase-storage";
 import { startApiRequestTimer } from "../../../api-timing";
 import type { CertificateTemplateId } from "./certificate-designs";
+import type { CertificateBranding } from "./certificate-designs";
 import { getApiBaseUrl } from "../../../api-base";
 import {
   getUserFacingConnectionErrorMessage,
@@ -106,9 +107,9 @@ async function supabaseAuthRequest<T>(path: string, body: Record<string, unknown
     const payload = await response.json().catch(() => null);
     const message =
       payload?.msg ?? payload?.message ?? payload?.error_description ?? payload?.error;
-    const error = new Error(
-      getUserFacingErrorMessage(message, response.status),
-    ) as Error & { status?: number };
+    const error = new Error(getUserFacingErrorMessage(message, response.status)) as Error & {
+      status?: number;
+    };
     error.status = response.status;
     throw error;
   }
@@ -190,6 +191,7 @@ export type CourseCategory = {
   id: string;
   name: string;
   slug?: string;
+  parent_id?: string | null;
 };
 
 export type LearningPathCourse = {
@@ -318,6 +320,7 @@ function isPublicApiRequest(method: string, path: string) {
   return (
     normalizedPath === "/health/" ||
     normalizedPath === "/categories/" ||
+    normalizedPath === "/certificate-branding/" ||
     normalizedPath === "/features/learning-paths/" ||
     /^\/features\/learning-paths\/[^/]+\/$/.test(normalizedPath) ||
     normalizedPath === "/courses/" ||
@@ -1098,6 +1101,7 @@ export function getCategories(): Promise<CourseCategory[]> {
             id: String(category.id ?? category.slug ?? category.name),
             name: category.name.trim(),
             slug: typeof category.slug === "string" ? category.slug : undefined,
+            parent_id: typeof category.parent_id === "string" ? category.parent_id : null,
           },
         ];
       });
@@ -1330,6 +1334,11 @@ export function getCertificateQrUrl(certificateId: string): string {
   return `${apiBase}/certificates/${encodeURIComponent(certificateId)}/qr/`;
 }
 
+export async function getCertificateBranding(): Promise<CertificateBranding> {
+  const response = await apiRequest<{ branding: CertificateBranding }>("/certificate-branding/");
+  return response.branding;
+}
+
 // ===================== WISHLIST FUNCTIONS =====================
 
 export async function getWishlistCourses(): Promise<Course[]> {
@@ -1488,10 +1497,7 @@ export async function getPaymentHistory() {
   return (Array.isArray(payload) ? payload : (payload?.results ?? [])) as any[];
 }
 
-export async function initiatePayment(
-  provider: "makypay",
-  payload: Record<string, unknown>,
-) {
+export async function initiatePayment(provider: "makypay", payload: Record<string, unknown>) {
   return apiRequest<any>(`/payments/${provider}/`, {
     method: "POST",
     body: JSON.stringify(payload),

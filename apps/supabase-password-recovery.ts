@@ -14,6 +14,24 @@ function getPasswordResetRedirectUrl() {
   if (typeof window === "undefined") {
     throw new Error("Password recovery is only available in the browser.");
   }
+  const configured = String(
+    import.meta.env?.VITE_PASSWORD_RESET_REDIRECT_URL ?? import.meta.env?.VITE_PUBLIC_APP_URL ?? "",
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  if (configured) {
+    let url: URL;
+    try {
+      url = new URL(configured);
+    } catch {
+      throw new Error("VITE_PASSWORD_RESET_REDIRECT_URL must be a valid HTTP(S) URL.");
+    }
+    if (!["http:", "https:"].includes(url.protocol)) {
+      throw new Error("VITE_PASSWORD_RESET_REDIRECT_URL must be a valid HTTP(S) URL.");
+    }
+    if (/\/auth\/reset-password\/?$/i.test(url.pathname)) return url.toString();
+    return new URL("/auth/reset-password", url.origin).toString();
+  }
   return new URL("/auth/reset-password", window.location.origin).toString();
 }
 
@@ -33,14 +51,15 @@ export async function requestPasswordReset(email: string) {
   if (!cleanEmail) throw new Error("Enter the email address for your account.");
 
   const { url, anonKey } = getSupabaseConfig();
-  const redirectTo = encodeURIComponent(getPasswordResetRedirectUrl());
-  const response = await fetch(`${url}/auth/v1/recover?redirect_to=${redirectTo}`, {
+  const redirectTo = getPasswordResetRedirectUrl();
+  const encodedRedirectTo = encodeURIComponent(redirectTo);
+  const response = await fetch(`${url}/auth/v1/recover?redirect_to=${encodedRedirectTo}`, {
     method: "POST",
     headers: {
       apikey: anonKey,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ email: cleanEmail }),
+    body: JSON.stringify({ email: cleanEmail, redirect_to: redirectTo }),
   });
   if (!response.ok) await throwAuthResponseError(response);
 }

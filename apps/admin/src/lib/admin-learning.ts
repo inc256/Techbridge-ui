@@ -146,11 +146,16 @@ export async function getAdminLearningHomeData() {
   const userId = readText(profile?.id);
   if (!userId) throw new Error("The API did not return your admin profile.");
 
+  const categoryRecords = readRecords(categoryPayload, "categories");
+  const categoryNamesById = new Map(
+    categoryRecords.map((category) => [readText(category.id), readText(category.name)]),
+  );
   const categoryNames = new Map(
-    readRecords(categoryPayload, "categories").map((category) => [
-      readText(category.id),
-      readText(category.name),
-    ]),
+    categoryRecords.map((category) => {
+      const name = readText(category.name);
+      const parentName = categoryNamesById.get(readText(category.parent_id));
+      return [readText(category.id), parentName ? `${parentName} / ${name}` : name];
+    }),
   );
   const courses = readRecords(coursePayload, "courses")
     .map((course) => mapLearningCourse(course, categoryNames))
@@ -197,26 +202,26 @@ function readApiItems(payload: unknown, key: string): ApiRecord[] {
 
 function getCourseOwnerId(course: ApiRecord) {
   const instructor = asRecord(course.instructor ?? course.tutor);
-  return [
-    course.created_by,
-    course.created_by_id,
-    course.owner_id,
-    course.instructor_id,
-    course.tutor_id,
-    instructor.id,
-  ]
-    .map((owner) =>
-      typeof owner === "object" && owner !== null
-        ? readText(asRecord(owner).id ?? asRecord(owner).user_id)
-        : readText(owner),
-    )
-    .find(Boolean) ?? "";
+  return (
+    [
+      course.created_by,
+      course.created_by_id,
+      course.owner_id,
+      course.instructor_id,
+      course.tutor_id,
+      instructor.id,
+    ]
+      .map((owner) =>
+        typeof owner === "object" && owner !== null
+          ? readText(asRecord(owner).id ?? asRecord(owner).user_id)
+          : readText(owner),
+      )
+      .find(Boolean) ?? ""
+  );
 }
 
 async function getOwnedAdminCourse(courseId: string) {
-  const payload = asRecord(
-    await apiRequest<unknown>(`/courses/${encodeURIComponent(courseId)}/`),
-  );
+  const payload = asRecord(await apiRequest<unknown>(`/courses/${encodeURIComponent(courseId)}/`));
   const course = asRecord(payload.course ?? payload);
   const profile = await getCurrentUser();
   const userId = readText(profile?.id);
@@ -610,8 +615,7 @@ async function getAdminQuiz(quizId: string): Promise<Quiz> {
     id: readText(quiz.id, quizId),
     title: readText(quiz.title, readText(quiz.objectives, "Knowledge check")),
     description: readText(quiz.objectives),
-    durationMinutes:
-      readNumber(attemptSession.duration_minutes ?? quiz.duration_minutes) || 10,
+    durationMinutes: readNumber(attemptSession.duration_minutes ?? quiz.duration_minutes) || 10,
     attemptSessionId,
     startedAt,
     questions: questions.map((question) => {

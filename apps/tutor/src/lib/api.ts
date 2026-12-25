@@ -11,6 +11,7 @@ import {
 } from "../../../error-messages";
 import { getSupabaseConfig as getSharedSupabaseConfig } from "../../../supabase-config";
 import type { CertificateTemplateId } from "../../../student/src/lib/certificate-designs";
+import type { CertificateBranding } from "../../../student/src/lib/certificate-designs";
 import {
   getConfirmationRedirectUrl,
   resendSignupConfirmation,
@@ -49,6 +50,7 @@ export type CourseCategory = {
   id: string;
   name: string;
   slug: string;
+  parent_id?: string | null;
 };
 
 export type WeeklyPlanTask = {
@@ -298,9 +300,9 @@ async function supabaseAuthRequest<T>(path: string, body: Record<string, unknown
     const payload = await response.json().catch(() => null);
     const message =
       payload?.msg ?? payload?.message ?? payload?.error_description ?? payload?.error;
-    const error = new Error(
-      getUserFacingErrorMessage(message, response.status),
-    ) as Error & { status?: number };
+    const error = new Error(getUserFacingErrorMessage(message, response.status)) as Error & {
+      status?: number;
+    };
     error.status = response.status;
     throw error;
   }
@@ -494,6 +496,7 @@ function isPublicApiRequest(method: string, path: string) {
   return (
     normalizedPath === "/health/" ||
     normalizedPath === "/categories/" ||
+    normalizedPath === "/certificate-branding/" ||
     normalizedPath === "/courses/"
   );
 }
@@ -1307,6 +1310,11 @@ export async function getMyCertificates() {
   ) as any[];
 }
 
+export async function getCertificateBranding(): Promise<CertificateBranding> {
+  const response = await apiRequest<{ branding: CertificateBranding }>("/certificate-branding/");
+  return response.branding;
+}
+
 export async function getTutorStudents(courseIds: string[]) {
   const allowedCourseIds = new Set(courseIds.map((id) => id.trim()).filter(Boolean));
   if (allowedCourseIds.size === 0) return [];
@@ -1316,8 +1324,7 @@ export async function getTutorStudents(courseIds: string[]) {
   const records = getApiRecords(payload, "results", "enrollments", "students", "data");
   return records.filter((record) => {
     const course = asApiRecord(record.course ?? record.course_detail ?? record.course_data);
-    const courseReference =
-      record.course_id ?? course.id ?? record.enrolled_course_id ?? "";
+    const courseReference = record.course_id ?? course.id ?? record.enrolled_course_id ?? "";
     const courseId =
       typeof courseReference === "object" && courseReference !== null
         ? String(asApiRecord(courseReference).id ?? "")
@@ -1425,10 +1432,7 @@ export async function getAssignmentSubmissionDownloadUrl(submissionId: string): 
   return payload.download_url;
 }
 
-export async function reviewAssignmentSubmission(
-  submissionId: string,
-  data: { score: number },
-) {
+export async function reviewAssignmentSubmission(submissionId: string, data: { score: number }) {
   return apiRequest<any>(`/assignment-submissions/${encodeURIComponent(submissionId)}/`, {
     method: "PATCH",
     body: JSON.stringify(data),

@@ -123,8 +123,17 @@ Set these variables for both Production and Preview in every app project:
 - `VITE_API_BASE_URL=https://backend.techbridge.namielusgroup.com/api`
 - `VITE_SUPABASE_URL`: the Supabase project URL.
 - `VITE_SUPABASE_ANON_KEY`: the Supabase publishable/anon key.
+- `VITE_PASSWORD_RESET_REDIRECT_URL`: the portal-specific production reset callback:
+  - Student: `https://student.techbridge.namielusgroup.com/auth/reset-password`
+  - Tutor: `https://tutor.techbridge.namielusgroup.com/auth/reset-password`
+  - Admin: `https://admin.techbridge.namielusgroup.com/auth/reset-password`
 
 The API base URL has a production fallback, but setting it explicitly ensures all three deployments target the same backend. `VITE_*` values are included in browser assets. Do not put service-role keys or other private credentials in these variables.
+
+In Supabase Auth URL Configuration, set the production Site URL and add
+the three reset callbacks (and their `/verify-email` callbacks) under
+Additional Redirect URLs. If Supabase does not allow the requested redirect,
+it may fall back to the configured Site URL.
 
 ## Deploying to Cloudflare Pages
 
@@ -136,7 +145,7 @@ Deploy each app as a separate Pages project connected to this repository. Leave 
 | Tutor | `npm run build:tutor` | `apps/tutor/dist` |
 | Admin | `npm run build:admin` | `apps/admin/dist` |
 
-Cloudflare Pages detects the root `package-lock.json` and installs the workspace dependencies. Set the same `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` variables for both Production and Preview builds.
+Cloudflare Pages detects the root `package-lock.json` and installs the workspace dependencies. Set `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and the portal-specific `VITE_PASSWORD_RESET_REDIRECT_URL` variables for both Production and Preview builds.
 
 These are client-side SPAs; Pages serves `index.html` for unmatched paths as long as there is no top-level `404.html` in the build output. No Pages Functions are required for the current frontend builds.
 

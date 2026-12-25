@@ -2,7 +2,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Award, Download, Share2, ExternalLink, Check, Sparkles, Users, Clock } from "lucide-react";
 import { useEffect, useState } from "react";
-import { getMyCertificates, getCertificateQrUrl, getCourse, getMe } from "@/lib/api";
+import { getMyCertificates, getCertificateBranding, getCertificateQrUrl, getMe } from "@/lib/api";
 import type { Certificate } from "@/lib/api";
 import { StudentPageSkeleton } from "@/components/student-page-skeleton";
 import {
@@ -10,6 +10,8 @@ import {
   certificateStyles,
   normalizeCertificateTemplate,
   renderCertificateMarkup,
+  emptyCertificateBranding,
+  type CertificateBranding,
 } from "@/lib/certificate-designs";
 
 export const Route = createFileRoute("/student/certificates")({
@@ -35,6 +37,7 @@ const BGCSS = [
 function Certificates() {
   const [certificates, setCertificates] = useState<ExtendedCertificate[]>([]);
   const [user, setUser] = useState<any>(null);
+  const [branding, setBranding] = useState<CertificateBranding>(emptyCertificateBranding);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,33 +46,14 @@ function Certificates() {
       setIsLoading(true);
       setError(null);
       try {
-        const [certificateList, userData] = await Promise.all([
+        const [certificateList, userData, certificateBranding] = await Promise.all([
           getMyCertificates(),
           getMe().catch(() => null),
+          getCertificateBranding(),
         ]);
+        setBranding(certificateBranding);
         const certificatesWithTemplates = Array.isArray(certificateList) ? certificateList : [];
-        const missingTemplateCourseIds = [
-          ...new Set(
-            certificatesWithTemplates
-              .filter((certificate) => !certificate.certificateTemplateId && certificate.courseId)
-              .map((certificate) => certificate.courseId as string),
-          ),
-        ];
-        const courseTemplates = new Map(
-          await Promise.all(
-            missingTemplateCourseIds.map(async (courseId) => {
-              const course = await getCourse(courseId);
-              return [courseId, course.certificateTemplateId] as const;
-            }),
-          ),
-        );
-        setCertificates(
-          certificatesWithTemplates.map((certificate) => ({
-            ...certificate,
-            certificateTemplateId:
-              certificate.certificateTemplateId ?? courseTemplates.get(certificate.courseId ?? ""),
-          })),
-        );
+        setCertificates(certificatesWithTemplates);
         setUser(userData);
       } catch (err) {
         console.error("Failed to load certificates:", err);
@@ -118,6 +102,8 @@ function Certificates() {
       year: String(
         Number.isNaN(issuedDate.getTime()) ? new Date().getFullYear() : issuedDate.getFullYear(),
       ),
+      certificateId: cert.credentialId || cert.id,
+      branding,
       verificationQrUrl: getCertificateQrUrl(cert.id),
     });
     w.document.open();
@@ -306,7 +292,9 @@ function Certificates() {
                           courseName: title,
                           date: certificateDate,
                           year: String(validIssuedDate.getFullYear()),
+                          certificateId: cert.credentialId || cert.id,
                           verificationQrUrl: getCertificateQrUrl(cert.id),
+                          branding,
                         }),
                       }}
                     />

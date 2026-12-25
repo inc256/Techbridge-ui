@@ -87,36 +87,42 @@ function TutorLearning() {
   const dashboardCourses: LearningDashboardCourse[] = courses
     .filter((course) => course.status?.toLowerCase() === "published")
     .filter((course) => getCourseInstructorId(course) !== user?.id)
-    .map((course) => ({
-      id: course.id,
-      slug: course.slug,
-      title: course.title,
-      instructor: course.instructor === "Instructor" ? "Course instructor" : course.instructor,
-      category:
-        categories.find((category) => category.id === String(course.raw.category_id))?.name ??
-        course.category,
-      level: course.level,
-      duration: course.duration,
-      students:
-        course.raw.total_students == null && course.raw.students == null
-          ? null
-          : Number.isFinite(Number(course.raw.total_students ?? course.raw.students))
-            ? Number(course.raw.total_students ?? course.raw.students)
-            : null,
-      lessons:
-        course.raw.total_lessons == null && course.raw.lessons_count == null
-          ? null
-          : Number.isFinite(Number(course.raw.total_lessons ?? course.raw.lessons_count))
-            ? Number(course.raw.total_lessons ?? course.raw.lessons_count)
-            : null,
-      price: course.price,
-      image: course.image,
-      thumbnail: course.thumbnail,
-      color: course.color,
-      description: course.description,
-      rating: course.rating,
-      createdAt: String(course.raw.created_at ?? ""),
-    }));
+    .map((course) => {
+      const category = categories.find((item) => item.id === String(course.raw.category_id));
+      const parent = category?.parent_id
+        ? categories.find((item) => item.id === category.parent_id)
+        : undefined;
+      return {
+        id: course.id,
+        slug: course.slug,
+        title: course.title,
+        instructor: course.instructor === "Instructor" ? "Course instructor" : course.instructor,
+        category: parent
+          ? `${parent.name} / ${category?.name}`
+          : (category?.name ?? course.category),
+        level: course.level,
+        duration: course.duration,
+        students:
+          course.raw.total_students == null && course.raw.students == null
+            ? null
+            : Number.isFinite(Number(course.raw.total_students ?? course.raw.students))
+              ? Number(course.raw.total_students ?? course.raw.students)
+              : null,
+        lessons:
+          course.raw.total_lessons == null && course.raw.lessons_count == null
+            ? null
+            : Number.isFinite(Number(course.raw.total_lessons ?? course.raw.lessons_count))
+              ? Number(course.raw.total_lessons ?? course.raw.lessons_count)
+              : null,
+        price: course.price,
+        image: course.image,
+        thumbnail: course.thumbnail,
+        color: course.color,
+        description: course.description,
+        rating: course.rating,
+        createdAt: String(course.raw.created_at ?? ""),
+      };
+    });
 
   const dashboardEnrollments = enrollments.map((enrollment) => ({
     id: enrollment.id,

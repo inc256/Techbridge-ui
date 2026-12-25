@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { CourseBuilder, type CourseBuilderApi } from "../components/course-builder";
 import { TutorPageSkeleton } from "../components/tutor-page-skeleton";
 import {
@@ -43,5 +43,12 @@ export const Route = createFileRoute("/tutor/builder")({
 
 function Builder() {
   const { courseId } = Route.useSearch();
-  return <CourseBuilder courseId={courseId} api={tutorCourseBuilderApi} />;
+  const navigate = useNavigate();
+  return (
+    <CourseBuilder
+      courseId={courseId}
+      api={tutorCourseBuilderApi}
+      onComplete={() => void navigate({ to: "/tutor/courses" })}
+    />
+  );
 }

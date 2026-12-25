@@ -18,7 +18,7 @@ import { WeeklyCoursePlan } from "@/components/weekly-course-plan";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   getCertificateQrUrl,
-  getCourse,
+  getCertificateBranding,
   getLessonProgress,
   getMe,
   getMyCertificates,
@@ -30,6 +30,7 @@ import {
   type StudentClassroom,
   type StudentEnrollment,
 } from "@/lib/api";
+import { emptyCertificateBranding, type CertificateBranding } from "@/lib/certificate-designs";
 import {
   buildCertificateDocument,
   certificateStyles,
@@ -85,7 +86,7 @@ function parseActivityDate(value: unknown): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function downloadCertificate(certificate: LiveCertificate) {
+function downloadCertificate(certificate: LiveCertificate, branding: CertificateBranding) {
   const issuedDate = new Date(certificate.issuedAt);
   const validIssuedDate = Number.isNaN(issuedDate.getTime()) ? new Date() : issuedDate;
   const date = new Intl.DateTimeFormat(undefined, {
@@ -100,6 +101,8 @@ function downloadCertificate(certificate: LiveCertificate) {
     date,
     year: String(validIssuedDate.getFullYear()),
     verificationQrUrl: getCertificateQrUrl(certificate.id),
+    certificateId: certificate.id,
+    branding,
   });
   const preview = window.open("", "_blank");
   if (!preview) {
@@ -220,6 +223,8 @@ function AchievementsSkeleton() {
 function Achievements() {
   const [previewCertificate, setPreviewCertificate] = useState<LiveCertificate | null>(null);
   const [certificates, setCertificates] = useState<LiveCertificate[]>([]);
+  const [certificateBranding, setCertificateBranding] =
+    useState<CertificateBranding>(emptyCertificateBranding);
   const [coursesInProgress, setCoursesInProgress] = useState(0);
   const [coursesCompleted, setCoursesCompleted] = useState(0);
   const [weeklyEnrollments, setWeeklyEnrollments] = useState<StudentEnrollment[]>([]);
@@ -253,16 +258,26 @@ function Achievements() {
             results: [] as StudentClassroom[],
             error: cause instanceof Error ? cause.message : "Could not load your classmates.",
           }));
-        const [analytics, enrollments, lessonProgress, xpData, certificateList, classroomResult, me] =
-          await Promise.all([
-            getStudentAnalytics(),
-            getMyEnrollments().catch(() => []),
-            getLessonProgress().catch(() => []),
-            getStudentXp().catch(() => ({ events: [], totalPoints: 0 })),
-            getMyCertificates().catch(() => []),
-            classroomsPromise,
-            getMe().catch(() => null),
-          ]);
+        const [
+          analytics,
+          enrollments,
+          lessonProgress,
+          xpData,
+          certificateList,
+          classroomResult,
+          me,
+          branding,
+        ] = await Promise.all([
+          getStudentAnalytics(),
+          getMyEnrollments().catch(() => []),
+          getLessonProgress().catch(() => []),
+          getStudentXp().catch(() => ({ events: [], totalPoints: 0 })),
+          getMyCertificates().catch(() => []),
+          classroomsPromise,
+          getMe().catch(() => null),
+          getCertificateBranding().catch(() => emptyCertificateBranding),
+        ]);
+        setCertificateBranding(branding);
 
         const enrollmentRows = Array.isArray(enrollments) ? enrollments : [];
         let inProgress = 0;
@@ -329,25 +344,6 @@ function Achievements() {
         const totalAssignments = Number(analyticsRecord.assignments_total ?? 0);
 
         const certificateRows = Array.isArray(certificateList) ? certificateList : [];
-        const certificateCourseIds = [
-          ...new Set(
-            certificateRows
-              .map((certificate: Certificate) => certificate.courseId)
-              .filter((courseId): courseId is string => Boolean(courseId)),
-          ),
-        ];
-        const courseTemplates = new Map(
-          await Promise.all(
-            certificateCourseIds.map(async (courseId) => {
-              try {
-                const course = await getCourse(courseId);
-                return [courseId, course.certificateTemplateId] as const;
-              } catch {
-                return [courseId, undefined] as const;
-              }
-            }),
-          ),
-        );
         const profile = asRecord(me);
         const studentName =
           typeof profile.full_name === "string" && profile.full_name
@@ -363,10 +359,7 @@ function Achievements() {
               date: certificate.issued || "Recent",
               issuedAt,
               courseId: certificate.courseId,
-              templateId: normalizeCertificateTemplate(
-                courseTemplates.get(certificate.courseId ?? "") ??
-                  certificate.certificateTemplateId,
-              ),
+              templateId: normalizeCertificateTemplate(certificate.certificateTemplateId),
               studentName: certificate.userName || studentName,
               kind: "design",
             };
@@ -696,7 +689,7 @@ function Achievements() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => downloadCertificate(certificate)}
+                    onClick={() => downloadCertificate(certificate, certificateBranding)}
                     className="rounded-md bg-[#047857] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#065f46] sm:px-6"
                   >
                     Download
@@ -754,6 +747,8 @@ function Achievements() {
                     );
                   })(),
                   verificationQrUrl: getCertificateQrUrl(previewCertificate.id),
+                  certificateId: previewCertificate.id,
+                  branding: certificateBranding,
                 }),
               }}
             />

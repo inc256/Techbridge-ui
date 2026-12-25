@@ -9,9 +9,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Eye,
   Plus,
   RefreshCw,
   Search,
+  Save,
   Shield,
   Users,
   X,
@@ -20,10 +22,21 @@ import { useCallback, useEffect, useState } from "react";
 import {
   apiRequest,
   getAdminCertificates,
+  getAdminCertificateQrUrl,
   getAdminUsers,
+  getCertificateBranding,
+  saveCertificateBranding,
+  uploadCertificateBrandingAsset,
+  type AdminCertificateBranding,
   type AdminCertificate,
   type AdminDirectoryUser,
 } from "@/lib/api";
+import {
+  buildCertificateDocument,
+  emptyCertificateBranding,
+  certificateStyles,
+  renderCertificateMarkup,
+} from "../../../student/src/lib/certificate-designs";
 
 export const Route = createFileRoute("/admin/certificates")({
   component: AdminCertificates,
@@ -79,20 +92,6 @@ function Modal({
   );
 }
 
-function escapeHtml(value: string) {
-  return value.replace(
-    /[&<>"']/g,
-    (character) =>
-      ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;",
-      })[character] ?? character,
-  );
-}
-
 function AdminCertificates() {
   const pageSize = 50;
   const [certificates, setCertificates] = useState<AdminCertificate[]>([]);
@@ -101,7 +100,7 @@ function AdminCertificates() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [modal, setModal] = useState<"verify" | "issue" | null>(null);
+  const [modal, setModal] = useState<"verify" | "issue" | "sample" | null>(null);
   const [verifyId, setVerifyId] = useState("");
   const [verifyBusy, setVerifyBusy] = useState(false);
   const [verifiedCertificate, setVerifiedCertificate] = useState<AdminCertificate | null>(null);
@@ -115,6 +114,61 @@ function AdminCertificates() {
   const [studentSearch, setStudentSearch] = useState("");
   const [issueForm, setIssueForm] = useState<IssueForm>({ user_id: "", course_id: "" });
   const [issueBusy, setIssueBusy] = useState(false);
+  const [branding, setBranding] = useState<AdminCertificateBranding>(emptyCertificateBranding);
+  const [brandingBusy, setBrandingBusy] = useState(false);
+  const [brandingLoading, setBrandingLoading] = useState(true);
+  const [brandingError, setBrandingError] = useState<string | null>(null);
+
+  useEffect(() => {
+    getCertificateBranding()
+      .then(setBranding)
+      .catch((loadError: unknown) => {
+        console.error("Failed to load certificate branding:", loadError);
+        setBrandingError(
+          loadError instanceof Error
+            ? loadError.message
+            : "Could not load certificate branding settings.",
+        );
+      })
+      .finally(() => setBrandingLoading(false));
+  }, []);
+
+  const saveBranding = async () => {
+    setBrandingBusy(true);
+    setBrandingError(null);
+    try {
+      setBranding(
+        await saveCertificateBranding({
+          company_slogan: branding.company_slogan,
+          signatory_name: branding.signatory_name,
+          signatory_title: branding.signatory_title,
+        }),
+      );
+      showToast("Certificate branding saved.");
+    } catch (saveError) {
+      setBrandingError(
+        saveError instanceof Error ? saveError.message : "Could not save certificate branding.",
+      );
+    } finally {
+      setBrandingBusy(false);
+    }
+  };
+
+  const uploadBrandingAsset = async (assetType: "logo" | "signature", file?: File) => {
+    if (!file) return;
+    setBrandingBusy(true);
+    setBrandingError(null);
+    try {
+      setBranding(await uploadCertificateBrandingAsset(assetType, file));
+      showToast(`${assetType === "logo" ? "Logo" : "Signature"} uploaded.`);
+    } catch (uploadError) {
+      setBrandingError(
+        uploadError instanceof Error ? uploadError.message : "Could not upload the image.",
+      );
+    } finally {
+      setBrandingBusy(false);
+    }
+  };
 
   const showToast = (message: string, success = true) => {
     setToast({ message, success });
@@ -246,27 +300,47 @@ function AdminCertificates() {
       showToast("Allow pop-ups to print this certificate.", false);
       return;
     }
-    const userName = escapeHtml(certificate.user_name);
-    const courseTitle = escapeHtml(certificate.course_title);
-    const certificateId = escapeHtml(certificate.id);
-    const issuedDate = certificate.issued_at
-      ? new Date(certificate.issued_at).toLocaleDateString()
-      : "—";
+    const issued = new Date(certificate.issued_at);
+    const issuedDate = Number.isNaN(issued.getTime()) ? new Date() : issued;
+    printWindow.document.write(
+      buildCertificateDocument({
+        studentName: certificate.user_name,
+        courseName: certificate.course_title,
+        date: new Intl.DateTimeFormat(undefined, {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        }).format(issuedDate),
+        year: String(issuedDate.getFullYear()),
+        certificateId: certificate.id,
+        verificationQrUrl: getAdminCertificateQrUrl(certificate.id),
+        branding,
+      }),
+    );
+    printWindow.document.close();
+  };
 
-    printWindow.document
-      .write(`<!doctype html><html><head><title>Certificate ${certificateId}</title>
-      <style>
-        body{font-family:Georgia,serif;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;background:#f5f5f0}
-        .certificate{border:3px solid #2D5A3F;padding:60px;max-width:750px;text-align:center;background:#fff}
-        .name{font-size:38px;font-weight:700;margin:10px 0}.course{font-size:22px;font-weight:700;color:#2D5A3F;margin:10px 0}
-        .footer{font-size:12px;color:#6B7280;margin-top:30px;border-top:1px solid #e5e7eb;padding-top:20px}
-      </style></head><body><main class="certificate">
-        <p style="font-size:48px">🎓</p><p>Certificate of Completion</p>
-        <p>This certifies that</p><p class="name">${userName}</p>
-        <p>has successfully completed</p><p class="course">${courseTitle}</p>
-        <footer class="footer"><p>Issued ${issuedDate}</p><p>Certificate ID: <strong>${certificateId}</strong></p>
-        <p>TechBridge Skills Hub</p></footer>
-      </main><script>window.print()</script></body></html>`);
+  const sampleCertificateQr = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120"><rect width="120" height="120" fill="white"/><g fill="#111"><path d="M8 8h32v32H8zm6 6v20h20V14zm6 6h8v8h-8zM80 8h32v32H80zm6 6v20h20V14zm6 6h8v8h-8zM8 80h32v32H8zm6 6v20h20V86zm6 6h8v8h-8z"/><path d="M48 8h8v8h-8zm16 0h8v16h-8zM48 24h16v8H48zm24 8h8v8h-8zM48 48h8v8h-8zm16 0h16v8H64zm24 0h8v16h-8zM8 48h16v8H8zm24 0h8v16h-8zM48 64h8v16h-8zm16 0h16v8H64zm32 8h16v8H96zM48 88h16v8H48zm24 8h8v16h-8zm16-16h8v8h-8zm16 16h8v16h-8z"/></g></svg>',
+  )}`;
+
+  const downloadSampleCertificate = () => {
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      showToast("Allow pop-ups to print the sample certificate.", false);
+      return;
+    }
+    printWindow.document.write(
+      buildCertificateDocument({
+        studentName: "[RECIPIENT FULL NAME]",
+        courseName: "[COURSE NAME]",
+        date: "[DATE OF AWARD]",
+        year: "[YEAR]",
+        certificateId: "[CERTIFICATE ID / REFERENCE NUMBER]",
+        verificationQrUrl: sampleCertificateQr,
+        branding,
+      }),
+    );
     printWindow.document.close();
   };
 
@@ -298,6 +372,13 @@ function AdminCertificates() {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
+            onClick={() => setModal("sample")}
+            className="inline-flex items-center gap-2 rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+          >
+            <Eye size={16} /> Preview sample
+          </button>
+          <button
+            type="button"
             onClick={() => {
               setModal("verify");
               setVerifiedCertificate(null);
@@ -321,6 +402,126 @@ function AdminCertificates() {
         Certificates can be issued only after the learner completes every course lesson. The current
         LMS schema does not support revocation or deletion.
       </div>
+
+      <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+        <div className="mb-4">
+          <h2 className="font-semibold text-gray-900 dark:text-white">Certificate branding</h2>
+          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            These details appear on every TechBridge certificate.
+          </p>
+        </div>
+        {brandingError && (
+          <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+            {brandingError}
+          </p>
+        )}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="space-y-1.5">
+            <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+              Company slogan
+            </span>
+            <input
+              value={branding.company_slogan}
+              onChange={(event) =>
+                setBranding((current) => ({ ...current, company_slogan: event.target.value }))
+              }
+              maxLength={120}
+              placeholder="Enter the company slogan"
+              disabled={brandingLoading || brandingBusy}
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+            />
+          </label>
+          <label className="space-y-1.5">
+            <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+              Signatory name
+            </span>
+            <input
+              value={branding.signatory_name}
+              onChange={(event) =>
+                setBranding((current) => ({ ...current, signatory_name: event.target.value }))
+              }
+              maxLength={100}
+              placeholder="Certification personnel name"
+              disabled={brandingLoading || brandingBusy}
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+            />
+          </label>
+          <label className="space-y-1.5">
+            <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+              Signatory title
+            </span>
+            <input
+              value={branding.signatory_title}
+              onChange={(event) =>
+                setBranding((current) => ({ ...current, signatory_title: event.target.value }))
+              }
+              maxLength={100}
+              placeholder="Certification personnel title"
+              disabled={brandingLoading || brandingBusy}
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+            />
+          </label>
+          <div className="space-y-3">
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                Company logo (JPEG, PNG, or WebP; uploaded to the profiles storage bucket)
+              </span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                disabled={brandingLoading || brandingBusy}
+                onChange={(event) => {
+                  void uploadBrandingAsset("logo", event.currentTarget.files?.[0]);
+                  event.currentTarget.value = "";
+                }}
+                className="block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-2 dark:text-gray-300 dark:file:bg-gray-700"
+              />
+            </label>
+            {branding.logo_url && (
+              <img
+                src={branding.logo_url}
+                alt="Current company logo"
+                className="h-16 w-24 rounded border border-gray-200 object-contain p-1 dark:border-gray-700"
+              />
+            )}
+          </div>
+          <div className="space-y-3">
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                Signature image (PNG only; max 5 MB)
+              </span>
+              <input
+                type="file"
+                accept="image/png"
+                disabled={brandingLoading || brandingBusy}
+                onChange={(event) => {
+                  void uploadBrandingAsset("signature", event.currentTarget.files?.[0]);
+                  event.currentTarget.value = "";
+                }}
+                className="block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-2 dark:text-gray-300 dark:file:bg-gray-700"
+              />
+            </label>
+            {branding.signature_url && (
+              <img
+                src={branding.signature_url}
+                alt="Current certification signature"
+                className="h-16 w-32 rounded border border-gray-200 object-contain p-1 dark:border-gray-700"
+              />
+            )}
+          </div>
+        </div>
+        <div className="mt-4 flex justify-end">
+          <button
+            type="button"
+            onClick={() => void saveBranding()}
+            disabled={brandingLoading || brandingBusy}
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          >
+            {brandingBusy ? <RefreshCw size={15} className="animate-spin" /> : <Save size={15} />}
+            Save branding
+          </button>
+        </div>
+      </section>
 
       {error && (
         <div
@@ -479,6 +680,41 @@ function AdminCertificates() {
                 <p className="mt-1 font-mono text-xs">{verifiedCertificate.id}</p>
               </div>
             )}
+          </div>
+        </Modal>
+      )}
+
+      {modal === "sample" && (
+        <Modal title="Certificate sample" onClose={() => setModal(null)}>
+          <div className="space-y-4">
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              Preview and download the official A4 landscape certificate with current branding.
+            </p>
+            <style>{certificateStyles}</style>
+            <div className="overflow-auto rounded-xl border border-gray-200 bg-gray-100 p-2 dark:border-gray-700">
+              <div
+                dangerouslySetInnerHTML={{
+                  __html: renderCertificateMarkup({
+                    studentName: "[RECIPIENT FULL NAME]",
+                    courseName: "[COURSE NAME]",
+                    date: "[DATE OF AWARD]",
+                    year: "[YEAR]",
+                    certificateId: "[CERTIFICATE ID / REFERENCE NUMBER]",
+                    verificationQrUrl: sampleCertificateQr,
+                    branding,
+                  }),
+                }}
+              />
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={downloadSampleCertificate}
+                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white"
+              >
+                <Download size={16} /> Download / print sample
+              </button>
+            </div>
           </div>
         </Modal>
       )}
