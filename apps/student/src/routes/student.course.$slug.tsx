@@ -105,6 +105,19 @@ function CourseDetailsRoute() {
       ratingSummary={loaderData.ratingSummary}
       ratingError={loaderData.ratingError}
       api={studentCourseDetailsApi}
+      tutorPageLink={
+        loaderData.instructor?.id
+          ? (content) => (
+              <Link
+                to="/student/tutor/$tutorId"
+                params={{ tutorId: loaderData.instructor!.id }}
+                className="block"
+              >
+                {content}
+              </Link>
+            )
+          : undefined
+      }
       backLink={
         <Link to="/student/explore" className="hover:text-foreground">
           Explore

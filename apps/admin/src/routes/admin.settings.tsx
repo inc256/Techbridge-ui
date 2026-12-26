@@ -182,10 +182,10 @@ function TabButton({ id, label, icon: Icon, active, onClick }: TabButtonProps) {
   return (
     <button 
       onClick={onClick}
-      className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg text-sm font-medium w-full text-left transition-all ${
+      className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold w-full text-left transition-all ${
         active 
-          ? 'bg-blue-600 text-white dark:bg-blue-500 shadow-sm' 
-          : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
+          ? 'bg-blue-600 text-white dark:bg-blue-500 shadow-[0_6px_16px_rgba(37,99,235,0.18)]' 
+          : 'text-gray-600 dark:text-gray-400 hover:bg-blue-50 hover:text-blue-700 dark:hover:bg-blue-950/30 dark:hover:text-blue-300'
       }`}
     >
       <Icon className="h-4 w-4 flex-shrink-0" />
@@ -417,7 +417,7 @@ function AdminSettings() {
   }
 
   return (
-    <div className="professional-settings space-y-4 sm:space-y-6 md:space-y-8 px-3 sm:px-4 md:px-6 lg:px-8 max-w-7xl mx-auto">
+    <div className="professional-settings mx-auto max-w-7xl space-y-5 px-3 pb-24 sm:space-y-6 sm:px-6 lg:px-8">
       {/* Toast Notification */}
       {toast && (
         <div className={`
@@ -435,17 +435,21 @@ function AdminSettings() {
       )}
 
       {/* Header */}
-      <div className="flex flex-col xs:flex-row xs:items-center justify-between gap-3 pt-2">
-        <div>
-          <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-gray-900 dark:text-white flex items-center gap-3">
-            <SettingsIcon className="h-6 w-6 sm:h-7 sm:w-7 text-blue-600 dark:text-blue-400" />
-            <span>Settings</span>
-          </h1>
-          <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-0.5 sm:mt-1">
-            Manage your profile, platform configuration, and integrations
-          </p>
+      <header className="overflow-hidden rounded-[20px] border border-blue-100 bg-card shadow-sm dark:border-blue-900/40">
+        <div className="flex items-center gap-4 p-5 sm:p-7">
+          <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">
+            <SettingsIcon className="h-6 w-6" />
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-blue-600 dark:text-blue-300">Administration</p>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-gray-900 dark:text-white">Settings</h1>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              Manage profile, platform configuration, integrations, and system access.
+            </p>
+          </div>
         </div>
-      </div>
+        <div className="h-1 bg-gradient-to-r from-blue-600 via-sky-300 to-transparent" />
+      </header>
 
       <ThemeSettings />
 
@@ -467,8 +471,8 @@ function AdminSettings() {
           </div>
           
           {/* Desktop: Sidebar */}
-          <div className="hidden lg:block">
-            <p className="text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider mb-2 px-3.5">
+          <div className="hidden lg:block rounded-2xl border border-gray-200 bg-card p-2.5 shadow-sm dark:border-gray-800">
+            <p className="mb-2 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-gray-400 dark:text-gray-500">
               Settings
             </p>
             <div className="space-y-1">
@@ -488,6 +492,17 @@ function AdminSettings() {
 
         {/* Content Area */}
         <div className="flex-1 min-w-0">
+          <div className="mb-5 flex items-end justify-between rounded-[18px] border border-blue-100 bg-card px-5 py-4 shadow-sm dark:border-blue-900/40">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-600 dark:text-blue-300">
+                Administration
+              </p>
+              <h2 className="mt-1 text-xl font-semibold text-gray-900 dark:text-white">
+                {TABS.find((item) => item.id === tab)?.label ?? "Settings"}
+              </h2>
+            </div>
+            <ChevronRight className="h-5 w-5 text-blue-500" aria-hidden="true" />
+          </div>
 
           {/* ── PROFILE ─────────────────────────────────────────── */}
           {tab === 'profile' && (

@@ -526,7 +526,7 @@ export function PortalShell({
             className={
               isTutorForum
                 ? "tutor-forum-main"
-                : "student-mobile-main mx-auto min-h-[calc(100vh-4rem)] max-w-[1400px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8"
+                : "student-mobile-main mx-auto min-h-[calc(100vh-4rem)] max-w-[1600px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 2xl:max-w-[1800px] 2xl:px-12"
             }
           >
             <Outlet />

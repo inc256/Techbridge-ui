@@ -1,4 +1,5 @@
 import { getSupabaseConfig } from "./supabase-config";
+import { getApiBaseUrl } from "./api-base";
 
 type RecoveryUser = {
   id: string;
@@ -43,6 +44,9 @@ async function throwAuthResponseError(response: Response) {
     payload?.error_description ??
     payload?.error ??
     `Supabase Auth request failed (${response.status}).`;
+  if ([502, 503, 504].includes(response.status)) {
+    throw new Error("Password reset is temporarily unavailable. Please try again shortly.");
+  }
   throw new Error(typeof message === "string" ? message : "Supabase Auth request failed.");
 }
 
@@ -52,8 +56,25 @@ export async function requestPasswordReset(email: string) {
 
   const { url, anonKey } = getSupabaseConfig();
   const redirectTo = getPasswordResetRedirectUrl();
-  const encodedRedirectTo = encodeURIComponent(redirectTo);
-  const response = await fetch(`${url}/auth/v1/recover?redirect_to=${encodedRedirectTo}`, {
+  const apiBase = getApiBaseUrl().replace(/\/+$/, "");
+  try {
+    const response = await fetch(`${apiBase}/auth/password-reset/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: cleanEmail, redirect_to: redirectTo }),
+    });
+    if (response.ok) return;
+    if (![404, 502, 503, 504].includes(response.status)) await throwAuthResponseError(response);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      // The API proxy is unreachable; fall through to the direct Auth request below.
+    } else {
+      throw error;
+    }
+  }
+
+  // Compatibility fallback for deployments that have not installed the backend route yet.
+  const directResponse = await fetch(`${url}/auth/v1/recover`, {
     method: "POST",
     headers: {
       apikey: anonKey,
@@ -61,7 +82,7 @@ export async function requestPasswordReset(email: string) {
     },
     body: JSON.stringify({ email: cleanEmail, redirect_to: redirectTo }),
   });
-  if (!response.ok) await throwAuthResponseError(response);
+  if (!directResponse.ok) await throwAuthResponseError(directResponse);
 }
 
 export async function inspectPasswordRecovery(hash: string, search: string) {

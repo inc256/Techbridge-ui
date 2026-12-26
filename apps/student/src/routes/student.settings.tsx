@@ -12,6 +12,7 @@ import {
   Settings as SettingsIcon,
   User,
   ChevronDown,
+  ChevronRight,
   Globe,
   Mail,
   Smartphone,
@@ -185,25 +186,26 @@ function Settings() {
   }
 
   return (
-    <div className="professional-settings space-y-4 sm:space-y-6 lg:space-y-8 p-3 sm:p-4 md:p-6 lg:p-8 max-w-7xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-col xs:flex-row xs:items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-lg sm:text-xl md:text-2xl lg:text-3xl font-bold text-gray-900 truncate">
-            Settings
-          </h2>
-          <p className="text-[10px] sm:text-xs md:text-sm text-gray-500 truncate">
-            Manage your security, notifications, and preferences
-          </p>
-        </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <span className="text-[10px] sm:text-xs text-gray-400 bg-gray-100 px-2 sm:px-2.5 py-1 rounded-full flex items-center gap-1 whitespace-nowrap">
-            <SettingsIcon className="h-3 w-3" />
-            <span className="hidden xs:inline">{profile?.role || "Student"}</span>
-            <span className="inline xs:hidden">{profile?.role?.charAt(0) || "S"}</span>
+    <div className="professional-settings mx-auto max-w-7xl space-y-5 p-3 pb-24 sm:space-y-6 sm:p-6 lg:p-8">
+      <header className="overflow-hidden rounded-[20px] border border-emerald-100 bg-card shadow-sm">
+        <div className="flex items-center gap-4 p-5 sm:p-7">
+          <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-primary">
+            <SettingsIcon className="h-6 w-6" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Account center</p>
+            <h2 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">Settings</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Manage your profile, security, notifications, and learning preferences.
+            </p>
+          </div>
+          <span className="ml-auto hidden items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-primary sm:flex">
+            <User className="h-3.5 w-3.5" />
+            {profile?.role || "Student"}
           </span>
         </div>
-      </div>
+        <div className="h-1 bg-gradient-to-r from-primary via-emerald-300 to-transparent" />
+      </header>
 
       {/* Mobile Tab Selector */}
       <div className="sm:hidden relative">
@@ -252,35 +254,71 @@ function Settings() {
         )}
       </div>
 
-      {/* Desktop Tabs */}
-      <div className="hidden sm:block bg-white rounded-xl border border-gray-200 p-1.5 overflow-x-auto shadow-sm">
-        <div className="flex gap-0.5 min-w-max">
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id as TabType)}
-                className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-medium transition-all active:scale-95 touch-manipulation ${
-                  isActive
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-gray-600 hover:bg-secondary"
-                }`}
-              >
-                <Icon
-                  className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${isActive ? "text-white" : "text-gray-400"}`}
+      <div className="grid items-start gap-5 lg:grid-cols-[250px_minmax(0,1fr)]">
+        <aside className="hidden overflow-hidden rounded-[18px] border border-emerald-100 bg-card shadow-sm lg:block">
+          <div className="border-b border-emerald-100 p-5">
+            <div className="flex items-center gap-3">
+              {(profile?.avatar || profile?.avatar_url || user?.avatar) ? (
+                <img
+                  src={profile?.avatar ?? profile?.avatar_url ?? user?.avatar}
+                  alt=""
+                  className="h-11 w-11 rounded-full object-cover"
                 />
-                <span className="hidden xs:inline">{tab.label}</span>
-                <span className="inline xs:hidden">{tab.label.charAt(0)}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+              ) : (
+                <div className="grid h-11 w-11 place-items-center rounded-full bg-emerald-50 text-sm font-bold text-primary">
+                  {(profile?.first_name?.[0] ?? "S").toUpperCase()}
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-foreground">
+                  {profile?.full_name || profile?.name || user?.full_name || "Student"}
+                </p>
+                <p className="truncate text-xs text-muted-foreground">{profile?.email}</p>
+              </div>
+            </div>
+          </div>
+          <nav className="p-2" aria-label="Settings sections">
+            {tabs.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id as TabType)}
+                  aria-current={isActive ? "page" : undefined}
+                  className={`mb-1 flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm font-semibold transition ${
+                    isActive
+                      ? "bg-primary text-primary-foreground shadow-[0_6px_16px_rgba(34,197,94,0.18)]"
+                      : "text-muted-foreground hover:bg-emerald-50 hover:text-primary"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span>{tab.label}</span>
+                  {isActive && <ChevronRight className="ml-auto h-4 w-4" />}
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
 
-      {/* Content Sections */}
-      <div className="space-y-4 sm:space-y-6">
+        <div className="min-w-0 space-y-4 sm:space-y-6">
+          <div className="flex items-end justify-between rounded-[18px] border border-emerald-100 bg-card px-5 py-4 shadow-sm">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
+                {activeTabData?.label}
+              </p>
+              <h3 className="mt-1 text-xl font-semibold text-foreground">
+                {activeTab === "profile"
+                  ? "Personal profile"
+                  : activeTab === "security"
+                    ? "Account security"
+                    : activeTab === "notifications"
+                      ? "Notification preferences"
+                      : "Learning preferences"}
+              </h3>
+            </div>
+            {activeTabData && <activeTabData.icon className="h-5 w-5 text-primary" />}
+          </div>
         {activeTab === "profile" && (
           <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-200 p-3 sm:p-4 md:p-6 shadow-sm">
             {profileLoadError && (
@@ -631,6 +669,7 @@ function Settings() {
             </div>
           </div>
         )}
+        </div>
       </div>
     </div>
   );

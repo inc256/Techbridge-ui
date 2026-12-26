@@ -9,6 +9,7 @@ import {
   Download,
   Bookmark,
   BookmarkCheck,
+  ChevronDown,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { CourseThumb } from "./course-thumb";
@@ -85,6 +86,7 @@ export function CourseDetailsView({
   api,
   backLink,
   studyLink,
+  tutorPageLink,
 }: {
   course: CourseDetailsViewCourse;
   modules: CourseModule[];
@@ -96,6 +98,7 @@ export function CourseDetailsView({
   api: CourseDetailsViewApi;
   backLink: ReactNode;
   studyLink: ReactNode;
+  tutorPageLink?: (content: ReactNode) => ReactNode;
 }) {
   const [modules, setModules] = useState<CourseModule[]>(initialModules);
   const [curriculumError, setCurriculumError] = useState<string | null>(initialCurriculumError);
@@ -384,6 +387,7 @@ export function CourseDetailsView({
   }
 
   const courseDetails = [
+    { l: "Students", v: course.students.toLocaleString() },
     course.level ? { l: "Skill level", v: course.level } : null,
     course.duration ? { l: "Total duration", v: course.duration } : null,
     course.lessons > 0 ? { l: "Lessons", v: `${course.lessons}` } : null,
@@ -448,13 +452,7 @@ export function CourseDetailsView({
   const accessLabel = raw?.access_label ?? raw?.access_type ?? raw?.access;
   const averageRating = ratingSummary?.avg_rating ?? course.rating;
   const totalRatings = ratingSummary?.total_reviews ?? course.reviews;
-  const hasCourseStats = Boolean(
-    averageRating > 0 ||
-    course.students > 0 ||
-    course.duration ||
-    course.language ||
-    course.subtitles,
-  );
+  const hasCourseStats = true;
   const courseOutcomes = course.learningOutcomes ?? [];
   const courseRequirements = course.requirements ?? [];
   const hasCurriculum = modules.length > 0;
@@ -484,7 +482,7 @@ export function CourseDetailsView({
         <span className="text-foreground">{course.title}</span>
       </nav>
 
-      <div className="grid gap-8 lg:grid-cols-[1.6fr_1fr]">
+      <div className="grid gap-8 lg:grid-cols-[1.6fr_1fr] 2xl:grid-cols-[2fr_0.8fr]">
         <div>
           <div className="overflow-hidden rounded-3xl bg-black">
             {youtubeId ? (
@@ -536,11 +534,9 @@ export function CourseDetailsView({
                   ({totalRatings.toLocaleString()} ratings)
                 </span>
               )}
-              {course.students > 0 && (
-                <span className="inline-flex items-center gap-1.5">
-                  <Users className="h-4 w-4" /> {course.students.toLocaleString()} students
-                </span>
-              )}
+              <span className="inline-flex items-center gap-1.5">
+                <Users className="h-4 w-4" /> {course.students.toLocaleString()} students
+              </span>
               {course.duration && (
                 <span className="inline-flex items-center gap-1.5">
                   <Clock className="h-4 w-4" /> {course.duration}
@@ -749,84 +745,7 @@ export function CourseDetailsView({
           </section>
 
           <section className="mt-8 card-surface p-6">
-            <h3 className="text-[18px] font-semibold">Your instructor</h3>
-            {instructor ||
-            (!instructorError &&
-              (instructorName || instructorTitle || instructorBioText || instructorAvatar)) ? (
-              <div className="mt-4 flex gap-4">
-                {(instructorAvatar || instructorName) && (
-                  <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full bg-primary/10 text-primary text-lg font-semibold">
-                    {instructorAvatar ? (
-                      <img
-                        src={instructorAvatar}
-                        alt={instructorName || "Instructor"}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      instructorName
-                        .split(" ")
-                        .map((name: string) => name[0])
-                        .join("")
-                    )}
-                  </div>
-                )}
-                <div>
-                  {instructorName && (
-                    <div className="text-[15px] font-semibold">{instructorName}</div>
-                  )}
-                  {instructorTitle && (
-                    <div className="text-sm text-muted-foreground">{instructorTitle}</div>
-                  )}
-                  {instructorCountry && (
-                    <div className="mt-1 text-sm text-muted-foreground">{instructorCountry}</div>
-                  )}
-                  {instructorWebsite && (
-                    <a
-                      href={instructorWebsite}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-1 inline-block text-sm font-medium text-primary hover:underline"
-                    >
-                      Instructor website
-                    </a>
-                  )}
-                  {instructorBioText ? (
-                    <div className="mt-3">
-                      <h4 className="text-sm font-medium">About the instructor</h4>
-                      <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-muted-foreground">
-                        {instructorBioText}
-                      </p>
-                    </div>
-                  ) : (
-                    <p className="mt-3 text-sm text-muted-foreground">
-                      This instructor has not added a bio yet.
-                    </p>
-                  )}
-                </div>
-              </div>
-            ) : loadingInstructor ? (
-              <p className="mt-4 text-sm text-muted-foreground">Loading instructor details...</p>
-            ) : instructorError ? (
-              <div
-                role="alert"
-                className="mt-4 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"
-              >
-                <p className="text-destructive">{instructorError}</p>
-                <button
-                  type="button"
-                  onClick={() => void retryInstructor()}
-                  className="mt-3 font-medium text-foreground underline underline-offset-4"
-                >
-                  Try again
-                </button>
-              </div>
-            ) : (
-              <p className="mt-4 text-sm text-muted-foreground">
-                Instructor details are not available yet.
-              </p>
-            )}
-
-            <div className="mt-6 border-t border-border pt-6">
+            <div>
               <div className="flex flex-wrap items-end justify-between gap-2">
                 <h4 className="text-base font-semibold">Course curriculum</h4>
                 {hasCurriculum && (
@@ -856,21 +775,22 @@ export function CourseDetailsView({
               ) : hasCurriculum ? (
                 <div className="mt-4 space-y-3">
                   {modules.map((module, moduleIndex) => (
-                    <div
+                    <details
                       key={module.id ?? moduleIndex}
-                      className="rounded-xl border border-border p-4"
+                      className="group rounded-xl border border-border bg-card"
                     >
-                      <div className="flex items-center justify-between gap-3">
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-4 [&::-webkit-details-marker]:hidden">
                         <div className="text-sm font-medium">
                           Module {moduleIndex + 1}: {module.title}
                         </div>
-                        <span className="text-xs text-muted-foreground">
+                        <span className="flex items-center gap-3 text-xs text-muted-foreground">
                           {module.lessons?.length ?? 0} lessons
                           {module.duration ? ` · ${module.duration}` : ""}
+                          <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
                         </span>
-                      </div>
+                      </summary>
                       {module.lessons?.length ? (
-                        <ul className="mt-4 space-y-2 text-sm text-muted-foreground">
+                        <ul className="space-y-2 border-t border-border px-4 py-4 text-sm text-muted-foreground">
                           {module.lessons.map((lesson, lessonIndex) => (
                             <li
                               key={lesson.id ?? `${module.id}-${lessonIndex}`}
@@ -882,11 +802,11 @@ export function CourseDetailsView({
                           ))}
                         </ul>
                       ) : (
-                        <p className="mt-3 text-sm text-muted-foreground">
+                        <p className="border-t border-border px-4 py-4 text-sm text-muted-foreground">
                           No lessons have been added to this module yet.
                         </p>
                       )}
-                    </div>
+                    </details>
                   ))}
                 </div>
               ) : (
@@ -901,6 +821,55 @@ export function CourseDetailsView({
         {/* Sidebar */}
         <aside>
           <div className="sticky top-24 card-surface p-6">
+            {(instructorName || instructorTitle || instructorAvatar) &&
+              (() => {
+                const instructorCard = (
+                  <div className="flex items-center gap-3">
+                    <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-full bg-primary/10 text-sm font-semibold text-primary">
+                      {instructorAvatar ? (
+                        <img
+                          src={instructorAvatar}
+                          alt={instructorName || "Tutor"}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        instructorName
+                          .split(" ")
+                          .filter(Boolean)
+                          .slice(0, 2)
+                          .map((name: string) => name[0])
+                          .join("")
+                          .toUpperCase() || "T"
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        Tutor
+                      </p>
+                      {instructorName && (
+                        <p className="truncate text-sm font-semibold">{instructorName}</p>
+                      )}
+                      {instructorTitle && (
+                        <p className="truncate text-xs text-muted-foreground">{instructorTitle}</p>
+                      )}
+                    </div>
+                    {tutorPageLink && (
+                      <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" />
+                    )}
+                  </div>
+                );
+                return (
+                  <div className="mb-6 border-b border-border pb-5">
+                    {tutorPageLink
+                      ? tutorPageLink(
+                          <div className="group flex items-center rounded-lg transition-colors hover:bg-muted/50">
+                            {instructorCard}
+                          </div>,
+                        )
+                      : instructorCard}
+                  </div>
+                );
+              })()}
             <div className="text-[28px] font-semibold tracking-tight">
               {course.price || "Price unavailable"}
             </div>

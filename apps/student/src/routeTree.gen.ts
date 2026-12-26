@@ -34,6 +34,7 @@ import { Route as StudentForumDiscussionIdRouteImport } from './routes/student.f
 import { Route as StudentPathSlugRouteImport } from './routes/student.path.$slug'
 import { Route as StudentStudyIndexRouteImport } from './routes/student.study.index'
 import { Route as StudentStudySlugRouteImport } from './routes/student.study.$slug'
+import { Route as StudentTutorTutorIdRouteImport } from './routes/student.tutor.$tutorId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -161,6 +162,11 @@ const StudentStudySlugRoute = StudentStudySlugRouteImport.update({
   path: '/study/$slug',
   getParentRoute: () => StudentRoute,
 } as any)
+const StudentTutorTutorIdRoute = StudentTutorTutorIdRouteImport.update({
+  id: '/tutor/$tutorId',
+  path: '/tutor/$tutorId',
+  getParentRoute: () => StudentRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -186,6 +192,7 @@ export interface FileRoutesByFullPath {
   '/student/forum/$discussionId': typeof StudentForumDiscussionIdRoute
   '/student/path/$slug': typeof StudentPathSlugRoute
   '/student/study/$slug': typeof StudentStudySlugRoute
+  '/student/tutor/$tutorId': typeof StudentTutorTutorIdRoute
   '/student/forum/': typeof StudentForumIndexRoute
   '/student/study/': typeof StudentStudyIndexRoute
 }
@@ -211,6 +218,7 @@ export interface FileRoutesByTo {
   '/student/forum/$discussionId': typeof StudentForumDiscussionIdRoute
   '/student/path/$slug': typeof StudentPathSlugRoute
   '/student/study/$slug': typeof StudentStudySlugRoute
+  '/student/tutor/$tutorId': typeof StudentTutorTutorIdRoute
   '/student/forum': typeof StudentForumIndexRoute
   '/student/study': typeof StudentStudyIndexRoute
 }
@@ -239,6 +247,7 @@ export interface FileRoutesById {
   '/student/forum/$discussionId': typeof StudentForumDiscussionIdRoute
   '/student/path/$slug': typeof StudentPathSlugRoute
   '/student/study/$slug': typeof StudentStudySlugRoute
+  '/student/tutor/$tutorId': typeof StudentTutorTutorIdRoute
   '/student/forum/': typeof StudentForumIndexRoute
   '/student/study/': typeof StudentStudyIndexRoute
 }
@@ -268,6 +277,7 @@ export interface FileRouteTypes {
     | '/student/forum/$discussionId'
     | '/student/path/$slug'
     | '/student/study/$slug'
+    | '/student/tutor/$tutorId'
     | '/student/forum/'
     | '/student/study/'
   fileRoutesByTo: FileRoutesByTo
@@ -293,6 +303,7 @@ export interface FileRouteTypes {
     | '/student/forum/$discussionId'
     | '/student/path/$slug'
     | '/student/study/$slug'
+    | '/student/tutor/$tutorId'
     | '/student/forum'
     | '/student/study'
   id:
@@ -320,6 +331,7 @@ export interface FileRouteTypes {
     | '/student/forum/$discussionId'
     | '/student/path/$slug'
     | '/student/study/$slug'
+    | '/student/tutor/$tutorId'
     | '/student/forum/'
     | '/student/study/'
   fileRoutesById: FileRoutesById
@@ -508,6 +520,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudentStudySlugRouteImport
       parentRoute: typeof StudentRoute
     }
+    '/student/tutor/$tutorId': {
+      id: '/student/tutor/$tutorId'
+      path: '/tutor/$tutorId'
+      fullPath: '/student/tutor/$tutorId'
+      preLoaderRoute: typeof StudentTutorTutorIdRouteImport
+      parentRoute: typeof StudentRoute
+    }
   }
 }
 
@@ -544,6 +563,7 @@ interface StudentRouteChildren {
   StudentCourseSlugRoute: typeof StudentCourseSlugRoute
   StudentPathSlugRoute: typeof StudentPathSlugRoute
   StudentStudySlugRoute: typeof StudentStudySlugRoute
+  StudentTutorTutorIdRoute: typeof StudentTutorTutorIdRoute
   StudentStudyIndexRoute: typeof StudentStudyIndexRoute
 }
 
@@ -566,6 +586,7 @@ const StudentRouteChildren: StudentRouteChildren = {
   StudentCourseSlugRoute: StudentCourseSlugRoute,
   StudentPathSlugRoute: StudentPathSlugRoute,
   StudentStudySlugRoute: StudentStudySlugRoute,
+  StudentTutorTutorIdRoute: StudentTutorTutorIdRoute,
   StudentStudyIndexRoute: StudentStudyIndexRoute,
 }
 

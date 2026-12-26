@@ -793,24 +793,28 @@ export function CourseBuilder({
                 return (
                   <li
                     key={label}
-                    className={`relative flex min-w-0 flex-1 flex-col items-center before:absolute before:left-[-50%] before:right-1/2 before:top-4 before:z-0 before:h-[3px] before:-translate-x-3 before:content-[''] sm:before:top-5 sm:before:-translate-x-4 ${
-                      index > 0
-                        ? index <= step
-                          ? "before:bg-[#00c17a]"
-                          : "before:bg-[#e5e7eb] dark:before:bg-[#293b30]"
-                        : ""
-                    }`}
+                    className="relative flex min-w-0 flex-1 flex-col items-center"
                   >
+                    {index > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute left-[-50%] right-1/2 top-4 h-[3px] sm:top-5 ${
+                          index <= step
+                            ? "bg-[#00c17a]"
+                            : "bg-[#e5e7eb] dark:bg-[#293b30]"
+                        }`}
+                      />
+                    )}
                     <button
                       type="button"
                       onClick={() => void goToStep(index)}
                       disabled={saving || thumbnailUploading || loadingCourse || Boolean(loadError)}
                       aria-current={isCurrent ? "step" : undefined}
-                      className="group z-10 flex w-full flex-col items-center bg-transparent p-0 text-center outline-none disabled:cursor-wait disabled:opacity-50"
+                      className="group relative z-10 flex w-full flex-col items-center border-0 bg-transparent p-0 text-center outline-none focus-visible:outline-none disabled:cursor-wait disabled:opacity-50"
                     >
                       <span
                         aria-hidden="true"
-                        className={`mb-2.5 grid h-8 w-8 place-items-center rounded-full border-2 text-base font-bold transition group-focus-visible:ring-2 group-focus-visible:ring-[#00c17a]/40 group-focus-visible:ring-offset-2 sm:h-10 sm:w-10 ${
+                        className={`mb-2.5 grid h-8 w-8 place-items-center rounded-full border-2 text-base font-bold transition sm:h-10 sm:w-10 ${
                           isDone
                             ? "border-[#00c17a] bg-[#00c17a] text-white"
                             : isCurrent

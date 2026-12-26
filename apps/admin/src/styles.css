@@ -358,3 +358,30 @@
   color: var(--primary) !important;
   box-shadow: none;
 }
+/* Custom native-dropdown trigger treatment for the admin portal. */
+select:not([multiple]) {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  padding-right: 2.75rem !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%232563eb' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+  background-position: right 0.85rem center !important;
+  background-repeat: no-repeat !important;
+  background-size: 16px 16px !important;
+  border-radius: 10px !important;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    background-color 150ms ease;
+}
+
+select:not([multiple]):hover {
+  border-color: #3b82f6 !important;
+}
+
+select:not([multiple]):focus-visible {
+  border-color: #2563eb !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16) !important;
+  outline: none;
+}
+

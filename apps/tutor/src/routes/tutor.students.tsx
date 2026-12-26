@@ -1,9 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { AlertCircle, ChevronDown, Mail, Search } from "lucide-react";
+import { AlertCircle, Mail, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { getPublishedTutorCourses, getTutorStudents } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { TutorPageSkeleton } from "@/components/tutor-page-skeleton";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 export const Route = createFileRoute("/tutor/students")({
   component: TutorStudents,
@@ -297,34 +304,46 @@ function TutorStudents() {
         </label>
 
         <div className="flex w-full gap-4 md:w-auto">
-          <label className="relative flex-1 md:w-[180px] md:flex-none">
-            <select
-              value={courseFilter}
-              onChange={(event) => setCourseFilter(event.target.value)}
-              className="h-[48px] w-full appearance-none rounded-lg border border-[#d1d5db] bg-[#e5e7eb] pl-5 pr-10 text-base font-semibold text-[#6b7280] outline-none dark:border-[#34493a] dark:bg-[#24352a] dark:text-[#d1d5db]"
-            >
-              <option value="all">All Courses</option>
+          <Select value={courseFilter} onValueChange={setCourseFilter}>
+            <SelectTrigger className="h-[48px] flex-1 rounded-lg border-[#d1d5db] bg-[#e5e7eb] px-5 text-base font-semibold text-[#6b7280] shadow-none md:w-[180px] md:flex-none dark:border-[#34493a] dark:bg-[#24352a] dark:text-[#d1d5db]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="rounded-xl border-[#cbd5df] bg-white p-1.5 shadow-[0_16px_40px_rgba(15,23,42,0.18)] dark:border-[#34493a] dark:bg-[#17251d]">
+              <SelectItem value="all" className="rounded-lg py-2.5 focus:bg-[#dcfce7] focus:text-[#166534] dark:focus:bg-[#263d2d] dark:focus:text-[#86efac]">
+                All Courses
+              </SelectItem>
               {courses.map((course) => (
-                <option key={course.id} value={course.id}>
+                <SelectItem
+                  key={course.id}
+                  value={course.id}
+                  className="rounded-lg py-2.5 focus:bg-[#dcfce7] focus:text-[#166534] dark:focus:bg-[#263d2d] dark:focus:text-[#86efac]"
+                >
                   {course.title}
-                </option>
+                </SelectItem>
               ))}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#1f2937] dark:text-[#d1d5db]" />
-          </label>
+            </SelectContent>
+          </Select>
 
-          <label className="relative flex-1 md:w-[180px] md:flex-none">
-            <select
-              value={progressFilter}
-              onChange={(event) => setProgressFilter(event.target.value)}
-              className="h-[48px] w-full appearance-none rounded-lg border border-[#d1d5db] bg-[#e5e7eb] pl-5 pr-10 text-base font-semibold text-[#6b7280] outline-none dark:border-[#34493a] dark:bg-[#24352a] dark:text-[#d1d5db]"
-            >
-              <option value="all">All Progress</option>
-              <option value="progress">In Progress</option>
-              <option value="completed">Completed</option>
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#1f2937] dark:text-[#d1d5db]" />
-          </label>
+          <Select value={progressFilter} onValueChange={setProgressFilter}>
+            <SelectTrigger className="h-[48px] flex-1 rounded-lg border-[#d1d5db] bg-[#e5e7eb] px-5 text-base font-semibold text-[#6b7280] shadow-none md:w-[180px] md:flex-none dark:border-[#34493a] dark:bg-[#24352a] dark:text-[#d1d5db]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="rounded-xl border-[#cbd5df] bg-white p-1.5 shadow-[0_16px_40px_rgba(15,23,42,0.18)] dark:border-[#34493a] dark:bg-[#17251d]">
+              {[
+                ["all", "All Progress"],
+                ["progress", "In Progress"],
+                ["completed", "Completed"],
+              ].map(([value, label]) => (
+                <SelectItem
+                  key={value}
+                  value={value}
+                  className="rounded-lg py-2.5 focus:bg-[#dcfce7] focus:text-[#166534] dark:focus:bg-[#263d2d] dark:focus:text-[#86efac]"
+                >
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </section>
 

@@ -83,8 +83,8 @@ export function EditableProfileField({
             </button>
           </>
         ) : (
-          <button type="button" onClick={() => { setDraft(value); setError(null); setEditing(true); }} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
-            <Pencil className="h-3.5 w-3.5" /> Edit {label.toLowerCase()}
+          <button type="button" aria-label={`Edit ${label}`} onClick={() => { setDraft(value); setError(null); setEditing(true); }} className="inline-flex items-center gap-1.5 rounded-lg border border-[#dfe5e1] px-2.5 py-1.5 text-xs font-semibold text-[#166534] transition hover:bg-emerald-50 dark:border-[#34493a] dark:text-emerald-300 dark:hover:bg-[#17251d]">
+            <Pencil className="h-3.5 w-3.5" /> Edit
           </button>
         )}
       </div>

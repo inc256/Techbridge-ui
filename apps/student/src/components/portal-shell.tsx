@@ -752,12 +752,12 @@ export function PortalShell({
               isStudentDashboard
                 ? "student-dashboard-main"
                 : isStudentCourseDetails
-                  ? "mx-auto min-h-[calc(100vh-4rem)] max-w-[1400px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 student-course-details-main"
+                  ? "mx-auto min-h-[calc(100vh-4rem)] max-w-[1600px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 2xl:max-w-[1800px] 2xl:px-12 student-course-details-main"
                   : isStudentForum
                     ? "student-forum-main"
                     : isStudyPage
                       ? "student-study-main-shell"
-                      : "mx-auto min-h-[calc(100vh-4rem)] max-w-[1400px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8"
+                      : "mx-auto min-h-[calc(100vh-4rem)] max-w-[1600px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 2xl:max-w-[1800px] 2xl:px-12"
             } ${
               accent === "student" && !isStudentForum ? "student-mobile-main" : ""
             } ${isStudentExplore ? "student-explore-main" : ""} ${isStudentAssignments ? "student-assignments-main" : ""} ${isStudentAchievements ? "student-achievements-main" : ""}`}

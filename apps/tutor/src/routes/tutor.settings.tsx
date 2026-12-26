@@ -117,14 +117,11 @@ function TutorSettings() {
   }
 
   return (
-    <div className="professional-settings -mx-3 -mt-4 min-h-[calc(100vh-4rem)] bg-white pb-8 dark:bg-background sm:-mx-6 sm:-mt-6 lg:-mx-8 lg:-mt-8">
-      <div
-        className="absolute left-0 right-0 top-0 h-[200px] bg-[#166534] dark:bg-[#111b16] sm:h-[220px]"
-        aria-hidden="true"
-      />
-      <main className="relative mx-auto flex max-w-[1100px] flex-col gap-5 px-4 pb-8 pt-20 sm:px-5 sm:pt-[100px]">
-        <section className="relative flex min-h-[120px] flex-col items-center rounded-2xl border border-gray-200 bg-card px-5 pb-5 pt-[60px] text-center shadow-sm sm:flex-row sm:items-center sm:justify-between sm:gap-5 sm:px-7 sm:py-5 sm:pl-40 sm:text-left">
-          <div className="absolute left-1/2 top-[-60px] grid h-[120px] w-[120px] -translate-x-1/2 place-items-center overflow-hidden rounded-full border-[5px] border-card bg-gradient-to-br from-amber-200 via-orange-100 to-emerald-100 text-3xl font-bold text-[#166534] shadow-md sm:left-[30px] sm:top-[-50px] sm:h-[140px] sm:w-[140px] sm:translate-x-0 sm:text-4xl">
+    <div className="professional-settings mx-auto min-h-[calc(100vh-4rem)] w-full max-w-[1180px] space-y-6 px-1 pb-24 sm:px-2 lg:pb-8">
+      <main className="relative flex flex-col gap-5">
+        <section className="overflow-hidden rounded-[20px] border border-[#dfe5e1] bg-card dark:border-[#293b30]">
+          <div className="relative flex flex-col items-center gap-5 p-5 text-center sm:flex-row sm:px-7 sm:text-left">
+          <div className="relative grid h-[112px] w-[112px] shrink-0 place-items-center overflow-hidden rounded-full border-4 border-white bg-gradient-to-br from-amber-100 to-emerald-100 text-3xl font-bold text-[#166534] shadow-md dark:border-[#293b30]">
             {avatarUrl
               ? <img src={avatarUrl} alt={`${fullName} profile`} className="absolute inset-0 h-full w-full object-cover" />
               : `${profile.firstName[0] ?? ""}${profile.lastName[0] ?? ""}`}
@@ -145,24 +142,29 @@ function TutorSettings() {
               {profile.phone && <span>{profile.phone}</span>}
             </div>
           </div>
+          </div>
         </section>
 
         {emailNotice && <p role="status" className="rounded-lg border border-border bg-card p-3 text-sm text-muted-foreground">{emailNotice}</p>}
 
         <div className="grid items-start gap-5 min-[1200px]:grid-cols-[1.8fr_1fr]">
           <section
-            className="rounded-xl border border-gray-200 bg-card p-5 sm:p-6"
+            className="overflow-hidden rounded-[20px] border border-[#dfe5e1] bg-card dark:border-[#293b30]"
             aria-labelledby="personal-information-title"
           >
-            <h2
-              id="personal-information-title"
-              className="mb-5 border-b border-gray-200 pb-4 text-lg font-medium text-foreground dark:border-border"
-            >
-              Personal Information
-            </h2>
-            <div className="space-y-5">
-              <label className="flex flex-col gap-2">
-                <span className="text-[13px] font-medium uppercase tracking-wide text-muted-foreground">Profile photo</span>
+            <div className="border-b border-[#edf0ed] px-5 py-5 dark:border-[#293b30] sm:px-6">
+              <h2 id="personal-information-title" className="text-lg font-semibold text-[#17201a] dark:text-white">
+                Personal information
+              </h2>
+              <p className="mt-1 text-sm text-[#66736b] dark:text-[#a6b8aa]">
+                Update the details shown on your tutor profile.
+              </p>
+            </div>
+            <div className="space-y-6 p-5 sm:p-6">
+              <div className="rounded-2xl border border-[#edf0ed] bg-[#fafcfb] p-4 dark:border-[#293b30] dark:bg-[#17251d]">
+                <label className="flex flex-col gap-2">
+                  <span className="text-sm font-semibold text-[#344239] dark:text-[#d1d5db]">Profile photo</span>
+                  <span className="text-xs text-[#66736b] dark:text-[#a6b8aa]">JPG or PNG. Choose a clear, professional image.</span>
                 <input
                   type="file"
                   accept="image/*"
@@ -173,22 +175,21 @@ function TutorSettings() {
                     input.value = "";
                     if (file) void handleAvatarUpload(file);
                   }}
-                  className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm text-gray-600 file:mr-3 file:rounded-md file:border-0 file:bg-emerald-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-emerald-800 dark:border-border dark:bg-background dark:text-foreground"
+                  className="mt-1 w-full rounded-xl border border-[#dfe5e1] bg-white px-3 py-2.5 text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-emerald-800 dark:border-[#34493a] dark:bg-[#111b16] dark:text-foreground"
                 />
-              </label>
+                </label>
+              </div>
               {avatarUploading && <p role="status" className="text-sm text-muted-foreground">Uploading profile photo...</p>}
               {avatarError && <p role="alert" className="text-sm text-destructive">{avatarError}</p>}
               {avatarMessage && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{avatarMessage}</p>}
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-x-5 gap-y-6 sm:grid-cols-2">
                 <EditableProfileField label="First Name" value={profile.firstName} onSave={(value) => saveField("first_name", value, "firstName")} />
                 <EditableProfileField label="Second Name" value={profile.lastName} onSave={(value) => saveField("second_name", value, "lastName")} />
-              </div>
-              <EditableProfileField label="Email" type="email" value={profile.email} onSave={(value) => saveField("email", value, "email")} />
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                <EditableProfileField label="Email" type="email" value={profile.email} onSave={(value) => saveField("email", value, "email")} />
                 <EditableProfileField label="Phone" type="tel" value={profile.phone} onSave={(value) => saveField("phone", value, "phone")} />
                 <EditableProfileField label="Date of Birth" type="date" value={profile.dateOfBirth} onSave={(value) => saveField("date_of_birth", value, "dateOfBirth")} />
+                <EditableProfileField label="Country" type="country" value={profile.country} onSave={(value) => saveField("country", value, "country")} />
               </div>
-              <EditableProfileField label="Country" type="country" value={profile.country} onSave={(value) => saveField("country", value, "country")} />
             </div>
           </section>
 

@@ -10,6 +10,12 @@ import {
   getConfirmationRedirectUrl,
   resendSignupConfirmation,
 } from "../../../supabase-email-confirmation";
+import {
+  auditAuthEvent,
+  AuthTimeoutError,
+  fetchWithTimeout,
+  redirectToPortalAuth,
+} from "../../../auth-resilience";
 
 // api.ts - Admin portal API client (enhanced, auth-safe version)
 
@@ -442,12 +448,7 @@ export function getStoredSession() {
 
 export function clearStoredSession() {
   writeSession(null);
-  if (
-    typeof window !== "undefined" &&
-    !window.location.pathname.replace(/\/$/, "").endsWith("/admin")
-  ) {
-    window.location.assign("/admin");
-  }
+  redirectToPortalAuth("admin");
 }
 
 export function isAccessTokenExpired(token: string | undefined) {
@@ -563,25 +564,46 @@ async function refreshTokenInternal(): Promise<boolean> {
   const session = readSession();
   if (!session?.refresh) return false;
 
+  const startedAt = performance.now();
+  auditAuthEvent("admin", "refresh_start", 0);
   try {
     const { url, anonKey } = getSupabaseConfig();
-    const refreshResponse = await fetch(`${url}/auth/v1/token?grant_type=refresh_token`, {
-      method: "POST",
-      headers: {
-        apikey: anonKey,
-        "Content-Type": "application/json",
+    const refreshResponse = await fetchWithTimeout(
+      `${url}/auth/v1/token?grant_type=refresh_token`,
+      {
+        method: "POST",
+        headers: {
+          apikey: anonKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ refresh_token: session.refresh }),
       },
-      body: JSON.stringify({ refresh_token: session.refresh }),
-    });
+    );
 
-    if (!refreshResponse.ok) return false;
+    if (!refreshResponse.ok) {
+      auditAuthEvent(
+        "admin",
+        "refresh_failure",
+        Math.round(performance.now() - startedAt),
+        refreshResponse.status,
+      );
+      return false;
+    }
     const data = (await refreshResponse.json()) as SupabaseAuthSession;
     if (data?.access_token) {
       writeSession(normalizeSession(data));
+      auditAuthEvent("admin", "refresh_success", Math.round(performance.now() - startedAt));
       return true;
     }
+    auditAuthEvent("admin", "refresh_failure", Math.round(performance.now() - startedAt));
     return false;
-  } catch {
+  } catch (error) {
+    if (error instanceof AuthTimeoutError) {
+      auditAuthEvent("admin", "refresh_timeout", Math.round(performance.now() - startedAt));
+      clearStoredSession();
+    } else {
+      auditAuthEvent("admin", "refresh_failure", Math.round(performance.now() - startedAt));
+    }
     return false;
   }
 }

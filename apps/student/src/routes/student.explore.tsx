@@ -24,6 +24,13 @@ import {
   type Course,
   type CourseCategory,
 } from "@/lib/api";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 export const Route = createFileRoute("/student/explore")({
   component: Explore,
@@ -363,37 +370,45 @@ function Explore() {
           <div id="course-category-filters" className="mt-3 grid gap-3 sm:mt-4 sm:grid-cols-2">
             <label className="text-xs font-medium text-muted-foreground">
               Main category
-              <select
+              <Select
                 value={cat}
-                onChange={(event) => {
-                  setCat(event.target.value);
+                onValueChange={(value) => {
+                  setCat(value);
                   setSubcategory("");
                 }}
-                className="mt-1.5 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
               >
-                <option value="All">All categories</option>
-                {mainCategories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="mt-1.5 h-11 rounded-xl border-border bg-background px-3 text-sm text-foreground shadow-none">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="max-h-[320px]">
+                  <SelectItem value="All">All categories</SelectItem>
+                  {mainCategories.map((category) => (
+                    <SelectItem key={category.id} value={category.id}>
+                      {category.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             <label className="text-xs font-medium text-muted-foreground">
               Subcategory
-              <select
-                value={subcategory}
-                onChange={(event) => setSubcategory(event.target.value)}
+              <Select
+                value={subcategory || "all"}
+                onValueChange={(value) => setSubcategory(value === "all" ? "" : value)}
                 disabled={cat === "All"}
-                className="mt-1.5 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground disabled:cursor-not-allowed disabled:opacity-50 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
               >
-                <option value="">All subcategories</option>
-                {subcategories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="mt-1.5 h-11 rounded-xl border-border bg-background px-3 text-sm text-foreground shadow-none disabled:cursor-not-allowed disabled:opacity-50">
+                  <SelectValue placeholder="All subcategories" />
+                </SelectTrigger>
+                <SelectContent className="max-h-[320px]">
+                  <SelectItem value="all">All subcategories</SelectItem>
+                  {subcategories.map((category) => (
+                    <SelectItem key={category.id} value={category.id}>
+                      {category.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
           </div>
         )}

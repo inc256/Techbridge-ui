@@ -10,7 +10,7 @@ function getFallbackErrorMessage(status: number, fallback?: string): string {
   if (status === 413) return "This file is too large. Choose a smaller file and try again.";
   if (status === 429) return "Too many requests. Please wait a moment and try again.";
   if (status >= 500) {
-    return "We're having trouble completing your request right now. Please try again shortly.";
+    return "Please try again.";
   }
   if (status >= 400) {
     return "We couldn't complete that action. Please check the information and try again.";
