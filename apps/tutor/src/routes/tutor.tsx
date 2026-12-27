@@ -21,6 +21,7 @@ const NAV_SECTIONS = [
     dividerAfter: true,
     items: [
       { label: "Dashboard", to: "/tutor/dashboard", icon: <LayoutDashboard className="h-4 w-4" /> },
+      { label: "Courses", to: "/tutor/courses", icon: <BookOpen className="h-4 w-4" /> },
       { label: "My Learning", to: "/tutor/learning", icon: <BookOpen className="h-4 w-4" /> },
     ],
   },

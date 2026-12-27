@@ -58,14 +58,16 @@ function MetricCard({
   label,
   value,
   detail,
+  to,
 }: {
   icon: typeof Users;
   label: string;
   value: string;
   detail?: string;
+  to?: "/admin/students" | "/admin/courses" | "/admin/enrollments" | "/admin/certificates" | "/admin/lessons" | "/admin/quizzes" | "/admin/reports";
 }) {
-  return (
-    <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+  const content = (
+    <>
       <div className="flex items-start justify-between gap-3">
         <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
           <Icon className="h-5 w-5" aria-hidden="true" />
@@ -76,7 +78,18 @@ function MetricCard({
         </div>
       </div>
       {detail && <p className="mt-4 text-xs text-muted-foreground">{detail}</p>}
-    </div>
+    </>
+  );
+
+  const className =
+    "block rounded-2xl border border-border bg-card p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md";
+
+  return to ? (
+    <Link to={to} className={className}>
+      {content}
+    </Link>
+  ) : (
+    <div className={className}>{content}</div>
   );
 }
 
@@ -203,23 +216,27 @@ export function AdminDashboard() {
           label="Total users"
           value={formatNumber(statistics.users.total)}
           detail={`${formatNumber(statistics.users.students)} students · ${formatNumber(statistics.users.tutors)} tutors · ${formatNumber(statistics.users.admins)} admins`}
+          to="/admin/students"
         />
         <MetricCard
           icon={BookOpen}
           label="Courses"
           value={formatNumber(statistics.courses.total)}
           detail={`${formatNumber(statistics.courses.published)} published · ${formatNumber(statistics.courses.draft)} drafts · ${formatNumber(statistics.courses.cancelled)} cancelled`}
+          to="/admin/courses"
         />
         <MetricCard
           icon={Activity}
           label="Active enrollments"
           value={formatNumber(statistics.enrollments.active)}
           detail={`${formatNumber(statistics.enrollments.completed)} completed of ${formatNumber(statistics.enrollments.total)} total`}
+          to="/admin/enrollments"
         />
         <MetricCard
           icon={Award}
           label="Certificates issued"
           value={formatNumber(statistics.certificates_issued)}
+          to="/admin/certificates"
         />
       </section>
 
@@ -231,19 +248,22 @@ export function AdminDashboard() {
           icon={GraduationCap}
           label="Lessons completed"
           value={formatNumber(statistics.lessons_completed)}
+          to="/admin/lessons"
         />
         <MetricCard
           icon={Activity}
           label="Quiz pass rate"
           value={`${statistics.quiz_pass_rate_percent}%`}
           detail={`${formatNumber(statistics.quizzes_passed)} passed · ${formatNumber(statistics.quiz_attempts)} attempts`}
+          to="/admin/quizzes"
         />
-        <MetricCard icon={Zap} label="XP awarded" value={formatNumber(statistics.xp_awarded)} />
+        <MetricCard icon={Zap} label="XP awarded" value={formatNumber(statistics.xp_awarded)} to="/admin/reports" />
         <MetricCard
           icon={Star}
           label="Course ratings"
           value={`${statistics.course_ratings.average.toFixed(2)} / 5`}
           detail={`${formatNumber(statistics.course_ratings.total)} ratings`}
+          to="/admin/courses"
         />
       </section>
 

@@ -131,21 +131,25 @@ export function TutorDashboard() {
       value: String(publishedCourses.length),
       label: "Published Courses",
       icon: BookOpen,
+      to: "/tutor/courses",
     },
     {
       value: courseMetrics.length ? String(enrollmentCount) : "—",
       label: "Course Enrollments",
       icon: Users,
+      to: "/tutor/students",
     },
     {
       value: averageProgress === null ? "—" : `${averageProgress}%`,
       label: "Average Progress",
       icon: TrendingUp,
+      to: "/tutor/analytics",
     },
     {
       value: courseMetrics.length ? String(completedCount) : "—",
       label: "Completed Enrollments",
       icon: CircleCheck,
+      to: "/tutor/students",
     },
   ];
 
@@ -209,10 +213,11 @@ export function TutorDashboard() {
         aria-label="Teaching overview"
         className="mb-6 grid grid-cols-2 gap-3 sm:mb-10 sm:grid-cols-4 sm:gap-5"
       >
-        {stats.map(({ value, label, icon: Icon }) => (
-          <article
+        {stats.map(({ value, label, icon: Icon, to }) => (
+          <Link
             key={label}
-            className="flex min-h-[112px] flex-col justify-between rounded-xl border border-[#e5e7eb] bg-white p-4 shadow-sm dark:border-[#293b30] dark:bg-[#111b16]"
+            to={to}
+            className="group flex min-h-[112px] flex-col justify-between rounded-xl border border-[#e5e7eb] bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-primary/40 hover:bg-primary/[0.03] dark:border-[#293b30] dark:bg-[#111b16]"
           >
             <div className="flex items-start justify-between gap-2">
               <div className="text-[2rem] font-semibold leading-none tracking-[-1px] text-[#111827] dark:text-white">
@@ -223,7 +228,7 @@ export function TutorDashboard() {
             <p className="mt-2 text-xs font-semibold text-[#6b7280] dark:text-[#a6b8aa] sm:text-[0.95rem] sm:font-medium">
               {label}
             </p>
-          </article>
+          </Link>
         ))}
       </section>
 

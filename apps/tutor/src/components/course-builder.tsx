@@ -1,4 +1,12 @@
-import { Check, ChevronRight, GripVertical, Plus, Trash2 } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  GripVertical,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   createCourse,
@@ -11,6 +19,7 @@ import {
   patchCourse,
   resolveTutorMedia,
   uploadCourseThumbnail,
+  uploadPptPresentation,
   updateTutorLesson,
   updateTutorModule,
   type CourseCategory,
@@ -18,6 +27,8 @@ import {
   type WeeklyPlanWeek,
 } from "../lib/api";
 import { TutorPageSkeleton } from "./tutor-page-skeleton";
+import { RichTextEditor } from "./rich-text-editor";
+import { PptEditor } from "./ppt-editor";
 import {
   certificateStyles,
   normalizeCertificateTemplate,
@@ -37,6 +48,7 @@ export type CourseBuilderApi = {
   patchCourse: typeof patchCourse;
   resolveTutorMedia: typeof resolveTutorMedia;
   uploadCourseThumbnail: typeof uploadCourseThumbnail;
+  uploadPptPresentation: typeof uploadPptPresentation;
   updateTutorLesson: typeof updateTutorLesson;
   updateTutorModule: typeof updateTutorModule;
 };
@@ -59,7 +71,7 @@ type CourseBuilderModuleRecord = {
 
 const steps = ["Details", "Outcomes & Requirements", "Curriculum", "Weekly Plan", "Preview"];
 const courseLevels = ["General", "Fundamental", "Intermediate", "Advanced"] as const;
-const courseStatuses = ["Draft", "Published", "Cancelled"] as const;
+const courseStatuses = ["Draft", "Pending Approval", "Published", "Cancelled"] as const;
 const courseCurrencies = [
   { code: "UGX", label: "UGX - Ugandan shilling" },
   // { code: "USD", label: "USD - US dollar" },
@@ -219,12 +231,21 @@ function StringListEditor({
   onChange: (items: string[]) => void;
 }) {
   const [newItem, setNewItem] = useState("");
+  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
 
   function addItem() {
     const item = newItem.trim();
     if (!item) return;
     onChange([...items, item]);
     setNewItem("");
+  }
+
+  function moveItem(fromIndex: number, toIndex: number) {
+    if (toIndex < 0 || toIndex >= items.length || fromIndex === toIndex) return;
+    const nextItems = [...items];
+    const [movedItem] = nextItems.splice(fromIndex, 1);
+    nextItems.splice(toIndex, 0, movedItem);
+    onChange(nextItems);
   }
 
   return (
@@ -237,9 +258,31 @@ function StringListEditor({
         <ol className="space-y-2">
           {items.map((item, index) => (
             <li
-              key={`${index}-${item}`}
-              className="flex items-center gap-3 rounded-lg border border-[#e5e7eb] p-3 dark:border-[#293b30]"
+              key={index}
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={(event) => {
+                event.preventDefault();
+                if (draggedIndex !== null) moveItem(draggedIndex, index);
+                setDraggedIndex(null);
+              }}
+              className={`flex items-center gap-2 rounded-lg border border-[#e5e7eb] p-3 transition dark:border-[#293b30] ${
+                draggedIndex === index ? "border-[#00c17a] bg-[#f0fdf4] dark:bg-[#17251d]" : ""
+              }`}
             >
+              <button
+                type="button"
+                draggable
+                aria-label={`Drag ${itemLabel.toLowerCase()} ${index + 1} to reorder`}
+                title="Drag to reorder"
+                onDragStart={(event) => {
+                  setDraggedIndex(index);
+                  event.dataTransfer.effectAllowed = "move";
+                }}
+                onDragEnd={() => setDraggedIndex(null)}
+                className="shrink-0 cursor-grab touch-none text-[#9ca3af] active:cursor-grabbing"
+              >
+                <GripVertical className="h-4 w-4" />
+              </button>
               <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-[#e6f7f0] text-xs font-semibold text-[#059669]">
                 {index + 1}
               </span>
@@ -255,6 +298,28 @@ function StringListEditor({
                 }
                 className="min-w-0 flex-1 border-0 bg-transparent text-sm text-[#1f2937] outline-none dark:text-white"
               />
+              <div className="flex shrink-0 items-center">
+                <button
+                  type="button"
+                  aria-label={`Move ${itemLabel.toLowerCase()} ${index + 1} up`}
+                  title="Move up"
+                  disabled={index === 0}
+                  onClick={() => moveItem(index, index - 1)}
+                  className="rounded p-1 text-[#9ca3af] hover:bg-[#f3f4f6] hover:text-[#059669] disabled:cursor-not-allowed disabled:opacity-30 dark:hover:bg-[#293b30]"
+                >
+                  <ChevronUp className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Move ${itemLabel.toLowerCase()} ${index + 1} down`}
+                  title="Move down"
+                  disabled={index === items.length - 1}
+                  onClick={() => moveItem(index, index + 1)}
+                  className="rounded p-1 text-[#9ca3af] hover:bg-[#f3f4f6] hover:text-[#059669] disabled:cursor-not-allowed disabled:opacity-30 dark:hover:bg-[#293b30]"
+                >
+                  <ChevronDown className="h-4 w-4" />
+                </button>
+              </div>
               <button
                 type="button"
                 aria-label={`Remove ${itemLabel.toLowerCase()} ${index + 1}`}
@@ -301,13 +366,17 @@ export function CourseBuilder({
   courseId,
   api,
   onComplete,
+  isAdmin = false,
 }: {
   courseId?: string;
   api: CourseBuilderApi;
   onComplete?: () => void;
+  isAdmin?: boolean;
 }) {
   const [step, setStep] = useState(0);
-  const [course, setCourse] = useState(emptyCourse);
+  const [course, setCourse] = useState(() =>
+    isAdmin ? { ...emptyCourse, status: "Published" as const } : emptyCourse,
+  );
   const [editingId, setEditingId] = useState(courseId);
   const [loadingCourse, setLoadingCourse] = useState(Boolean(courseId));
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -316,6 +385,8 @@ export function CourseBuilder({
   const [saving, setSaving] = useState(false);
   const [thumbnailUploading, setThumbnailUploading] = useState(false);
   const [thumbnailUploadError, setThumbnailUploadError] = useState<string | null>(null);
+  const [pptEditorTarget, setPptEditorTarget] = useState<{ moduleIndex: number; lessonIndex: number } | null>(null);
+  const [pptUploadError, setPptUploadError] = useState<string | null>(null);
   const originalModulesRef = useRef<CurriculumModule[]>([]);
   const originalCourseDetailsRef = useRef<string | null>(null);
   const originalOutcomesRequirementsRef = useRef<string | null>(null);
@@ -324,6 +395,8 @@ export function CourseBuilder({
   const [categories, setCategories] = useState<CourseCategory[]>([]);
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [modules, setModules] = useState<CurriculumModule[]>([]);
+  const [draggedModuleIndex, setDraggedModuleIndex] = useState<number | null>(null);
+  const [draggedLesson, setDraggedLesson] = useState<{ moduleIndex: number; lessonIndex: number } | null>(null);
   const [newWeeklyTaskTitles, setNewWeeklyTaskTitles] = useState<Record<number, string>>({});
   const [newWeeklySelections, setNewWeeklySelections] = useState<
     Record<number, { moduleId: string; lessonId: string }>
@@ -412,6 +485,30 @@ export function CourseBuilder({
   const updateModules = (updater: (current: CurriculumModule[]) => CurriculumModule[]) => {
     setModules(updater);
     setSaveMessage(null);
+  };
+
+  const moveModule = (fromIndex: number, toIndex: number) => {
+    updateModules((current) => {
+      if (toIndex < 0 || toIndex >= current.length || fromIndex === toIndex) return current;
+      const next = [...current];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return next;
+    });
+  };
+
+  const moveLesson = (moduleIndex: number, fromIndex: number, toIndex: number) => {
+    updateModules((current) =>
+      current.map((module, index) => {
+        if (index !== moduleIndex || toIndex < 0 || toIndex >= module.lessons.length || fromIndex === toIndex) {
+          return module;
+        }
+        const lessons = [...module.lessons];
+        const [moved] = lessons.splice(fromIndex, 1);
+        lessons.splice(toIndex, 0, moved);
+        return { ...module, lessons };
+      }),
+    );
   };
 
   useEffect(() => {
@@ -534,6 +631,30 @@ export function CourseBuilder({
       );
     }
 
+    const persistedModules = modules.filter(
+      (module): module is CurriculumModule & { id: string } =>
+        typeof module.id === "string" && Boolean(module.id),
+    );
+    const originalPersistedModuleIds = originalModulesRef.current
+      .filter((module) => modules.some((current) => current.id === module.id))
+      .map((module) => module.id)
+      .filter((id): id is string => Boolean(id));
+    const currentPersistedModuleIds = persistedModules.map((module) => module.id);
+    const newModuleBeforePersisted = modules.some(
+      (module, index) =>
+        !module.id && modules.slice(index + 1).some((nextModule) => Boolean(nextModule.id)),
+    );
+    const modulesNeedPositionStaging =
+      newModuleBeforePersisted ||
+      JSON.stringify(currentPersistedModuleIds) !== JSON.stringify(originalPersistedModuleIds);
+    if (modulesNeedPositionStaging) {
+      for (const [temporaryIndex, module] of persistedModules.entries()) {
+        await api.updateTutorModule(module.id, {
+          position: 1_000_000 + temporaryIndex,
+        });
+      }
+    }
+
     const savedModules: CurriculumModule[] = [];
     for (const [moduleIndex, currentModule] of modules.entries()) {
       const modulePayload = {
@@ -560,7 +681,7 @@ export function CourseBuilder({
       const originalModule = originalModulesRef.current.find((module) => module.id === moduleId);
       for (const originalLesson of originalModule?.lessons ?? []) {
         if (
-          currentModule.lessons.some((lesson) => lesson.id === originalLesson.id) ||
+          modules.some((module) => module.lessons.some((lesson) => lesson.id === originalLesson.id)) ||
           !originalLesson.id
         )
           continue;
@@ -576,6 +697,28 @@ export function CourseBuilder({
       }
 
       const savedLessons: CurriculumLesson[] = [];
+      const persistedLessons = currentModule.lessons.filter(
+        (lesson) => typeof lesson.id === "string" && lesson.id,
+      );
+      const currentPersistedLessonIds = persistedLessons.map((lesson) => lesson.id);
+      const originalPersistedLessonIds = (originalModule?.lessons ?? [])
+        .filter((lesson) => currentPersistedLessonIds.includes(lesson.id))
+        .map((lesson) => lesson.id);
+      const newLessonBeforePersisted = currentModule.lessons.some(
+        (lesson, index) =>
+          !lesson.id && currentModule.lessons.slice(index + 1).some((nextLesson) => Boolean(nextLesson.id)),
+      );
+      const lessonsNeedPositionStaging =
+        newLessonBeforePersisted ||
+        JSON.stringify(currentPersistedLessonIds) !== JSON.stringify(originalPersistedLessonIds);
+      if (lessonsNeedPositionStaging) {
+        for (const [temporaryIndex, lesson] of persistedLessons.entries()) {
+          if (!lesson.id) continue;
+          await api.updateTutorLesson(lesson.id, {
+            position: 1_000_000 + temporaryIndex,
+          });
+        }
+      }
       for (const [lessonIndex, currentLesson] of currentModule.lessons.entries()) {
         const lessonPayload = {
           title: currentLesson.title.trim(),
@@ -758,8 +901,18 @@ export function CourseBuilder({
           courseStatuses.find((value) => value === savedCourse?.status) ?? course.status;
         setCourse((current) => ({ ...current, status }));
         originalStatusRef.current = status;
+        setSaveMessage(
+          status === "Pending Approval"
+            ? "Submitted for admin approval. Students cannot access it until it is approved."
+            : "Status saved.",
+        );
+      } else {
+        setSaveMessage(
+          course.status === "Pending Approval"
+            ? "This course is waiting for admin approval."
+            : "Status saved.",
+        );
       }
-      setSaveMessage("Status saved.");
       onComplete?.();
     } catch (cause) {
       console.error("Could not save course status:", cause);
@@ -1136,10 +1289,6 @@ export function CourseBuilder({
 
               {step === 2 && (
                 <div className="mt-6 space-y-3">
-                  <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs leading-5 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
-                    For videos, audio, or files, upload them to Supabase Storage first, then paste
-                    the link here.
-                  </p>
                   {modules.length === 0 && (
                     <p className="rounded-lg border border-dashed border-[#e5e7eb] px-4 py-6 text-center text-sm text-[#6b7280] dark:border-[#293b30] dark:text-[#a6b8aa]">
                       This course has no modules yet.
@@ -1148,14 +1297,41 @@ export function CourseBuilder({
                   {modules.map((module, moduleIndex) => (
                     <div
                       key={module.clientId}
-                      className="overflow-hidden rounded-xl border border-[#e5e7eb] dark:border-[#293b30]"
+                      onDragOver={(event) => {
+                        if (draggedModuleIndex !== null) event.preventDefault();
+                      }}
+                      onDrop={(event) => {
+                        event.preventDefault();
+                        if (draggedModuleIndex !== null) moveModule(draggedModuleIndex, moduleIndex);
+                        setDraggedModuleIndex(null);
+                      }}
+                      className={`overflow-hidden rounded-xl border transition dark:border-[#293b30] ${
+                        draggedModuleIndex === moduleIndex
+                          ? "border-[#00c17a] bg-[#f0fdf4] dark:bg-[#17251d]"
+                          : "border-[#e5e7eb]"
+                      }`}
                     >
                       <div
                         className={`flex items-center gap-3 px-4 py-3 ${
                           module.open ? "border-b border-[#e5e7eb] dark:border-[#293b30]" : ""
                         } hover:bg-[#f9fafb] dark:hover:bg-[#17251d]`}
                       >
-                        <GripVertical className="h-4 w-4 shrink-0 text-[#9ca3af]" />
+                        <button
+                          type="button"
+                          draggable
+                          aria-label={`Drag module ${moduleIndex + 1} to reorder`}
+                          title="Drag to reorder modules"
+                          onDragStart={(event) => {
+                            event.stopPropagation();
+                            setDraggedModuleIndex(moduleIndex);
+                            event.dataTransfer.effectAllowed = "move";
+                          }}
+                          onDragEnd={() => setDraggedModuleIndex(null)}
+                          onClick={(event) => event.stopPropagation()}
+                          className="shrink-0 cursor-grab touch-none text-[#9ca3af] active:cursor-grabbing"
+                        >
+                          <GripVertical className="h-4 w-4" />
+                        </button>
                         <button
                           type="button"
                           aria-label={`${module.open ? "Collapse" : "Expand"} module ${moduleIndex + 1}`}
@@ -1195,6 +1371,24 @@ export function CourseBuilder({
                         </span>
                         <button
                           type="button"
+                          disabled={moduleIndex === 0}
+                          aria-label={`Move module ${moduleIndex + 1} up`}
+                          onClick={() => moveModule(moduleIndex, moduleIndex - 1)}
+                          className="rounded p-1 text-[#9ca3af] hover:bg-[#e5e7eb] disabled:opacity-30 dark:hover:bg-[#293b30]"
+                        >
+                          <ChevronUp className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={moduleIndex === modules.length - 1}
+                          aria-label={`Move module ${moduleIndex + 1} down`}
+                          onClick={() => moveModule(moduleIndex, moduleIndex + 1)}
+                          className="rounded p-1 text-[#9ca3af] hover:bg-[#e5e7eb] disabled:opacity-30 dark:hover:bg-[#293b30]"
+                        >
+                          <ChevronDown className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
                           aria-label={`Remove module ${moduleIndex + 1}`}
                           onClick={() =>
                             updateModules((items) =>
@@ -1226,7 +1420,22 @@ export function CourseBuilder({
                           {module.lessons.map((lesson, lessonIndex) => (
                             <div
                               key={lesson.clientId}
-                              className="overflow-hidden rounded-lg bg-[#f9fafb] dark:bg-[#17251d]"
+                              onDragOver={(event) => {
+                                if (draggedLesson?.moduleIndex === moduleIndex) event.preventDefault();
+                              }}
+                              onDrop={(event) => {
+                                if (draggedLesson?.moduleIndex !== moduleIndex) return;
+                                event.preventDefault();
+                                event.stopPropagation();
+                                moveLesson(moduleIndex, draggedLesson.lessonIndex, lessonIndex);
+                                setDraggedLesson(null);
+                              }}
+                              className={`overflow-hidden rounded-lg transition dark:bg-[#17251d] ${
+                                draggedLesson?.moduleIndex === moduleIndex &&
+                                draggedLesson.lessonIndex === lessonIndex
+                                  ? "bg-[#e6f7f0] dark:bg-[#1e3328]"
+                                  : "bg-[#f9fafb]"
+                              }`}
                             >
                               <div
                                 className={`flex items-center gap-2 px-3 py-2 ${
@@ -1235,6 +1444,22 @@ export function CourseBuilder({
                                     : ""
                                 }`}
                               >
+                                <button
+                                  type="button"
+                                  draggable
+                                  aria-label={`Drag lesson ${lessonIndex + 1} to reorder`}
+                                  title="Drag to reorder lessons"
+                                  onDragStart={(event) => {
+                                    event.stopPropagation();
+                                    setDraggedLesson({ moduleIndex, lessonIndex });
+                                    event.dataTransfer.effectAllowed = "move";
+                                  }}
+                                  onDragEnd={() => setDraggedLesson(null)}
+                                  onClick={(event) => event.stopPropagation()}
+                                  className="shrink-0 cursor-grab touch-none text-[#9ca3af] active:cursor-grabbing"
+                                >
+                                  <GripVertical className="h-4 w-4" />
+                                </button>
                                 <button
                                   type="button"
                                   aria-label={`${lesson.open ? "Collapse" : "Expand"} lesson ${lessonIndex + 1}`}
@@ -1290,6 +1515,44 @@ export function CourseBuilder({
                                 </span>
                                 <button
                                   type="button"
+                                  disabled={lessonIndex === 0}
+                                  aria-label={`Move lesson ${lessonIndex + 1} up`}
+                                  onClick={() =>
+                                    updateModules((items) =>
+                                      items.map((item, index) => {
+                                        if (index !== moduleIndex) return item;
+                                        const lessons = [...item.lessons];
+                                        [lessons[lessonIndex - 1], lessons[lessonIndex]] =
+                                          [lessons[lessonIndex], lessons[lessonIndex - 1]];
+                                        return { ...item, lessons };
+                                      }),
+                                    )
+                                  }
+                                  className="rounded p-1 text-[#9ca3af] hover:bg-[#e5e7eb] disabled:opacity-30 dark:hover:bg-[#293b30]"
+                                >
+                                  <ChevronUp className="h-4 w-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={lessonIndex === module.lessons.length - 1}
+                                  aria-label={`Move lesson ${lessonIndex + 1} down`}
+                                  onClick={() =>
+                                    updateModules((items) =>
+                                      items.map((item, index) => {
+                                        if (index !== moduleIndex) return item;
+                                        const lessons = [...item.lessons];
+                                        [lessons[lessonIndex], lessons[lessonIndex + 1]] =
+                                          [lessons[lessonIndex + 1], lessons[lessonIndex]];
+                                        return { ...item, lessons };
+                                      }),
+                                    )
+                                  }
+                                  className="rounded p-1 text-[#9ca3af] hover:bg-[#e5e7eb] disabled:opacity-30 dark:hover:bg-[#293b30]"
+                                >
+                                  <ChevronDown className="h-4 w-4" />
+                                </button>
+                                <button
+                                  type="button"
                                   aria-label={`Remove lesson ${lessonIndex + 1}`}
                                   onClick={() =>
                                     updateModules((items) =>
@@ -1312,63 +1575,9 @@ export function CourseBuilder({
                               </div>
                               {lesson.open && (
                                 <div className="space-y-2 px-3 pb-3 pt-2">
-                                  <div className="grid gap-2 sm:grid-cols-[1fr_2fr]">
-                                    <select
-                                      aria-label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} type`}
-                                      value={lesson.type}
-                                      onChange={(event) =>
-                                        updateModules((items) =>
-                                          items.map((item, index) =>
-                                            index === moduleIndex
-                                              ? {
-                                                  ...item,
-                                                  lessons: item.lessons.map((entry, entryIndex) =>
-                                                    entryIndex === lessonIndex
-                                                      ? {
-                                                          ...entry,
-                                                          type: event.target
-                                                            .value as CurriculumLesson["type"],
-                                                        }
-                                                      : entry,
-                                                  ),
-                                                }
-                                              : item,
-                                          ),
-                                        )
-                                      }
-                                      className="rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
-                                    >
-                                      {["Video", "Audio", "Text", "Pdf", "PPT"].map((type) => (
-                                        <option key={type}>{type}</option>
-                                      ))}
-                                    </select>
-                                    <input
-                                      aria-label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} content URL`}
-                                      type="url"
-                                      value={lesson.contentUrl}
-                                      onChange={(event) =>
-                                        updateModules((items) =>
-                                          items.map((item, index) =>
-                                            index === moduleIndex
-                                              ? {
-                                                  ...item,
-                                                  lessons: item.lessons.map((entry, entryIndex) =>
-                                                    entryIndex === lessonIndex
-                                                      ? { ...entry, contentUrl: event.target.value }
-                                                      : entry,
-                                                  ),
-                                                }
-                                              : item,
-                                          ),
-                                        )
-                                      }
-                                      placeholder="Link to lesson media (optional)"
-                                      className="min-w-0 rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
-                                    />
-                                  </div>
-                                  <textarea
-                                    aria-label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} notes`}
-                                    value={lesson.notesText}
+                                  <select
+                                    aria-label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} type`}
+                                    value={lesson.type}
                                     onChange={(event) =>
                                       updateModules((items) =>
                                         items.map((item, index) =>
@@ -1377,7 +1586,11 @@ export function CourseBuilder({
                                                 ...item,
                                                 lessons: item.lessons.map((entry, entryIndex) =>
                                                   entryIndex === lessonIndex
-                                                    ? { ...entry, notesText: event.target.value }
+                                                    ? {
+                                                        ...entry,
+                                                        type: event.target
+                                                          .value as CurriculumLesson["type"],
+                                                      }
                                                     : entry,
                                                 ),
                                               }
@@ -1385,10 +1598,94 @@ export function CourseBuilder({
                                         ),
                                       )
                                     }
-                                    rows={2}
-                                    placeholder="Lesson notes (optional)"
-                                    className="w-full resize-y rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
-                                  />
+                                    className="w-full rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+                                  >
+                                    {["Video", "Audio", "Text", "Pdf", "PPT"].map((type) => (
+                                      <option key={type}>{type}</option>
+                                    ))}
+                                  </select>
+                                  {lesson.type === "Text" ? (
+                                    <RichTextEditor
+                                      value={lesson.notesText}
+                                      label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} text content`}
+                                      onChange={(html) =>
+                                        updateModules((items) =>
+                                          items.map((item, index) =>
+                                            index === moduleIndex
+                                              ? {
+                                                  ...item,
+                                                  lessons: item.lessons.map((entry, entryIndex) =>
+                                                    entryIndex === lessonIndex
+                                                      ? { ...entry, notesText: html }
+                                                      : entry,
+                                                  ),
+                                                }
+                                              : item,
+                                          ),
+                                        )
+                                      }
+                                    />
+                                  ) : (
+                                    <div className="grid gap-2 sm:grid-cols-[1fr_2fr]">
+                                      {lesson.type === "PPT" && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setPptEditorTarget({ moduleIndex, lessonIndex })}
+                                          className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800 sm:col-span-2"
+                                        >
+                                          Create presentation
+                                        </button>
+                                      )}
+                                      <input
+                                        aria-label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} content URL`}
+                                        type="url"
+                                        value={lesson.contentUrl}
+                                        onChange={(event) =>
+                                          updateModules((items) =>
+                                            items.map((item, index) =>
+                                              index === moduleIndex
+                                                ? {
+                                                    ...item,
+                                                    lessons: item.lessons.map((entry, entryIndex) =>
+                                                      entryIndex === lessonIndex
+                                                        ? { ...entry, contentUrl: event.target.value }
+                                                        : entry,
+                                                    ),
+                                                  }
+                                                : item,
+                                            ),
+                                          )
+                                        }
+                                        placeholder="Link to lesson media (optional)"
+                                        className="min-w-0 rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm dark:border-[#293b30] dark:bg-[#111b16] dark:text-white sm:col-span-2"
+                                      />
+                                    </div>
+                                  )}
+                                  {lesson.type !== "Text" && (
+                                    <textarea
+                                      aria-label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} notes`}
+                                      value={lesson.notesText}
+                                      onChange={(event) =>
+                                        updateModules((items) =>
+                                          items.map((item, index) =>
+                                            index === moduleIndex
+                                              ? {
+                                                  ...item,
+                                                  lessons: item.lessons.map((entry, entryIndex) =>
+                                                    entryIndex === lessonIndex
+                                                      ? { ...entry, notesText: event.target.value }
+                                                      : entry,
+                                                  ),
+                                                }
+                                              : item,
+                                          ),
+                                        )
+                                      }
+                                      rows={2}
+                                      placeholder="Lesson notes (optional)"
+                                      className="w-full resize-y rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+                                    />
+                                  )}
                                 </div>
                               )}
                             </div>
@@ -1765,10 +2062,32 @@ export function CourseBuilder({
                         className="w-full rounded-lg border border-[#e5e7eb] bg-white px-4 py-3 text-[15px] text-[#1f2937] outline-none focus:border-[#00c17a] dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
                       >
                         {courseStatuses.map((status) => (
-                          <option key={status}>{status}</option>
+                          <option
+                            key={status}
+                            value={status}
+                            disabled={status === "Pending Approval" && !isAdmin}
+                          >
+                            {status === "Published" && !isAdmin
+                              ? "Submit for approval"
+                              : status === "Pending Approval" && isAdmin
+                                ? "Pending approval"
+                                : status}
+                          </option>
                         ))}
                       </select>
                     </label>
+                    {isAdmin && course.status === "Published" && (
+                      <p className="mt-2 max-w-xl text-sm text-emerald-700 dark:text-emerald-300">
+                        Admin-created courses can be published immediately and do not enter the
+                        tutor approval queue.
+                      </p>
+                    )}
+                    {course.status === "Pending Approval" && !isAdmin && (
+                      <p className="mt-2 max-w-xl text-sm text-amber-700 dark:text-amber-300">
+                        Your course is waiting for admin review. It will become visible to students
+                        after approval.
+                      </p>
+                    )}
                     <button
                       type="button"
                       onClick={() => void saveFinalStatus()}
@@ -1785,8 +2104,14 @@ export function CourseBuilder({
                         <>
                           <Check className="h-4 w-4" /> Saved
                         </>
+                      ) : isAdmin &&
+                        originalStatusRef.current === "Pending Approval" &&
+                        course.status === "Published" ? (
+                        "Approve and publish"
                       ) : (
-                        "Save status"
+                        course.status === "Published" && !isAdmin
+                          ? "Submit for approval"
+                          : "Save status"
                       )}
                     </button>
                   </div>
@@ -1863,6 +2188,40 @@ export function CourseBuilder({
           </div>
         </aside>
       </div>
+      <PptEditor
+        open={Boolean(pptEditorTarget)}
+        onClose={() => setPptEditorTarget(null)}
+        onSave={async (file) => {
+          if (!pptEditorTarget) return;
+          setPptUploadError(null);
+          try {
+            const url = await api.uploadPptPresentation(file);
+            const { moduleIndex, lessonIndex } = pptEditorTarget;
+            updateModules((items) =>
+              items.map((item, index) =>
+                index === moduleIndex
+                  ? {
+                      ...item,
+                      lessons: item.lessons.map((entry, entryIndex) =>
+                        entryIndex === lessonIndex ? { ...entry, contentUrl: url } : entry,
+                      ),
+                    }
+                  : item,
+              ),
+            );
+          } catch (cause) {
+            setPptUploadError(
+              cause instanceof Error ? cause.message : "Could not upload the presentation.",
+            );
+            throw cause;
+          }
+        }}
+      />
+      {pptUploadError && (
+        <p role="alert" className="fixed bottom-4 left-1/2 z-[110] -translate-x-1/2 rounded-lg bg-red-600 px-4 py-2 text-sm text-white shadow-xl">
+          {pptUploadError}
+        </p>
+      )}
     </div>
   );
 }

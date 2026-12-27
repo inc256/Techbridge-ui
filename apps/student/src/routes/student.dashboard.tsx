@@ -265,10 +265,11 @@ function Dashboard() {
       value: completed.length,
       detail: `of ${enrollments.length}`,
       icon: CheckCircle2,
+      to: "/student/my-learning",
     },
-    { label: "Active Enrollments", value: inProgress.length, detail: "", icon: Clock3 },
-    { label: "Total Enrolled", value: enrollments.length, detail: "", icon: BookOpen },
-    { label: "Saved Courses", value: savedCourses.length, detail: "", icon: Bookmark },
+    { label: "Active Enrollments", value: inProgress.length, detail: "", icon: Clock3, to: "/student/my-learning" },
+    { label: "Total Enrolled", value: enrollments.length, detail: "", icon: BookOpen, to: "/student/my-learning" },
+    { label: "Saved Courses", value: savedCourses.length, detail: "", icon: Bookmark, to: "/student/bookmarks" },
   ];
 
   if (loading) {
@@ -454,8 +455,8 @@ function Dashboard() {
         </section>
 
         <section className="student-stats-grid" aria-label="Learning overview">
-          {statsCards.map(({ label, value, detail, icon: Icon }) => (
-            <article key={label} className="student-stat-card">
+          {statsCards.map(({ label, value, detail, icon: Icon, to }) => (
+            <Link key={label} to={to} className="student-stat-card transition hover:-translate-y-0.5 hover:border-primary/40">
               <div className="student-stat-top">
                 <p className="student-stat-number">
                   {value}
@@ -464,7 +465,7 @@ function Dashboard() {
                 <Icon className="student-stat-icon" aria-hidden="true" />
               </div>
               <p className="student-stat-label">{label}</p>
-            </article>
+            </Link>
           ))}
         </section>
 

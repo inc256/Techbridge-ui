@@ -37,7 +37,7 @@ interface Course {
   category: string;
   category_id: string;
   level: "General" | "Fundamental" | "Intermediate" | "Advanced";
-  status: "draft" | "published" | "cancelled";
+  status: "draft" | "pending_approval" | "published" | "cancelled";
   price: string | number;
   currency: string | null;
   certificate: boolean;
@@ -59,6 +59,7 @@ function normalizeCourseLevel(value: unknown): Course["level"] {
 function normalizeCourseStatus(value: unknown): Course["status"] {
   const status = String(value || "").toLowerCase();
   if (status === "published") return "published";
+  if (status === "pending approval" || status === "pending_approval") return "pending_approval";
   if (status === "cancelled") return "cancelled";
   return "draft";
 }
@@ -430,6 +431,11 @@ function AdminCourses() {
         text: "text-green-700 dark:text-green-400",
         dot: "bg-green-500",
       },
+      pending_approval: {
+        bg: "bg-amber-100 dark:bg-amber-900/30",
+        text: "text-amber-700 dark:text-amber-300",
+        dot: "bg-amber-500",
+      },
       draft: {
         bg: "bg-yellow-100 dark:bg-yellow-900/30",
         text: "text-yellow-700 dark:text-yellow-400",
@@ -447,6 +453,7 @@ function AdminCourses() {
   const getStatusLabel = (status: string) => {
     const map: Record<string, string> = {
       published: "Published",
+      pending_approval: "Pending Approval",
       draft: "Draft",
       cancelled: "Cancelled",
     };
@@ -530,8 +537,8 @@ function AdminCourses() {
             </span>
           </h1>
           <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-0.5 sm:mt-1">
-            Edit, publish, and cancel only courses you created. Other courses are visible as read
-            only.
+            Review pending tutor submissions before approving them. Other course edits remain
+            limited to courses you created.
           </p>
         </div>
         <div className="flex gap-2 sm:gap-3 w-full xs:w-auto">
@@ -705,7 +712,15 @@ function AdminCourses() {
                         </span>
                       </td>
                       <td className="py-3 px-3 sm:py-4 sm:px-4">
-                        {canManageCourse(course) ? (
+                        {course.status === "pending_approval" ? (
+                          <Link
+                            to="/admin/course-builder"
+                            search={{ courseId: course.id }}
+                            className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-700"
+                          >
+                            <Check className="h-3.5 w-3.5" /> Review & approve
+                          </Link>
+                        ) : canManageCourse(course) ? (
                           <div className="relative" ref={dropdownRef}>
                             <button
                               onClick={(e) => toggleDropdown(e, course.id)}

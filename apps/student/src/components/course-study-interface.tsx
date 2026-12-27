@@ -20,6 +20,7 @@ import {
   X,
   Star,
   Clock,
+  RotateCcw,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useState, useMemo, useRef, type ReactNode } from "react";
 import {
@@ -175,10 +176,14 @@ export function StudyInterface({
   const course: Course = loaderData.course;
   const initialModules: any[] = loaderData.modules;
   const enrollmentProgress: number = loaderData.enrollmentProgress;
-  const [showOutline, setShowOutline] = useState(true);
+  const [showOutline, setShowOutline] = useState(
+    () => typeof window === "undefined" || window.innerWidth >= 768,
+  );
   const [activeTab, setActiveTab] = useState<
     "Overview" | "Notes" | "Announcements" | "Reviews" | "Learning tools"
   >("Overview");
+  const [showNextLessonPrompt, setShowNextLessonPrompt] = useState(false);
+  const [isOpeningNextLesson, setIsOpeningNextLesson] = useState(false);
   const [courseNote, setCourseNote] = useState("");
   const [modules, setModules] = useState<any[]>(initialModules ?? []);
   const [ratingSummary, setRatingSummary] = useState<CourseRatingSummary>(loaderData.ratingSummary);
@@ -279,6 +284,14 @@ export function StudyInterface({
   const lastKnownPositionRef = useRef(0);
 
   useEffect(() => {
+    const mobileQuery = window.matchMedia("(max-width: 767px)");
+    const syncOutlineForViewport = () => setShowOutline(!mobileQuery.matches);
+    syncOutlineForViewport();
+    mobileQuery.addEventListener("change", syncOutlineForViewport);
+    return () => mobileQuery.removeEventListener("change", syncOutlineForViewport);
+  }, []);
+
+  useEffect(() => {
     const syncFullscreenState = () => {
       setIsFullscreen(document.fullscreenElement === playerContainerRef.current);
     };
@@ -358,9 +371,8 @@ export function StudyInterface({
             (Number.isFinite(rightOrder) ? rightOrder : Number.MAX_SAFE_INTEGER - right.index)
           );
         })
-        .map(({ module }) => ({
-          ...module,
-          lessons: (Array.isArray(module.lessons) ? module.lessons : [])
+        .map(({ module }) => {
+          const sortedLessons = (Array.isArray(module.lessons) ? module.lessons : [])
             .map((lesson: any, lessonIndex: number) => ({ lesson, lessonIndex }))
             .sort(
               (
@@ -395,8 +407,24 @@ export function StudyInterface({
                 );
               },
             )
-            .map(({ lesson }: { lesson: any }) => lesson),
-        })),
+            .map(({ lesson }: { lesson: any }) => lesson);
+          const description = String(module.description ?? "").trim();
+          const moduleDescriptionLesson = description
+            ? [{
+                id: `module-description-${String(module.id ?? module.title ?? "module")}`,
+                title: `${String(module.title ?? "Module")} overview`,
+                type: "text",
+                content: description,
+                description,
+                completed: true,
+                isModuleDescription: true,
+              }]
+            : [];
+          return {
+            ...module,
+            lessons: [...moduleDescriptionLesson, ...sortedLessons],
+          };
+        }),
     [modules],
   );
 
@@ -548,12 +576,7 @@ export function StudyInterface({
   }, [api, initialModules]);
 
   useEffect(() => {
-    if (
-      currentLessonId !== null ||
-      lessonList.length === 0 ||
-      loadingCourseQuizzes ||
-      loadingCourseAssignments
-    ) {
+    if (currentLessonId !== null || lessonList.length === 0 || loadingCourseAssignments) {
       return;
     }
 
@@ -584,8 +607,8 @@ export function StudyInterface({
     currentLessonId,
     lessonList.length,
     loadingCourseAssignments,
-    loadingCourseQuizzes,
     nextContentIndex,
+    orderedModules,
   ]);
 
   useEffect(() => {
@@ -619,50 +642,8 @@ export function StudyInterface({
 
   const getQuizzesForLesson = api.getQuizzesForLesson;
   useEffect(() => {
-    let active = true;
-    const lessonIds = Array.from(
-      new Set(
-        initialModules.flatMap((module) =>
-          (Array.isArray(module.lessons) ? module.lessons : [])
-            .map((lesson: any) => String(lesson.id ?? ""))
-            .filter(Boolean),
-        ),
-      ),
-    );
-    setLoadingCourseQuizzes(true);
-
-    async function loadCourseQuizzes() {
-      const results = await Promise.all(
-        lessonIds.map(async (lessonId) => {
-          try {
-            return { lessonId, quizzes: await getQuizzesForLesson(lessonId), error: null };
-          } catch (cause) {
-            return {
-              lessonId,
-              quizzes: [] as Quiz[],
-              error:
-                cause instanceof Error ? cause.message : "Could not load this lesson's quizzes.",
-            };
-          }
-        }),
-      );
-      if (!active) return;
-      setQuizzesByLesson(
-        Object.fromEntries(results.map(({ lessonId, quizzes }) => [lessonId, quizzes])),
-      );
-      setQuizErrorsByLesson(
-        Object.fromEntries(
-          results.flatMap(({ lessonId, error }) => (error ? [[lessonId, error]] : [])),
-        ),
-      );
-      setLoadingCourseQuizzes(false);
-    }
-
-    void loadCourseQuizzes();
-    return () => {
-      active = false;
-    };
-  }, [getQuizzesForLesson, initialModules]);
+    setLoadingCourseQuizzes(false);
+  }, []);
 
   useEffect(() => {
     setActiveQuiz(null);
@@ -673,10 +654,6 @@ export function StudyInterface({
     setCurrentQuizQuestionIndex(0);
     setIsSubmitConfirmOpen(false);
     if (!currentLessonId) {
-      setQuizzes([]);
-      return;
-    }
-    if (loadingCourseQuizzes) {
       setQuizzes([]);
       return;
     }
@@ -701,7 +678,7 @@ export function StudyInterface({
     return () => {
       active = false;
     };
-  }, [api, currentLessonId, loadingCourseQuizzes, quizErrorsByLesson, quizzesByLesson]);
+  }, [api, currentLessonId, quizErrorsByLesson, quizzesByLesson]);
 
   useEffect(() => {
     if (!selectedQuizId || !completedQuizIds.has(selectedQuizId)) return;
@@ -793,6 +770,20 @@ export function StudyInterface({
     currentLesson?.content_url ??
     "";
   const videoInfo = useMemo(() => getVideoInfo(videoUrl), [videoUrl]);
+  const replayCurrentLesson = () => {
+    setShowNextLessonPrompt(false);
+    setProgress(0);
+    setCurrentTime(0);
+    if (videoInfo?.type === "youtube" && youtubePlayer && isYouTubeReady) {
+      youtubePlayer.seekTo(0, true);
+      youtubePlayer.playVideo();
+      return;
+    }
+    if (videoRef.current) {
+      videoRef.current.currentTime = 0;
+      void videoRef.current.play();
+    }
+  };
   const dbDuration =
     currentLesson?.duration ||
     currentLesson?.estimated_duration ||
@@ -979,6 +970,7 @@ export function StudyInterface({
                 if (state === window.YT.PlayerState.ENDED) {
                   setIsPlaying(false);
                   setProgress(100);
+                  setShowNextLessonPrompt(true);
                 }
               },
               onError: () => setError("YouTube player error. Please try another lesson."),
@@ -1005,7 +997,7 @@ export function StudyInterface({
       setYoutubePlayer(null);
       setIsYouTube(false);
     };
-  }, [videoInfo, dbDuration, savedPosition]);
+  }, [videoInfo, dbDuration, savedPosition, currentLessonId]);
 
   useEffect(() => {
     if (videoInfo?.type !== "direct" || !videoRef.current || savedPosition <= 0) return;
@@ -1014,7 +1006,7 @@ export function StudyInterface({
     if (videoRef.current.duration > 0) {
       setProgress((savedPosition / videoRef.current.duration) * 100);
     }
-  }, [videoInfo, savedPosition]);
+  }, [videoInfo, savedPosition, currentLessonId]);
 
   // YouTube progress tracking
   useEffect(() => {
@@ -1229,6 +1221,9 @@ export function StudyInterface({
     setCurrentTime(0);
     setError(null);
     setIsLoading(false);
+    setIsYouTubeReady(false);
+    setYoutubePlayer(null);
+    setIsYouTube(false);
     if (youtubePlayer && isYouTubeReady) {
       youtubePlayer.seekTo(0);
       youtubePlayer.pauseVideo();
@@ -1239,7 +1234,12 @@ export function StudyInterface({
     }
   };
 
-  const selectContentItem = (item: CourseStudyContentItem) => {
+  const selectContentItem = (
+    item: CourseStudyContentItem,
+    options?: { showModuleIntro?: boolean },
+  ) => {
+    setShowNextLessonPrompt(false);
+    void options;
     setSelectedCourseQuiz(
       item.kind === "quiz" ? { id: item.quiz.id, lessonId: item.lessonId } : null,
     );
@@ -1277,14 +1277,10 @@ export function StudyInterface({
 
   const handleNextLesson = async () => {
     if (
-      loadingCourseQuizzes ||
       loadingCourseAssignments ||
       assignmentLoadError ||
       currentContentIndex < 0
     ) {
-      return;
-    }
-    if (currentContentItem?.kind === "lesson" && quizErrorsByLesson[currentContentItem.lessonId]) {
       return;
     }
     if (currentContentItem?.kind === "quiz" && !completedQuizIds.has(currentContentItem.quiz.id)) {
@@ -1292,20 +1288,32 @@ export function StudyInterface({
     }
     if (currentContentItem?.kind === "assignment" && !currentContentItem.passed) return;
 
-    const lessonId = currentContentItem?.lessonId;
-    const hasLaterAssessmentForLesson =
-      Boolean(lessonId) &&
-      courseContentItems
-        .slice(currentContentIndex + 1)
-        .some((item) => item.kind !== "lesson" && item.lessonId === lessonId);
-    if (lessonId && !hasLaterAssessmentForLesson) {
-      const completedLinkedLesson = await completeLesson(lessonId);
-      if (!completedLinkedLesson) {
-        return;
-      }
+    const nextLesson = courseContentItems
+      .slice(currentContentIndex + 1)
+      .find((item) => item.kind === "lesson");
+    if (!nextLesson) return;
+
+    setIsOpeningNextLesson(true);
+    setShowNextLessonPrompt(false);
+
+    if (currentContentItem?.kind === "lesson") {
+      setModules((prevModules) =>
+        prevModules.map((mod) => ({
+          ...mod,
+          lessons: (mod.lessons ?? []).map((lesson: { id: string; completed?: boolean }) =>
+            String(lesson.id) === currentContentItem.lessonId
+              ? { ...lesson, completed: true }
+              : lesson,
+          ),
+        })),
+      );
     }
-    if (!isFinalContentItem) {
-      selectContentItem(courseContentItems[currentContentIndex + 1]);
+
+    selectContentItem(nextLesson);
+    window.setTimeout(() => setIsOpeningNextLesson(false), 500);
+
+    if (currentContentItem?.kind === "lesson") {
+      void completeLesson(currentContentItem.lessonId);
     }
   };
 
@@ -1518,13 +1526,16 @@ export function StudyInterface({
     // Audio type
     if (lessonType === "audio" && audioUrl && !selectedQuizId) {
       return (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-6 bg-[#071a35] p-6 text-white">
-          <div className="grid h-20 w-20 place-items-center rounded-full bg-[#60A5FA]/15 text-[#60A5FA]">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-6 bg-[#073b2a] p-6 text-white">
+          <div className="grid h-20 w-20 place-items-center rounded-full bg-emerald-400/15 text-emerald-300">
             <Volume2 className="h-9 w-9" />
           </div>
           <div className="w-full max-w-xl">
             <div className="mb-3 text-center text-sm text-white/70">Audio lesson</div>
-            <AudioPlayer src={audioUrl} />
+            <AudioPlayer
+              src={audioUrl}
+              onEnded={() => setShowNextLessonPrompt(true)}
+            />
           </div>
         </div>
       );
@@ -1539,7 +1550,7 @@ export function StudyInterface({
             ? selectedResource
             : docResources[0];
         return (
-          <div className="absolute inset-0 flex flex-col bg-[#071a35] text-white">
+          <div className="absolute inset-0 flex flex-col bg-[#073b2a] text-white">
             <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
               <div className="min-w-0">
                 <p className="text-sm font-medium">{activeDocument.label}</p>
@@ -1549,10 +1560,17 @@ export function StudyInterface({
                 href={activeDocument.url}
                 target="_blank"
                 rel="noreferrer"
-                className="shrink-0 text-xs text-blue-300 hover:text-white"
+                className="shrink-0 text-xs text-emerald-300 hover:text-white"
               >
                 Open separately
               </a>
+              <button
+                type="button"
+                onClick={() => setShowNextLessonPrompt(true)}
+                className="shrink-0 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
+              >
+                Finish document
+              </button>
             </div>
             <div className="min-h-0 flex-1 bg-white">
               <Suspense
@@ -1576,7 +1594,7 @@ export function StudyInterface({
                     key={file.url}
                     type="button"
                     onClick={() => selectResource(file)}
-                    className={`rounded-lg px-3 py-1.5 text-xs ${file.url === activeDocument.url ? "bg-blue-500 text-white" : "bg-white/10 text-white/70 hover:bg-white/20"}`}
+                    className={`rounded-lg px-3 py-1.5 text-xs ${file.url === activeDocument.url ? "bg-emerald-600 text-white" : "bg-white/10 text-white/70 hover:bg-white/20"}`}
                   >
                     {file.label}
                   </button>
@@ -1588,8 +1606,8 @@ export function StudyInterface({
       }
       // Fallback for document type with no specific doc resources
       return (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#071a35] p-6 text-center text-white">
-          <FileSpreadsheet className="h-12 w-12 text-[#60A5FA]" />
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#073b2a] p-6 text-center text-white">
+          <FileSpreadsheet className="h-12 w-12 text-emerald-300" />
           <div>
             <p className="font-medium">Document lesson</p>
             <p className="mt-1 text-sm text-white/60">Check the resources tab for materials.</p>
@@ -2011,7 +2029,7 @@ export function StudyInterface({
     // Assignment type
     if (lessonType === "assignment") {
       return (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#071a35] p-6 text-white text-center">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#073b2a] p-6 text-white text-center">
           <div className="text-5xl mb-2 text-white/20">
             <FileText className="h-16 w-16" />
           </div>
@@ -2036,7 +2054,17 @@ export function StudyInterface({
     // Text/Article type
     if (lessonType === "text") {
       return (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#071a35] p-8 text-white overflow-y-auto">
+        <div
+          className={`absolute inset-0 flex flex-col items-center justify-center p-8 text-white overflow-y-auto ${
+            currentLesson?.isModuleDescription ? "bg-[#073b2a]" : "bg-[#073b2a]"
+          }`}
+          onScroll={(event) => {
+            const element = event.currentTarget;
+            if (element.scrollHeight - element.scrollTop - element.clientHeight < 24) {
+              setShowNextLessonPrompt(true);
+            }
+          }}
+        >
           <div className="max-w-3xl w-full">
             <div className="flex items-center gap-2 mb-4 text-white/40">
               <FileText className="h-5 w-5" />
@@ -2052,6 +2080,13 @@ export function StudyInterface({
                 }}
               />
             </div>
+            <button
+              type="button"
+              onClick={() => setShowNextLessonPrompt(true)}
+              className="mt-6 rounded-lg border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/20"
+            >
+              I finished this text lesson
+            </button>
           </div>
         </div>
       );
@@ -2064,14 +2099,15 @@ export function StudyInterface({
           {videoInfo.type === "youtube" ? (
             <div
               ref={youtubeContainerRef}
-              className="absolute inset-0 h-full w-full bg-[#071a35]"
+              key={`${currentLessonId ?? "lesson"}-${videoInfo.videoId}`}
+              className="absolute inset-0 h-full w-full bg-[#073b2a]"
             />
           ) : (
             <>
               <video
                 ref={videoRef}
                 src={videoInfo.url}
-                className="absolute inset-0 h-full w-full object-contain bg-[#071a35]"
+                className="absolute inset-0 h-full w-full object-contain bg-[#073b2a]"
                 onTimeUpdate={handleTimeUpdate}
                 onLoadedMetadata={handleLoadedMetadata}
                 onPlay={() => setIsPlaying(true)}
@@ -2079,6 +2115,7 @@ export function StudyInterface({
                 onEnded={() => {
                   setIsPlaying(false);
                   setProgress(100);
+                  setShowNextLessonPrompt(true);
                   if (currentLesson)
                     saveLocalLessonPosition(
                       course.slug,
@@ -2092,7 +2129,7 @@ export function StudyInterface({
               />
 
               {isLoading && (
-                <div className="absolute inset-0 flex items-center justify-center bg-[#071a35]/80">
+                <div className="absolute inset-0 flex items-center justify-center bg-[#073b2a]/80">
                   <div className="flex flex-col items-center gap-3">
                     <div className="h-8 w-8 sm:h-10 sm:w-10 animate-spin rounded-full border-3 border-white/30 border-t-white" />
                     <span className="text-[10px] sm:text-xs text-white/60">Loading video...</span>
@@ -2101,7 +2138,7 @@ export function StudyInterface({
               )}
 
               {error && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#071a35]/95 p-4 sm:p-6 text-center">
+                <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#073b2a]/95 p-4 sm:p-6 text-center">
                   <div className="max-w-xs sm:max-w-sm">
                     <div className="mb-3 text-3xl sm:text-4xl">⚠️</div>
                     <p className="text-xs sm:text-sm text-white/90">{error}</p>
@@ -2115,7 +2152,7 @@ export function StudyInterface({
                 </div>
               )}
 
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#071a35]/90 via-[#071a35]/40 to-transparent p-2 sm:p-3 pt-6 sm:pt-8">
+              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#073b2a]/90 via-[#073b2a]/40 to-transparent p-2 sm:p-3 pt-6 sm:pt-8">
                 <div
                   className="group relative h-1 cursor-pointer rounded-full bg-white/20 hover:h-1.5 transition-all duration-200"
                   onClick={handleSeek}
@@ -2139,16 +2176,16 @@ export function StudyInterface({
                   }}
                 >
                   <div
-                    className="h-full rounded-full bg-[#60A5FA] transition-all duration-150"
+                    className="h-full rounded-full bg-emerald-400 transition-all duration-150"
                     style={{ width: `${progress}%` }}
                   />
                   <div
-                    className="absolute top-1/2 -translate-y-1/2 h-2 w-2 sm:h-3 sm:w-3 rounded-full bg-[#60A5FA] opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+                    className="absolute top-1/2 -translate-y-1/2 h-2 w-2 sm:h-3 sm:w-3 rounded-full bg-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
                     style={{ left: `calc(${progress}% - 4px)` }}
                   />
                   <div
                     id="progress-tooltip"
-                    className="absolute -top-7 sm:-top-8 -translate-x-1/2 rounded bg-[#071a35]/90 px-1.5 sm:px-2 py-0.5 sm:py-1 text-[8px] sm:text-[10px] font-medium opacity-0 transition-opacity pointer-events-none whitespace-nowrap"
+                    className="absolute -top-7 sm:-top-8 -translate-x-1/2 rounded bg-[#073b2a]/90 px-1.5 sm:px-2 py-0.5 sm:py-1 text-[8px] sm:text-[10px] font-medium opacity-0 transition-opacity pointer-events-none whitespace-nowrap"
                   >
                     0:00
                   </div>
@@ -2225,14 +2262,14 @@ export function StudyInterface({
                               onClick={() => changePlaybackRate(rate)}
                               className={`w-full rounded px-2 sm:px-3 py-1 sm:py-1.5 text-left text-[10px] sm:text-xs transition-colors ${
                                 playbackRate === rate
-                                  ? "bg-[#60A5FA]/20 text-white"
+                                  ? "bg-emerald-400/20 text-white"
                                   : "text-white/60 hover:text-white hover:bg-white/5"
                               }`}
                             >
                               <span className="flex items-center justify-between">
                                 {rate}x
                                 {playbackRate === rate && (
-                                  <Check className="h-2.5 w-2.5 sm:h-3 sm:w-3 text-[#60A5FA]" />
+                                  <Check className="h-2.5 w-2.5 sm:h-3 sm:w-3 text-emerald-400" />
                                 )}
                               </span>
                             </button>
@@ -2277,6 +2314,14 @@ export function StudyInterface({
   return (
     <div className="student-study-page">
       <div className={`student-study-columns ${showOutline ? "has-outline" : ""}`}>
+        {showOutline && (
+          <button
+            type="button"
+            className="student-study-mobile-backdrop"
+            aria-label="Close course content"
+            onClick={() => setShowOutline(false)}
+          />
+        )}
         <aside
           aria-label="Course lessons"
           aria-hidden={!showOutline}
@@ -2350,7 +2395,7 @@ export function StudyInterface({
                           (item) => item.kind === "lesson" && item.lessonId === String(l.id),
                         );
                         const isCurrent = l.id === currentLessonId && !selectedQuizId;
-                        const isLocked = loadingCourseQuizzes || contentIndex > nextContentIndex;
+                        const isLocked = contentIndex > nextContentIndex;
                         const lessonDuration =
                           l.duration || l.estimated_duration || l.video_duration || 0;
                         const lessonDurationLabel =
@@ -2425,8 +2470,7 @@ export function StudyInterface({
                                       item.quiz.id === quiz.id &&
                                       item.lessonId === String(l.id),
                                   );
-                                  const isQuizLocked =
-                                    loadingCourseQuizzes || quizContentIndex > nextContentIndex;
+                                  const isQuizLocked = quizContentIndex > nextContentIndex;
                                   const isQuizCompleted = completedQuizIds.has(quiz.id);
                                   return (
                                     <li key={quiz.id}>
@@ -2543,7 +2587,69 @@ export function StudyInterface({
                 ref={playerContainerRef}
                 className="relative flex h-full w-full overflow-hidden rounded-xl bg-black text-white shadow-xl shadow-black/15 fullscreen:rounded-none"
               >
-                <div className="relative min-w-0 flex-1">{renderShowcase()}</div>
+                <div
+                  key={`${currentLessonId ?? "none"}-${selectedQuizId ?? "none"}-${selectedAssignmentId ?? "none"}`}
+                  className="relative min-w-0 flex-1"
+                >
+                  {renderShowcase()}
+                  {showNextLessonPrompt &&
+                    (() => {
+                      const nextLesson = courseContentItems
+                        .slice(currentContentIndex + 1)
+                        .find((item) => item.kind === "lesson");
+                      const nextLessonData =
+                        nextLesson?.kind === "lesson"
+                          ? lessonList.find(
+                              (lesson: any) => String(lesson.id) === nextLesson.lessonId,
+                            )
+                          : null;
+                      return (
+                        <div className="absolute inset-0 z-[60] grid place-items-center bg-[#073b2a]/95 p-5 text-center backdrop-blur-sm">
+                          <div className="w-full max-w-md">
+                            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300">
+                              Lesson complete
+                            </p>
+                            <h3 className="mt-2 text-xl font-bold text-white sm:text-2xl">
+                              {nextLessonData?.title ? "Ready for the next lesson?" : "Course section complete"}
+                            </h3>
+                            {nextLessonData?.title && (
+                              <p className="mt-2 line-clamp-2 text-sm text-white/70">
+                                Next: {nextLessonData.title}
+                              </p>
+                            )}
+                            <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="border-white/25 bg-white/10 text-white hover:bg-white/20"
+                                onClick={replayCurrentLesson}
+                              >
+                                <RotateCcw className="h-4 w-4" />
+                                Replay
+                              </Button>
+                              {nextLesson && (
+                                <Button type="button" onClick={() => void handleNextLesson()}>
+                                  Next lesson
+                                  <ChevronRight className="h-4 w-4" />
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                </div>
+                {!showOutline && (
+                  <button
+                    type="button"
+                    className="student-study-mobile-content-trigger"
+                    onClick={() => setShowOutline(true)}
+                    aria-label="Open course content"
+                  >
+                    <List className="h-4 w-4" />
+                    <span>Course content</span>
+                  </button>
+                )}
                 {fullscreenError && (
                   <p
                     role="alert"
@@ -2568,6 +2674,16 @@ export function StudyInterface({
                 </button>
               </div>
             </section>
+
+            {isOpeningNextLesson && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="fixed bottom-6 left-1/2 z-[70] -translate-x-1/2 rounded-full bg-[#073b2a] px-5 py-3 text-sm font-semibold text-white shadow-xl"
+              >
+                Opening next lesson…
+              </div>
+            )}
 
             <section className="student-study-content">
               <nav className="student-study-tabs" role="tablist" aria-label="Course sections">
@@ -2918,55 +3034,6 @@ export function StudyInterface({
             </section>
           </div>
 
-          <footer className="student-study-footer">
-            <button
-              onClick={handlePreviousLesson}
-              disabled={loadingCourseQuizzes || currentContentIndex <= 0}
-              className="student-study-previous"
-            >
-              <ChevronLeft className="h-4 w-4" />
-              Previous
-            </button>
-            <div className="text-center text-xs font-medium text-muted-foreground">
-              {currentContentItem?.kind === "quiz"
-                ? `Quiz · Content ${currentContentIndex + 1} of ${courseContentItems.length}`
-                : currentContentItem?.kind === "assignment"
-                  ? `Assignment · Content ${currentContentIndex + 1} of ${courseContentItems.length}`
-                  : total > 0 && currentLesson
-                    ? `Lesson ${currentLessonIndex + 1} of ${total}`
-                    : "Lesson overview"}
-              {dbDuration > 0 && ` · ${formatTime(Number(dbDuration))}`}
-            </div>
-            <button
-              onClick={handleNextLesson}
-              disabled={
-                isCompleting ||
-                loadingCourseQuizzes ||
-                loadingCourseAssignments ||
-                Boolean(assignmentLoadError) ||
-                currentContentIndex < 0 ||
-                (isFinalLesson && currentContentItem?.completed) ||
-                isFinalAssessmentComplete ||
-                (currentContentItem?.kind === "lesson" &&
-                  Boolean(quizErrorsByLesson[currentContentItem.lessonId])) ||
-                (currentContentItem?.kind === "quiz" &&
-                  !completedQuizIds.has(currentContentItem.quiz.id)) ||
-                (currentContentItem?.kind === "assignment" && !currentContentItem.passed)
-              }
-              className="student-study-next"
-            >
-              {isFinalContentItem
-                ? isFinalLesson && currentContentItem?.kind === "lesson"
-                  ? currentContentItem.completed
-                    ? "Completed"
-                    : "Complete lesson"
-                  : isFinalAssessmentComplete
-                    ? "Completed"
-                    : "Complete course"
-                : "Next"}
-              {!isFinalContentItem && <ChevronRight className="h-4 w-4" />}
-            </button>
-          </footer>
         </div>
       </div>
     </div>

@@ -9,6 +9,7 @@ import type {
   CourseDetailsViewModule,
 } from "../../../student/src/components/course-details-view";
 import type { CourseBuilderApi } from "../../../tutor/src/components/course-builder";
+import { uploadPptPresentation } from "../../../tutor/src/lib/api";
 import type { CourseInstructor, CourseRatingSummary, Quiz } from "../../../student/src/lib/api";
 import { resolveCourseThumbnail } from "@/components/course-thumb";
 import { apiRequest, getCurrentUser, uploadCourseThumbnail } from "./api";
@@ -226,7 +227,8 @@ async function getOwnedAdminCourse(courseId: string) {
   const profile = await getCurrentUser();
   const userId = readText(profile?.id);
   if (!userId) throw new Error("Could not verify your account to edit this course.");
-  if (getCourseOwnerId(course) !== userId) {
+  const isAdmin = readText(profile?.role).toLowerCase() === "admin";
+  if (getCourseOwnerId(course) !== userId && !isAdmin) {
     throw new Error("You can only edit courses you created.");
   }
   return course;
@@ -313,6 +315,7 @@ export const adminCourseBuilderApi: CourseBuilderApi = {
     }
     return readText(value);
   },
+  uploadPptPresentation,
   uploadCourseThumbnail,
 };
 

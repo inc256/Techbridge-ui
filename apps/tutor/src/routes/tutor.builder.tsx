@@ -13,6 +13,7 @@ import {
   patchCourse,
   resolveTutorMedia,
   uploadCourseThumbnail,
+  uploadPptPresentation,
   updateTutorLesson,
   updateTutorModule,
 } from "../lib/api";
@@ -29,6 +30,7 @@ const tutorCourseBuilderApi: CourseBuilderApi = {
   patchCourse,
   resolveTutorMedia,
   uploadCourseThumbnail,
+  uploadPptPresentation,
   updateTutorLesson,
   updateTutorModule,
 };

@@ -78,7 +78,7 @@ function StudentStudyRoute() {
             to="/student/assignments"
             className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            Submit assignment <ChevronRight className="h-4 w-4" />
+            Retake / Submit assignment <ChevronRight className="h-4 w-4" />
           </Link>
         ),
         compact: (
@@ -86,7 +86,7 @@ function StudentStudyRoute() {
             to="/student/assignments"
             className="mt-5 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
           >
-            Submit assignment <ChevronRight className="h-4 w-4" />
+            Retake / Submit assignment <ChevronRight className="h-4 w-4" />
           </Link>
         ),
       }}

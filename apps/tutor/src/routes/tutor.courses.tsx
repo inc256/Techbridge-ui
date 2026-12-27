@@ -14,6 +14,7 @@ export function TutorCourses() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [approvalFilter, setApprovalFilter] = useState<"all" | "approved" | "not-approved">("all");
 
   useEffect(() => {
     let active = true;
@@ -34,6 +35,24 @@ export function TutorCourses() {
 
   if (loading) return <TutorPageSkeleton variant="courses" />;
 
+  const approvedCourses = courses.filter(
+    (course) => course.status?.trim().toLowerCase() === "published",
+  );
+  const notApprovedCourses = courses.filter(
+    (course) => course.status?.trim().toLowerCase() !== "published",
+  );
+  const approvalFilters: { id: typeof approvalFilter; label: string; count: number }[] = [
+    { id: "all", label: "All courses", count: courses.length },
+    { id: "approved", label: "Approved", count: approvedCourses.length },
+    { id: "not-approved", label: "Not approved", count: notApprovedCourses.length },
+  ];
+  const visibleCourses =
+    approvalFilter === "approved"
+      ? approvedCourses
+      : approvalFilter === "not-approved"
+        ? notApprovedCourses
+        : courses;
+
   return (
     <div className="mx-auto w-full max-w-[1200px] px-1 pb-24 sm:px-2 lg:pb-8">
       <section className="overflow-hidden rounded-xl border border-[#e5e7eb] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.02)] dark:border-[#293b30] dark:bg-[#111b16]">
@@ -43,7 +62,7 @@ export function TutorCourses() {
               My Courses
             </h1>
             <p className="mt-1 text-xs text-[#6b7280] dark:text-[#a6b8aa]">
-              Manage your draft, published, and cancelled courses.
+              Manage drafts, courses waiting for approval, and published courses.
             </p>
           </div>
           <Link
@@ -52,6 +71,28 @@ export function TutorCourses() {
           >
             <Plus className="h-4 w-4" /> Create course
           </Link>
+        </div>
+
+        <div
+          className="flex flex-wrap gap-2 border-b border-[#e5e7eb] px-4 py-3 dark:border-[#293b30] sm:px-[30px]"
+          role="group"
+          aria-label="Filter courses by approval"
+        >
+          {approvalFilters.map((filter) => (
+            <button
+              key={filter.id}
+              type="button"
+              aria-pressed={approvalFilter === filter.id}
+              onClick={() => setApprovalFilter(filter.id)}
+              className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+                approvalFilter === filter.id
+                  ? "border-[#15803d] bg-[#15803d] text-white"
+                  : "border-[#d1d5db] bg-white text-[#4b5563] hover:bg-[#f9fafb] dark:border-[#3b4b40] dark:bg-[#111b16] dark:text-[#d1d5db] dark:hover:bg-[#17251d]"
+              }`}
+            >
+              {filter.label} <span className="ml-1 opacity-80">{filter.count}</span>
+            </button>
+          ))}
         </div>
 
         <div>
@@ -71,7 +112,14 @@ export function TutorCourses() {
               </p>
             </div>
           )}
-          {courses.map((course) => (
+          {courses.length > 0 && visibleCourses.length === 0 && (
+            <div className="px-4 py-10 text-center sm:px-[30px]">
+              <p className="text-sm text-[#6b7280] dark:text-[#a6b8aa]">
+                No {approvalFilter === "approved" ? "approved" : "not approved"} courses yet.
+              </p>
+            </div>
+          )}
+          {visibleCourses.map((course) => (
             <Link
               key={course.id}
               to="/tutor/builder"
@@ -95,15 +143,25 @@ export function TutorCourses() {
                 <p className="mt-1 mb-2 text-[0.85rem] text-[#6b7280] dark:text-[#a6b8aa] sm:mb-3 sm:text-base">
                   By {course.instructor}
                 </p>
-                <span
-                  className={
-                    course.status?.toLowerCase() === "published"
-                      ? "inline-block self-start rounded-md bg-[#e6f7f0] px-2 py-1 text-[0.7rem] font-semibold tracking-[0.5px] text-[#059669] dark:bg-[#173629] dark:text-[#86efac] sm:px-3 sm:py-[6px] sm:text-[0.8rem]"
-                      : "inline-block self-start rounded-md bg-[#f3f4f6] px-2 py-1 text-[0.7rem] font-semibold tracking-[0.5px] text-[#4b5563] dark:bg-[#293b30] dark:text-[#d1d5db] sm:px-3 sm:py-[6px] sm:text-[0.8rem]"
-                  }
-                >
-                  {course.status}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`inline-block self-start rounded-md px-2 py-1 text-[0.7rem] font-semibold tracking-[0.5px] sm:px-3 sm:py-[6px] sm:text-[0.8rem] ${
+                      course.status?.trim().toLowerCase() === "published"
+                        ? "bg-[#e6f7f0] text-[#059669] dark:bg-[#173629] dark:text-[#86efac]"
+                        : course.status?.trim().toLowerCase() === "pending approval"
+                          ? "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
+                          : "bg-[#f3f4f6] text-[#4b5563] dark:bg-[#293b30] dark:text-[#d1d5db]"
+                    }`}
+                  >
+                    {course.status?.trim().toLowerCase() === "published"
+                      ? "Approved"
+                      : `Not approved · ${
+                          course.status?.trim().toLowerCase() === "pending approval"
+                            ? "Pending review"
+                            : course.status || "Draft"
+                        }`}
+                  </span>
+                </div>
               </div>
 
               <ChevronRight className="ml-2 h-5 w-5 shrink-0 text-[#6b7280] transition-transform group-hover:translate-x-1 group-hover:text-[#111827] dark:text-[#a6b8aa] sm:h-6 sm:w-6" />

@@ -431,6 +431,58 @@ export async function uploadCourseThumbnail(file: File): Promise<string> {
   return `${url}/storage/v1/object/public/${SUPABASE_THUMBNAIL_BUCKET}/${encodedPath}`;
 }
 
+export async function uploadPptPresentation(file: File): Promise<string> {
+  let session = readSession();
+  if (session?.refresh && (!session.access || isAccessTokenExpired(session.access))) {
+    if (!(await refreshToken())) {
+      clearStoredSession();
+      throw new Error("Your tutor session has expired. Please sign in again.");
+    }
+    session = readSession();
+  }
+  if (!session?.access || isAccessTokenExpired(session.access)) {
+    if (session?.access || session?.refresh) clearStoredSession();
+    throw new Error("Please sign in again before uploading a presentation.");
+  }
+
+  const { url, anonKey } = getSupabaseConfig();
+  const safeName =
+    file.name
+      .split(/[\\/]/)
+      .pop()
+      ?.replace(/[^a-zA-Z0-9._-]/g, "-") || "presentation.pptx";
+  const objectPath = `courses/ppt/${crypto.randomUUID()}-${safeName}`;
+  const encodedPath = objectPath.split("/").map(encodeURIComponent).join("/");
+  const response = await fetch(`${url}/storage/v1/object/media/${encodedPath}`, {
+    method: "POST",
+    headers: {
+      apikey: anonKey,
+      Authorization: `Bearer ${session.access}`,
+      "Content-Type":
+        file.type || "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "Cache-Control": "max-age=3600",
+    },
+    body: file,
+  });
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const payload = await response.json();
+      detail =
+        (typeof payload?.message === "string" && payload.message) ||
+        (typeof payload?.error === "string" && payload.error) ||
+        (typeof payload?.error_description === "string" && payload.error_description) ||
+        "";
+    } catch {}
+    throw new Error(
+      detail
+        ? `Presentation upload failed (${response.status}): ${detail}`
+        : `Presentation upload failed (${response.status}). The media bucket or upload policy may not be available.`,
+    );
+  }
+  return `${url}/storage/v1/object/public/media/${encodedPath}`;
+}
+
 function toLessonType(rawType: string | undefined | null): string {
   const type = String(rawType ?? "video").toLowerCase();
   if (type === "article" || type === "reading") return "text";
@@ -828,7 +880,7 @@ export async function getCourses(): Promise<ApiCourse[]> {
 }
 
 export async function getTutorCourses(): Promise<ApiCourse[]> {
-  const statuses = encodeURIComponent("Draft|Published|Cancelled");
+  const statuses = encodeURIComponent("Draft|Pending Approval|Published|Cancelled");
   return normalizeCourses(await apiRequest<any>(`/courses/?status=${statuses}`));
 }
 
@@ -1190,7 +1242,7 @@ export type CourseWritePayload = {
   summary: string;
   description: string;
   level: "General" | "Fundamental" | "Intermediate" | "Advanced";
-  status?: "Draft" | "Published" | "Cancelled";
+  status?: "Draft" | "Pending Approval" | "Published" | "Cancelled";
   category_id?: string | null;
   price?: number;
   currency?: string | null;

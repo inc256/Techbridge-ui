@@ -1,7 +1,15 @@
 import { Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-export function AudioPlayer({ src, onError }: { src: string; onError?: () => void }) {
+export function AudioPlayer({
+  src,
+  onError,
+  onEnded,
+}: {
+  src: string;
+  onError?: () => void;
+  onEnded?: () => void;
+}) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -16,14 +24,18 @@ export function AudioPlayer({ src, onError }: { src: string; onError?: () => voi
     audio.addEventListener("timeupdate", syncTime);
     audio.addEventListener("loadedmetadata", syncDuration);
     audio.addEventListener("durationchange", syncDuration);
-    audio.addEventListener("ended", stop);
+    const handleEnded = () => {
+      stop();
+      onEnded?.();
+    };
+    audio.addEventListener("ended", handleEnded);
     return () => {
       audio.removeEventListener("timeupdate", syncTime);
       audio.removeEventListener("loadedmetadata", syncDuration);
       audio.removeEventListener("durationchange", syncDuration);
-      audio.removeEventListener("ended", stop);
+      audio.removeEventListener("ended", handleEnded);
     };
-  }, [src]);
+  }, [src, onEnded]);
 
   const togglePlay = () => {
     const audio = audioRef.current;
