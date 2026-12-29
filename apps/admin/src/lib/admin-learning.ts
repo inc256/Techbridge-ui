@@ -9,7 +9,8 @@ import type {
   CourseDetailsViewModule,
 } from "../../../student/src/components/course-details-view";
 import type { CourseBuilderApi } from "../../../tutor/src/components/course-builder";
-import { uploadPptPresentation } from "../../../tutor/src/lib/api";
+import { uploadCourseLessonFile, uploadPptPresentation } from "../../../tutor/src/lib/api";
+import type { CourseReviewRecord } from "../../../tutor/src/lib/api";
 import type { CourseInstructor, CourseRatingSummary, Quiz } from "../../../student/src/lib/api";
 import { resolveCourseThumbnail } from "@/components/course-thumb";
 import { apiRequest, getCurrentUser, uploadCourseThumbnail } from "./api";
@@ -161,7 +162,25 @@ export async function getAdminLearningHomeData() {
   const courses = readRecords(coursePayload, "courses")
     .map((course) => mapLearningCourse(course, categoryNames))
     .filter((course) => course.id && course.slug && course.status.toLowerCase() === "published");
-  const enrollments = readRecords(enrollmentPayload, "enrollments")
+  const allEnrollmentRecords = readRecords(enrollmentPayload, "enrollments");
+  const learnerIdsByCourse = new Map<string, Set<string>>();
+  for (const record of allEnrollmentRecords) {
+    const course = asRecord(record.course);
+    const courseId = readText(record.course_id ?? course.id);
+    if (!courseId) continue;
+    const status = readText(record.status, "active").toLowerCase();
+    if (["expired", "cancelled", "dropped"].includes(status)) continue;
+    const user = asRecord(record.user);
+    const learnerId = readText(record.user_id ?? record.student_id ?? user.id);
+    if (!learnerId) continue;
+    if (!learnerIdsByCourse.has(courseId)) learnerIdsByCourse.set(courseId, new Set());
+    learnerIdsByCourse.get(courseId)!.add(learnerId);
+  }
+  for (const course of courses) {
+    const count = learnerIdsByCourse.get(course.id)?.size;
+    if (count !== undefined) course.students = count;
+  }
+  const enrollments = allEnrollmentRecords
     .filter((record) => {
       const user = asRecord(record.user);
       return readText(record.user_id ?? user.id) === userId;
@@ -234,6 +253,40 @@ async function getOwnedAdminCourse(courseId: string) {
   return course;
 }
 
+export async function getCourseReviewHistory(courseId: string): Promise<CourseReviewRecord[]> {
+  const payload = await apiRequest<unknown>(`/courses/${encodeURIComponent(courseId)}/reviews/`);
+  return readApiItems(payload, "results").map((record) => {
+    const action = readText(record.action);
+    if (action !== "submitted" && action !== "approved" && action !== "changes_requested") {
+      throw new Error("The API returned an unsupported course review action.");
+    }
+    return {
+      id: readText(record.id),
+      reviewer_id: readText(record.reviewer_id) || null,
+      action,
+      rubric: Object.fromEntries(
+        Object.entries(asRecord(record.rubric)).filter(
+          (entry): entry is [string, boolean] => typeof entry[1] === "boolean",
+        ),
+      ),
+      feedback: readText(record.feedback) || null,
+      created_at: readText(record.created_at),
+    };
+  });
+}
+
+export async function recordCourseReview(
+  courseId: string,
+  action: "approve" | "request_changes",
+  rubric: Record<string, boolean>,
+  feedback: string,
+) {
+  return apiRequest<unknown>(`/courses/${encodeURIComponent(courseId)}/reviews/`, {
+    method: "POST",
+    body: JSON.stringify({ action, rubric, feedback }),
+  });
+}
+
 export const adminCourseBuilderApi: CourseBuilderApi = {
   getCourseCategories: async () =>
     readApiItems(await apiRequest<unknown>("/categories/"), "categories").map((category) => ({
@@ -242,6 +295,7 @@ export const adminCourseBuilderApi: CourseBuilderApi = {
       slug: readText(category.slug),
     })),
   getCourse: getOwnedAdminCourse,
+  getCourseReviewHistory,
   getCourseModules: async (courseId) => {
     const payload = await apiRequest<unknown>(`/courses/${encodeURIComponent(courseId)}/modules/`);
     return Promise.all(
@@ -315,6 +369,7 @@ export const adminCourseBuilderApi: CourseBuilderApi = {
     }
     return readText(value);
   },
+  uploadCourseLessonFile,
   uploadPptPresentation,
   uploadCourseThumbnail,
 };

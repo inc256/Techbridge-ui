@@ -2,7 +2,15 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { EditableProfileField } from "../../../profile-field";
 import { countryDisplayName } from "../../../countries";
-import { getProfile, updateProfileAvatar, updateProfileField, uploadProfileImage } from "@/lib/api";
+import {
+  getProfile,
+  getTutorCvDownloadUrl,
+  removeTutorCv,
+  updateProfileAvatar,
+  updateProfileField,
+  uploadProfileImage,
+  uploadTutorCv,
+} from "@/lib/api";
 import { StudentPageSkeleton } from "../../../student/src/components/student-page-skeleton";
 import { useAuth } from "@/lib/auth";
 
@@ -19,6 +27,9 @@ interface TutorProfileData {
   dateOfBirth: string;
   country: string;
   bio: string;
+  areaOfExpertise: string;
+  academicCredentials: string;
+  cvUrl: string;
   id: string;
   role: string;
 }
@@ -31,6 +42,9 @@ const emptyProfile: TutorProfileData = {
   dateOfBirth: "",
   country: "",
   bio: "",
+  areaOfExpertise: "",
+  academicCredentials: "",
+  cvUrl: "",
   id: "",
   role: "Tutor",
 };
@@ -43,6 +57,11 @@ function TutorSettings() {
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [avatarMessage, setAvatarMessage] = useState<string | null>(null);
+  const [cvUploading, setCvUploading] = useState(false);
+  const [cvError, setCvError] = useState<string | null>(null);
+  const [cvMessage, setCvMessage] = useState<string | null>(null);
+  const [cvDownloadUrl, setCvDownloadUrl] = useState<string | null>(null);
+  const [cvDownloadError, setCvDownloadError] = useState<string | null>(null);
   const [emailNotice, setEmailNotice] = useState<string | null>(null);
 
   const fullName = `${profile.firstName} ${profile.lastName}`.trim() || "Tutor";
@@ -52,6 +71,7 @@ function TutorSettings() {
     getProfile()
       .then((data: Record<string, unknown> | null) => {
         if (!active) return;
+        const cvUrl = String(data?.cv_url ?? "");
         setProfile({
           firstName: String(data?.first_name ?? ""),
           lastName: String(data?.second_name ?? ""),
@@ -60,9 +80,27 @@ function TutorSettings() {
           dateOfBirth: typeof data?.date_of_birth === "string" ? data.date_of_birth.slice(0, 10) : "",
           country: countryDisplayName(String(data?.country ?? "")),
           bio: String(data?.bio ?? ""),
+          areaOfExpertise: String(data?.area_of_expertise ?? ""),
+          academicCredentials: String(data?.academic_credentials ?? ""),
+          cvUrl,
           id: String(data?.id ?? ""),
           role: String(data?.role ?? "Tutor"),
         });
+        if (cvUrl) {
+          void getTutorCvDownloadUrl()
+            .then((downloadUrl) => {
+              if (active) setCvDownloadUrl(downloadUrl);
+            })
+            .catch((cause: unknown) => {
+              if (active) {
+                setCvDownloadError(
+                  cause instanceof Error ? cause.message : "Could not load secure CV access.",
+                );
+              }
+            });
+        } else {
+          setCvDownloadUrl(null);
+        }
         setAvatarUrl(typeof data?.avatar === "string" ? data.avatar : null);
       })
       .catch((error: unknown) => {
@@ -113,6 +151,48 @@ function TutorSettings() {
       setAvatarError(error instanceof Error ? error.message : "Could not save the profile photo.");
     } finally {
       setAvatarUploading(false);
+    }
+  }
+
+  async function handleCvUpload(file: File) {
+    setCvUploading(true);
+    setCvError(null);
+    setCvMessage(null);
+    setCvDownloadError(null);
+    try {
+      const cvUrl = await uploadTutorCv(file);
+      await saveField("cv_url", cvUrl, "cvUrl");
+      setCvMessage("Private CV saved. Only you and administrators can access it.");
+      try {
+        setCvDownloadUrl(await getTutorCvDownloadUrl());
+      } catch (cause) {
+        setCvDownloadError(
+          cause instanceof Error ? cause.message : "Could not load secure CV access.",
+        );
+      }
+    } catch (error) {
+      console.error("Could not save tutor CV:", error);
+      setCvError(error instanceof Error ? error.message : "Could not save the CV.");
+    } finally {
+      setCvUploading(false);
+    }
+  }
+
+  async function handleCvRemoval() {
+    if (!window.confirm("Remove your CV? Administrators will no longer be able to access it.")) {
+      return;
+    }
+    setCvError(null);
+    setCvMessage(null);
+    try {
+      await removeTutorCv();
+      setProfile((current) => ({ ...current, cvUrl: "" }));
+      setCvDownloadUrl(null);
+      setCvDownloadError(null);
+      setCvMessage("CV removed.");
+    } catch (error) {
+      console.error("Could not remove tutor CV:", error);
+      setCvError(error instanceof Error ? error.message : "Could not remove the CV.");
     }
   }
 
@@ -194,6 +274,84 @@ function TutorSettings() {
           </section>
 
           <aside className="flex flex-col gap-5">
+            <section
+              className="rounded-xl border border-gray-200 bg-card p-5 sm:p-6"
+              aria-labelledby="professional-profile-title"
+            >
+              <h2
+                id="professional-profile-title"
+                className="mb-2 border-b border-gray-200 pb-4 text-lg font-medium text-foreground dark:border-border"
+              >
+                Professional profile
+              </h2>
+              <p className="mb-5 text-sm text-muted-foreground">
+                These details appear on your public tutor profile and course pages.
+              </p>
+              <div className="space-y-5">
+                <EditableProfileField
+                  label="Areas of expertise"
+                  type="textarea"
+                  value={profile.areaOfExpertise}
+                  onSave={(value) => saveField("area_of_expertise", value, "areaOfExpertise")}
+                />
+                <p className="-mt-4 text-xs text-muted-foreground">
+                  List your specialist subjects, methods, or professional focus.
+                </p>
+                <EditableProfileField
+                  label="Academic credentials"
+                  type="textarea"
+                  value={profile.academicCredentials}
+                  onSave={(value) =>
+                    saveField("academic_credentials", value, "academicCredentials")
+                  }
+                />
+                <p className="-mt-4 text-xs text-muted-foreground">
+                  Include qualification, awarding institution, and year where relevant.
+                </p>
+                <label className="flex flex-col gap-2">
+                  <span className="text-sm font-semibold text-foreground">Curriculum vitae (PDF)</span>
+                  <span className="text-xs text-muted-foreground">
+                    PDF up to 10 MB. Your CV is private and is only accessible to you and administrators.
+                  </span>
+                  <input
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    disabled={cvUploading}
+                    onChange={(event) => {
+                      const input = event.currentTarget;
+                      const file = input.files?.[0];
+                      input.value = "";
+                      if (file) void handleCvUpload(file);
+                    }}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-emerald-800"
+                  />
+                </label>
+                {cvUploading && <p role="status" className="text-sm text-muted-foreground">Uploading CV...</p>}
+                {cvError && <p role="alert" className="text-sm text-destructive">{cvError}</p>}
+                {cvMessage && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{cvMessage}</p>}
+                {cvDownloadError && <p role="alert" className="text-sm text-destructive">{cvDownloadError}</p>}
+                {profile.cvUrl && cvDownloadUrl && (
+                  <div className="flex items-center justify-between gap-3 text-sm">
+                    <a
+                      href={cvDownloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-primary underline underline-offset-4"
+                    >
+                      View current CV
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => void handleCvRemoval()}
+                      className="text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                    >
+                      Remove CV
+                    </button>
+                  </div>
+                )}
+              </div>
+            </section>
+
             <section
               className="rounded-xl border border-gray-200 bg-card p-5 sm:p-6"
               aria-labelledby="account-status-title"

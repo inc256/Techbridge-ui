@@ -395,7 +395,21 @@ export function WeeklyCoursePlan({ enrollments, onRefresh }: WeeklyCoursePlanPro
                         : extension
                           ? `${extensionDaysRemaining ?? 0} extension days remain.`
                           : status === "completed"
-                            ? `Completed on ${formatDate(enrollment.completedAt ?? undefined)}.`
+                            ? `Completed on ${formatDate(enrollment.completedAt ?? undefined)}${
+                                enrollment.completionTiming
+                                  ? ` · ${
+                                      enrollment.completionTiming === "early"
+                                        ? "Early"
+                                        : enrollment.completionTiming === "late"
+                                          ? "Late"
+                                          : "On time"
+                                    }${
+                                      enrollment.completionDurationDays != null
+                                        ? ` (${enrollment.completionDurationDays} days)`
+                                        : ""
+                                    }`
+                                  : ""
+                              }.`
                             : `${courseDaysRemaining ?? 0} days remain in your initial course period.`}
                     </p>
                     {courseTaskCount > 0 && (

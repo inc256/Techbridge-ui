@@ -251,7 +251,7 @@ export function StudyInterface({
   const [selectedResource, setSelectedResource] = useState<{
     label: string;
     url: string;
-    type: "pdf" | "ppt" | "audio";
+    type: "pdf" | "ppt" | "doc" | "audio";
   } | null>(null);
   const [expandedModules, setExpandedModules] = useState<Set<string>>(new Set());
   const [savedPosition, setSavedPosition] = useState(0);
@@ -790,9 +790,12 @@ export function StudyInterface({
     currentLesson?.video_duration ||
     0;
 
-  const inferResourceType = (url: string): "pdf" | "ppt" | "audio" | "video" | "link" => {
+  const inferResourceType = (
+    url: string,
+  ): "pdf" | "ppt" | "doc" | "audio" | "video" | "link" => {
     if (/\.(pdf)(?:[?#]|$)/i.test(url) || /\/pdf\//i.test(url)) return "pdf";
     if (/\.(pptx?)(?:[?#]|$)/i.test(url) || /\/ppt\//i.test(url)) return "ppt";
+    if (/\.(docx?)(?:[?#]|$)/i.test(url) || /\/documents\//i.test(url)) return "doc";
     if (/\.(mp3|wav|m4a|aac|flac|ogg)(?:[?#]|$)/i.test(url) || /\/audio\//i.test(url))
       return "audio";
     if (/(youtube|youtu\.be|vimeo)/i.test(url) || /\.(mp4|webm|mov)(?:[?#]|$)/i.test(url))
@@ -800,7 +803,10 @@ export function StudyInterface({
     return "link";
   };
 
-  const resolveResourceUrl = (url: string, type: "pdf" | "ppt" | "audio" | "video" | "link") =>
+  const resolveResourceUrl = (
+    url: string,
+    type: "pdf" | "ppt" | "doc" | "audio" | "video" | "link",
+  ) =>
     type === "pdf" || type === "ppt" || type === "audio" ? getMockMediaUrl(url) : url;
 
   // Resources - includes all extra files and links
@@ -808,7 +814,7 @@ export function StudyInterface({
     const allResources: Array<{
       label: string;
       url: string;
-      type: "pdf" | "ppt" | "audio" | "video" | "link" | "doc";
+      type: "pdf" | "ppt" | "doc" | "audio" | "video" | "link";
     }> = [];
 
     // PDF files
@@ -826,6 +832,14 @@ export function StudyInterface({
         label: "PowerPoint Slides",
         url: getMockMediaUrl(currentLesson.ppt_file),
         type: "ppt",
+      });
+    }
+
+    if (currentLesson?.word_file) {
+      allResources.push({
+        label: "Word document",
+        url: getMockMediaUrl(currentLesson.word_file),
+        type: "doc",
       });
     }
 
@@ -905,7 +919,7 @@ export function StudyInterface({
   }, [currentLesson, course.raw, audioUrl]);
 
   const selectResource = (resource: { label: string; url: string; type: string }) => {
-    if (resource.type === "pdf" || resource.type === "ppt") {
+    if (resource.type === "pdf" || resource.type === "ppt" || resource.type === "doc") {
       setSelectedResource({ label: resource.label, url: resource.url, type: resource.type });
     }
   };
@@ -1081,9 +1095,9 @@ export function StudyInterface({
     setIsLoading(false);
   };
 
-  const completeLesson = async (lessonId: string) => {
+  const completeLesson = async (lessonId: string, force = false) => {
     const lesson = lessonList.find((item: any) => String(item.id) === lessonId);
-    if (!lesson || lesson.completed) return true;
+    if (!lesson || (lesson.completed && !force)) return true;
     if (isCompleting) return false;
     setIsCompleting(true);
     setCompletionError(null);
@@ -1288,33 +1302,29 @@ export function StudyInterface({
     }
     if (currentContentItem?.kind === "assignment" && !currentContentItem.passed) return;
 
-    const nextLesson = courseContentItems
-      .slice(currentContentIndex + 1)
-      .find((item) => item.kind === "lesson");
-    if (!nextLesson) return;
+    const nextItem = courseContentItems[currentContentIndex + 1];
+    if (currentContentItem?.kind === "lesson") {
+      const nextItemIsQuizForLesson =
+        nextItem?.kind === "quiz" && nextItem.lessonId === currentContentItem.lessonId;
+      if (!nextItemIsQuizForLesson && !(await completeLesson(currentContentItem.lessonId))) return;
+    } else if (currentContentItem?.kind === "quiz") {
+      const nextItemIsQuizForLesson =
+        nextItem?.kind === "quiz" && nextItem.lessonId === currentContentItem.lessonId;
+      if (!nextItemIsQuizForLesson && !(await completeLesson(currentContentItem.lessonId))) return;
+    }
+
+    if (!nextItem) {
+      if (currentContentItem?.kind === "assignment" && currentContentItem.passed) {
+        const finalLesson = lessonList[lessonList.length - 1];
+        if (finalLesson) await completeLesson(String(finalLesson.id), true);
+      }
+      return;
+    }
 
     setIsOpeningNextLesson(true);
     setShowNextLessonPrompt(false);
-
-    if (currentContentItem?.kind === "lesson") {
-      setModules((prevModules) =>
-        prevModules.map((mod) => ({
-          ...mod,
-          lessons: (mod.lessons ?? []).map((lesson: { id: string; completed?: boolean }) =>
-            String(lesson.id) === currentContentItem.lessonId
-              ? { ...lesson, completed: true }
-              : lesson,
-          ),
-        })),
-      );
-    }
-
-    selectContentItem(nextLesson);
+    selectContentItem(nextItem);
     window.setTimeout(() => setIsOpeningNextLesson(false), 500);
-
-    if (currentContentItem?.kind === "lesson") {
-      void completeLesson(currentContentItem.lessonId);
-    }
   };
 
   const saveQuizResult = (quizId: string, result: unknown) => {
@@ -1543,10 +1553,14 @@ export function StudyInterface({
 
     // Document type
     if (lessonType === "document" && !selectedQuizId) {
-      const docResources = resources.filter((r) => r.type === "pdf" || r.type === "ppt");
+      const docResources = resources.filter(
+        (r) => r.type === "pdf" || r.type === "ppt" || r.type === "doc",
+      );
       if (docResources.length > 0) {
         const activeDocument =
-          selectedResource?.type === "pdf" || selectedResource?.type === "ppt"
+          selectedResource?.type === "pdf" ||
+          selectedResource?.type === "ppt" ||
+          selectedResource?.type === "doc"
             ? selectedResource
             : docResources[0];
         return (
@@ -1582,8 +1596,15 @@ export function StudyInterface({
               >
                 {activeDocument.type === "pdf" ? (
                   <PdfViewer fileUrl={activeDocument.url} />
-                ) : (
+                ) : activeDocument.type === "ppt" ? (
                   <PptViewer fileUrl={activeDocument.url} />
+                ) : (
+                  <div className="grid h-full min-h-[320px] place-items-center p-8 text-center text-slate-700">
+                    <p>
+                      Word documents open in a separate tab. Use “Open separately” to view or
+                      download the course document.
+                    </p>
+                  </div>
                 )}
               </Suspense>
             </div>
@@ -2410,6 +2431,16 @@ export function StudyInterface({
                             <button
                               disabled={isLocked}
                               aria-current={isCurrent ? "true" : undefined}
+                              aria-label={
+                                isLocked
+                                  ? `${l.title}. Locked: complete previous course content first.`
+                                  : l.title
+                              }
+                              title={
+                                isLocked
+                                  ? "Complete previous course content to unlock this lesson."
+                                  : undefined
+                              }
                               onClick={() => {
                                 if (isLocked) return;
                                 selectContentItem({
@@ -2478,6 +2509,16 @@ export function StudyInterface({
                                         type="button"
                                         disabled={isQuizLocked}
                                         aria-current={quizSelected ? "true" : undefined}
+                                        aria-label={
+                                          isQuizLocked
+                                            ? `${quiz.title}. Locked: complete previous course content first.`
+                                            : quiz.title
+                                        }
+                                        title={
+                                          isQuizLocked
+                                            ? "Complete previous course content to unlock this quiz."
+                                            : undefined
+                                        }
                                         onClick={() =>
                                           selectContentItem({
                                             kind: "quiz",
@@ -2536,6 +2577,16 @@ export function StudyInterface({
                                 type="button"
                                 disabled={assignmentLocked}
                                 aria-current={assignmentSelected ? "true" : undefined}
+                                aria-label={
+                                  assignmentLocked
+                                    ? `${assignment.title}. Locked: complete previous course content first.`
+                                    : assignment.title
+                                }
+                                title={
+                                  assignmentLocked
+                                    ? "Complete previous course content to unlock this assignment."
+                                    : undefined
+                                }
                                 onClick={() => selectContentItem(assignment)}
                                 className={`student-study-lesson pl-4 ${
                                   assignmentSelected ? "is-current font-semibold text-primary" : ""

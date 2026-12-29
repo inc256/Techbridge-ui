@@ -445,7 +445,10 @@ export function CourseDetailsView({
     (typeof rawInstructor?.full_name === "string" ? rawInstructor.full_name.trim() : "") ||
     (typeof rawInstructor?.name === "string" ? rawInstructor.name.trim() : "");
   const instructorName =
-    profileName || (course.instructor !== "Instructor" ? course.instructor : "");
+    profileName ||
+    (!/^(?:by\s+)?(?:course\s+)?(?:instructor|tutor)$/i.test(course.instructor.trim())
+      ? course.instructor
+      : "");
   const instructorTitle =
     instructor?.headline ||
     (typeof rawInstructor?.headline === "string" ? rawInstructor.headline.trim() : "") ||
@@ -885,11 +888,8 @@ export function CourseDetailsView({
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        Tutor
-                      </p>
                       {instructorName && (
-                        <p className="truncate text-sm font-semibold">{instructorName}</p>
+                        <p className="truncate text-sm font-semibold">By {instructorName}</p>
                       )}
                       {instructorTitle && (
                         <p className="truncate text-xs text-muted-foreground">{instructorTitle}</p>
@@ -912,6 +912,43 @@ export function CourseDetailsView({
                   </div>
                 );
               })()}
+            {instructor &&
+              (instructorBioText ||
+                instructor.area_of_expertise ||
+                instructor.academic_credentials) && (
+              <section className="mb-6 space-y-4 border-b border-border pb-5">
+                {instructorBioText && (
+                  <div>
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      About the tutor
+                    </h3>
+                    <p className="mt-1 whitespace-pre-line text-sm leading-relaxed">
+                      {instructorBioText}
+                    </p>
+                  </div>
+                )}
+                {instructor.area_of_expertise && (
+                  <div>
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Areas of expertise
+                    </h3>
+                    <p className="mt-1 whitespace-pre-line text-sm leading-relaxed">
+                      {instructor.area_of_expertise}
+                    </p>
+                  </div>
+                )}
+                {instructor.academic_credentials && (
+                  <div>
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Academic credentials
+                    </h3>
+                    <p className="mt-1 whitespace-pre-line text-sm leading-relaxed">
+                      {instructor.academic_credentials}
+                    </p>
+                  </div>
+                )}
+              </section>
+            )}
             <div className="text-[28px] font-semibold tracking-tight">
               {course.price || "Price unavailable"}
             </div>

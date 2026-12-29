@@ -81,6 +81,32 @@ function TutorChannel() {
               {instructor.bio}
             </p>
           )}
+          {instructor.area_of_expertise && (
+            <div className="mt-4">
+              <h2 className="text-sm font-semibold">Areas of expertise</h2>
+              <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-muted-foreground">
+                {instructor.area_of_expertise}
+              </p>
+            </div>
+          )}
+          {instructor.academic_credentials && (
+            <div className="mt-4">
+              <h2 className="text-sm font-semibold">Academic credentials</h2>
+              <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-muted-foreground">
+                {instructor.academic_credentials}
+              </p>
+            </div>
+          )}
+          {instructor.cv_url?.startsWith("https://") && (
+            <a
+              href={instructor.cv_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-4 inline-flex text-sm font-medium text-primary underline underline-offset-4"
+            >
+              View curriculum vitae
+            </a>
+          )}
           {website && (
             <a
               href={/^https?:\/\//i.test(website) ? website : `https://${website}`}

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AlertCircle, Mail, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { getPublishedTutorCourses, getTutorStudents } from "@/lib/api";
+import { getTutorCourses, getStudents } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { TutorPageSkeleton } from "@/components/tutor-page-skeleton";
 import {
@@ -211,17 +211,17 @@ function TutorStudents() {
       };
     }
 
-    getPublishedTutorCourses(user.id)
-      .then(async (publishedCourses) => ({
-        publishedCourses,
-        enrollments: await getTutorStudents(publishedCourses.map((course) => course.id)),
+    getTutorCourses()
+      .then(async (tutorCourses) => ({
+        tutorCourses,
+        enrollments: await getStudents(),
       }))
-      .then(({ publishedCourses, enrollments }) => {
+      .then(({ tutorCourses, enrollments }) => {
         if (!active) return;
         const courseTitles = new Map<string, string>(
-          publishedCourses.map((course) => [course.id, course.title]),
+          tutorCourses.map((course) => [course.id, course.title]),
         );
-        setCourses(publishedCourses.map((course) => ({ id: course.id, title: course.title })));
+        setCourses(tutorCourses.map((course) => ({ id: course.id, title: course.title })));
         setStudents(
           enrollments
             .map((enrollment, index) => normalizeEnrollment(enrollment, courseTitles, index))
@@ -273,7 +273,7 @@ function TutorStudents() {
         <div>
           <h1 className="text-xl font-semibold text-[#1f2937] dark:text-white">Students</h1>
           <p className="mt-1 text-sm text-[#6b7280] dark:text-[#a6b8aa]">
-            Enrolled in your published courses
+            Enrolled in your courses
           </p>
         </div>
         <div className="text-right">
@@ -402,7 +402,7 @@ function TutorStudents() {
         {!loading && !error && filteredStudents.length === 0 && (
           <div className="border-t border-[#d1d5db] px-6 py-12 text-center text-sm text-[#6b7280] dark:border-[#293b30] dark:text-[#a6b8aa]">
             {courses.length === 0
-              ? "No published courses are available for your tutor account."
+              ? "No courses are available for your tutor account."
               : students.length === 0
                 ? "No students are enrolled in your published courses yet."
                 : "No students match these filters."}

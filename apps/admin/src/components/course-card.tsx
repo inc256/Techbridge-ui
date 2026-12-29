@@ -4,7 +4,7 @@ import type { Course } from "@/lib/api";
 import { CourseThumb } from "./course-thumb";
 
 export function CourseCard({ course, href }: { course: Course; href?: string }) {
-  const to = href ?? "/student/course/$slug";
+  const to = href ?? "/admin/learning/course/$slug";
   const isFree = String(course.price ?? "").toLowerCase() === "free" || course.price === "$0";
   const actionLabel = course.progress != null ? "Continue" : "Enroll";
   const ActionIcon = course.progress != null ? Play : ShoppingCart;
@@ -50,7 +50,7 @@ export function CourseCard({ course, href }: { course: Course; href?: string }) 
         </p>
 
         <div className="mb-1 flex flex-wrap gap-x-4 gap-y-1 text-[0.65rem] text-[#4f7568]">
-          <span className="inline-flex items-center"><Users className="mr-1 h-3.5 w-3.5 text-[#2a7a66]" />{(course.students / 1000).toFixed(1)}k students</span>
+          <span className="inline-flex items-center"><Users className="mr-1 h-3.5 w-3.5 text-[#2a7a66]" />{course.students.toLocaleString()} students</span>
           <span className="inline-flex items-center"><Clock3 className="mr-1 h-3.5 w-3.5 text-[#2a7a66]" />{course.duration}</span>
           <span className="inline-flex items-center"><Layers3 className="mr-1 h-3.5 w-3.5 text-[#2a7a66]" />{course.modules} modules</span>
         </div>

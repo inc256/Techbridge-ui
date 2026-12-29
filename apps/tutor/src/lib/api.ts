@@ -3,6 +3,7 @@ import {
   updateSupabaseUserMetadata,
   updateSupabaseUserProfile,
   uploadProfileImageToStorage,
+  uploadTutorCvToStorage,
 } from "../../../supabase-storage";
 import { getApiBaseUrl } from "../../../api-base";
 import {
@@ -42,6 +43,7 @@ export type Course = {
   thumbnail?: string | null;
   color: string;
   description: string;
+  language?: string;
   modules: number;
   lessons: number;
   outcomes?: string[];
@@ -135,6 +137,9 @@ export type TutorCourseInstructor = {
   second_name?: string;
   headline?: string;
   bio?: string;
+  area_of_expertise?: string;
+  academic_credentials?: string;
+  cv_url?: string | null;
   country?: string;
   socials?: Record<string, unknown>;
   avatar?: string | null;
@@ -432,6 +437,21 @@ export async function uploadCourseThumbnail(file: File): Promise<string> {
 }
 
 export async function uploadPptPresentation(file: File): Promise<string> {
+  return uploadCourseLessonFile(file);
+}
+
+export async function uploadCourseLessonFile(file: File): Promise<string> {
+  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+  const mimeTypes: Record<string, string> = {
+    ppt: "application/vnd.ms-powerpoint",
+    pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    doc: "application/msword",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  };
+  const contentType = mimeTypes[extension];
+  if (!contentType) throw new Error("Choose a PPT, PPTX, DOC, or DOCX file.");
+  if (file.size > 100 * 1024 * 1024) throw new Error("Course files must be 100 MB or smaller.");
+
   let session = readSession();
   if (session?.refresh && (!session.access || isAccessTokenExpired(session.access))) {
     if (!(await refreshToken())) {
@@ -450,16 +470,16 @@ export async function uploadPptPresentation(file: File): Promise<string> {
     file.name
       .split(/[\\/]/)
       .pop()
-      ?.replace(/[^a-zA-Z0-9._-]/g, "-") || "presentation.pptx";
-  const objectPath = `courses/ppt/${crypto.randomUUID()}-${safeName}`;
+      ?.replace(/[^a-zA-Z0-9._-]/g, "-") || `course-file.${extension}`;
+  const mediaFolder = extension === "ppt" || extension === "pptx" ? "ppt" : "documents";
+  const objectPath = `courses/${mediaFolder}/${crypto.randomUUID()}-${safeName}`;
   const encodedPath = objectPath.split("/").map(encodeURIComponent).join("/");
   const response = await fetch(`${url}/storage/v1/object/media/${encodedPath}`, {
     method: "POST",
     headers: {
       apikey: anonKey,
       Authorization: `Bearer ${session.access}`,
-      "Content-Type":
-        file.type || "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "Content-Type": contentType,
       "Cache-Control": "max-age=3600",
     },
     body: file,
@@ -476,8 +496,8 @@ export async function uploadPptPresentation(file: File): Promise<string> {
     } catch {}
     throw new Error(
       detail
-        ? `Presentation upload failed (${response.status}): ${detail}`
-        : `Presentation upload failed (${response.status}). The media bucket or upload policy may not be available.`,
+        ? `Course file upload failed (${response.status}): ${detail}`
+        : `Course file upload failed (${response.status}). The media bucket or upload policy may not be available.`,
     );
   }
   return `${url}/storage/v1/object/public/media/${encodedPath}`;
@@ -876,7 +896,35 @@ function normalizeCourses(payload: any): ApiCourse[] {
 }
 
 export async function getCourses(): Promise<ApiCourse[]> {
-  return normalizeCourses(await apiRequest<any>("/courses/"));
+  const [coursePayload, enrollmentPayload] = await Promise.all([
+    apiRequest<any>("/courses/"),
+    apiRequest<any>("/enrollments/").catch(() => null),
+  ]);
+  const courses = normalizeCourses(coursePayload);
+  const records = getApiRecords(
+    enrollmentPayload,
+    "results",
+    "enrollments",
+    "students",
+    "data",
+  );
+  const learnerIdsByCourse = new Map<string, Set<string>>();
+  for (const record of records) {
+    const course = asApiRecord(record.course);
+    const courseId = String(record.course_id ?? course.id ?? "").trim();
+    if (!courseId) continue;
+    const status = String(record.status ?? "active").toLowerCase();
+    if (["expired", "cancelled", "dropped"].includes(status)) continue;
+    const user = asApiRecord(record.user);
+    const learnerId = String(record.user_id ?? record.student_id ?? user.id ?? "").trim();
+    if (!learnerId) continue;
+    if (!learnerIdsByCourse.has(courseId)) learnerIdsByCourse.set(courseId, new Set());
+    learnerIdsByCourse.get(courseId)!.add(learnerId);
+  }
+  return courses.map((course) => {
+    const count = learnerIdsByCourse.get(course.id)?.size;
+    return count === undefined ? course : { ...course, students: count };
+  });
 }
 
 export async function getTutorCourses(): Promise<ApiCourse[]> {
@@ -1133,7 +1181,16 @@ export async function getStudents() {
         "Course",
       courseSlug: course?.slug || item?.course_slug || fallbackCourse?.slug,
       progress: Math.min(100, Math.max(0, Number(progressValue ?? 0))),
-      grade: item?.grade ?? item?.final_grade ?? "—",
+      grade:
+        item?.grade ??
+        item?.final_grade ??
+        (item?.completion_timing === "early"
+          ? "Early completion"
+          : item?.completion_timing === "on_time"
+            ? "On-time completion"
+            : item?.completion_timing === "late"
+              ? "Late completion"
+              : "—"),
       status: item?.status ?? "active",
       enrolled: enrolledAt
         ? new Date(enrolledAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })
@@ -1241,6 +1298,7 @@ export type CourseWritePayload = {
   slug: string;
   summary: string;
   description: string;
+  language?: string;
   level: "General" | "Fundamental" | "Intermediate" | "Advanced";
   status?: "Draft" | "Pending Approval" | "Published" | "Cancelled";
   category_id?: string | null;
@@ -1250,6 +1308,7 @@ export type CourseWritePayload = {
   outcomes?: string[];
   requirements?: string[];
   certificate?: boolean;
+  certificate_price?: number;
   certificate_template?: CertificateTemplateId;
   timeframe_days?: number;
   weekly_plan?: WeeklyPlanWeek[];
@@ -1263,16 +1322,46 @@ export async function createCourse(course: CourseWritePayload) {
 }
 
 export async function patchCourse(courseId: string, data: Partial<CourseWritePayload>) {
+  if (data.status === "Published") {
+    return await apiRequest<any>(`/courses/${encodeURIComponent(courseId)}/reviews/`, {
+      method: "POST",
+      body: JSON.stringify({ action: "submit" }),
+    });
+  }
   return await apiRequest<any>(`/courses/${encodeURIComponent(courseId)}/`, {
     method: "PATCH",
     body: JSON.stringify(data),
   });
 }
 
-export async function deleteCourse(slug: string) {
-  return await apiRequest<void>(`/courses/${slug}/`, {
-    method: "DELETE",
-  });
+export type CourseReviewRecord = {
+  id: string;
+  reviewer_id: string | null;
+  action: "submitted" | "approved" | "changes_requested";
+  rubric: Record<string, boolean>;
+  feedback: string | null;
+  created_at: string;
+};
+
+export async function getCourseReviewHistory(courseId: string): Promise<CourseReviewRecord[]> {
+  const payload = await apiRequest<{ results?: CourseReviewRecord[] }>(
+    `/courses/${encodeURIComponent(courseId)}/reviews/`,
+  );
+  if (!Array.isArray(payload.results)) {
+    throw new Error("The API did not return course review history.");
+  }
+  return payload.results;
+}
+
+export async function deleteCourse(
+  courseId: string,
+): Promise<{ deleted: boolean; course_id: string }> {
+  return apiRequest<{ deleted: boolean; course_id: string }>(
+    `/courses/${encodeURIComponent(courseId)}/`,
+    {
+      method: "DELETE",
+    },
+  );
 }
 
 export async function getCourse(slug: string) {
@@ -1293,13 +1382,16 @@ export async function getProfile() {
   return {
     ...profile,
     id: sessionUser?.id ?? profile?.id ?? profile?.user_id ?? null,
-    first_name: metadata.first_name ?? profile?.first_name,
-    second_name: metadata.second_name ?? profile?.second_name,
+    first_name: profile?.first_name ?? metadata.first_name,
+    second_name: profile?.second_name ?? metadata.second_name,
     email: readSession()?.user?.email ?? profile?.email,
     phone: metadata.phone ?? profile?.phone,
     country: metadata.country ?? profile?.country,
     date_of_birth: metadata.date_of_birth ?? profile?.date_of_birth,
-    bio: metadata.bio ?? profile?.bio,
+    bio: profile?.bio ?? metadata.bio,
+    area_of_expertise: profile?.area_of_expertise ?? metadata.area_of_expertise ?? "",
+    academic_credentials: profile?.academic_credentials ?? metadata.academic_credentials ?? "",
+    cv_url: profile?.cv_url ?? metadata.cv_url ?? "",
     avatar: readSession()?.user?.avatar ?? profile?.avatar ?? null,
   };
 }
@@ -1336,6 +1428,30 @@ export async function uploadProfileImage(file: File): Promise<string> {
   });
 }
 
+export async function uploadTutorCv(file: File): Promise<string> {
+  const session = await getProfileSession();
+  const { url, anonKey } = getSupabaseConfig();
+  return uploadTutorCvToStorage({
+    file,
+    userId: String(session.user?.id ?? ""),
+    supabaseUrl: url,
+    anonKey,
+    accessToken: session.access,
+  });
+}
+
+export async function getTutorCvDownloadUrl(): Promise<string> {
+  const payload = await apiRequest<{ download_url?: string }>("/me/tutor-cv/");
+  if (!payload.download_url) {
+    throw new Error("The API did not return a secure CV download URL.");
+  }
+  return payload.download_url;
+}
+
+export async function removeTutorCv(): Promise<void> {
+  await apiRequest<{ removed?: boolean }>("/me/tutor-cv/", { method: "DELETE" });
+}
+
 export async function updateProfileAvatar(avatarUrl: string): Promise<string> {
   const session = await getProfileSession();
   const { url, anonKey } = getSupabaseConfig();
@@ -1359,6 +1475,20 @@ export async function updateProfileField(
   value: string,
 ): Promise<{ emailPending: boolean }> {
   const session = await getProfileSession();
+  const publicTutorFields = [
+    "first_name",
+    "second_name",
+    "bio",
+    "area_of_expertise",
+    "academic_credentials",
+    "cv_url",
+  ];
+  if (publicTutorFields.includes(field)) {
+    await apiRequest("/me/tutor-profile/", {
+      method: "PATCH",
+      body: JSON.stringify({ [field]: value }),
+    });
+  }
   const { url, anonKey } = getSupabaseConfig();
   const result = await updateSupabaseUserProfile({
     metadata: field === "email" ? {} : { [field]: value },
@@ -1393,7 +1523,6 @@ export async function getTutorStudents(courseIds: string[]) {
   const allowedCourseIds = new Set(courseIds.map((id) => id.trim()).filter(Boolean));
   if (allowedCourseIds.size === 0) return [];
 
-  const tutorId = String(readSession()?.user?.id ?? "");
   const payload = await apiRequest<unknown>("/tutor/students/");
   const records = getApiRecords(payload, "results", "enrollments", "students", "data");
   return records.filter((record) => {
@@ -1403,24 +1532,7 @@ export async function getTutorStudents(courseIds: string[]) {
       typeof courseReference === "object" && courseReference !== null
         ? String(asApiRecord(courseReference).id ?? "")
         : String(courseReference);
-    const user = asApiRecord(
-      record.user ??
-        record.student ??
-        record.learner ??
-        record.profile ??
-        record.student_profile ??
-        record.student_details ??
-        record.user_details ??
-        record.student_data ??
-        record.user_data ??
-        record.profile_data,
-    );
-    const userReference = record.user_id ?? record.student_id ?? user.id ?? "";
-    const userId =
-      typeof userReference === "object" && userReference !== null
-        ? String(asApiRecord(userReference).id ?? asApiRecord(userReference).user_id ?? "")
-        : String(userReference);
-    return allowedCourseIds.has(courseId) && userId !== tutorId;
+    return allowedCourseIds.has(courseId);
   });
 }
 

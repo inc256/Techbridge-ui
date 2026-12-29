@@ -25,10 +25,9 @@ type CourseModule = CourseDetailsViewModule;
 export const Route = createFileRoute("/student/course/$slug")({
   pendingComponent: StudentCourseDetailsSkeleton,
   loader: async ({ params }) => {
-    const courses = await getCourses();
-    const listedCourse = courses.find((course) => course.slug === params.slug);
-    if (!listedCourse) throw notFound();
-    const course = await getCourse(listedCourse.id);
+    const [course, courses] = await Promise.all([getCourse(params.slug), getCourses()]);
+    const listedCourse = courses.find((item) => item.slug === params.slug);
+    if (listedCourse) course.students = listedCourse.students;
     const [modulesResult, instructorResult, ratingResult] = await Promise.allSettled([
       getCourseModules(course.id),
       getCourseInstructor(course.id),

@@ -187,6 +187,9 @@ export type CourseInstructor = {
   second_name?: string;
   headline?: string;
   bio?: string;
+  area_of_expertise?: string;
+  academic_credentials?: string;
+  cv_url?: string | null;
   country?: string;
   socials?: Record<string, unknown>;
   avatar?: string | null;
@@ -242,6 +245,9 @@ export type Certificate = {
   verifyCount?: number;
   lastVerifiedAt?: string | null;
   pdfUrl?: string | null;
+  coursePrice?: number;
+  certificatePrice?: number;
+  certificatePaid?: boolean;
 };
 
 export type QuizChoice = {
@@ -801,6 +807,10 @@ function normalizeCourse(item: any): Course {
     (instructorNameParts.length ? instructorNameParts.join(" ") : undefined) ??
     instructorRecord?.username ??
     (typeof item?.instructor === "string" ? item.instructor : "Instructor");
+  const instructorDisplayName =
+    /^(?:by\s+)?(?:course\s+)?(?:instructor|tutor)$/i.test(String(instructor).trim())
+      ? "Tutor"
+      : String(instructor).trim();
   const instructorTitle =
     instructorRecord?.headline ?? instructorRecord?.role ?? item?.instructor_title;
   const rawModules = Array.isArray(item?.modules)
@@ -887,7 +897,7 @@ function normalizeCourse(item: any): Course {
         .replace(/(^-|-$)/g, "") ??
       "course",
     title: item?.title ?? "",
-    instructor: String(instructor),
+    instructor: instructorDisplayName || "Tutor",
     instructorTitle: instructorTitle ?? "Course instructor",
     category: String(category),
     level: item?.level ? normalizeLevel(item?.level) : undefined,
@@ -915,7 +925,7 @@ function normalizeCourse(item: any): Course {
     description: String(item?.description ?? "").trim() || String(item?.subtitle ?? "").trim(),
     modules: Math.max(0, moduleCount),
     lessons,
-    language: item?.language ?? item?.course_language ?? undefined,
+    language: String(item?.language ?? item?.course_language ?? "English").trim() || "English",
     subtitles: Number(item?.subtitle_count ?? item?.subtitles ?? 0) || undefined,
     instructorBio:
       instructorRecord?.bio ?? item?.instructor_bio ?? item?.instructor_description ?? undefined,
@@ -1087,35 +1097,47 @@ function invalidateMyEnrollmentsCache(): void {
 
 export function getCourses(query?: string | URLSearchParams): Promise<Course[]> {
   const queryString = query ? `?${String(query).replace(/^\?/, "")}` : "";
-  const requestKey = queryString;
-  const cached = courseListCache.get(requestKey);
-  if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.courses);
-  if (cached) courseListCache.delete(requestKey);
-
-  const pending = courseListRequests.get(requestKey);
-  if (pending) return pending;
-
-  const request = (async () => {
-    const payload = await apiRequest<ApiEnvelope<any> | any>(`/courses/${queryString}`);
+  return (async () => {
+    const [payload, enrollmentPayload] = await Promise.all([
+      apiRequest<ApiEnvelope<any> | any>(`/courses/${queryString}`),
+      apiRequest<ApiEnvelope<any> | any>(`/enrollments/`).catch(() => null),
+    ]);
     const list = Array.isArray(payload) ? payload : (payload?.results ?? []);
-    return (list as any[]).map(normalizeCourse);
-  })().then((courses) => {
-    courseListCache.set(requestKey, {
-      courses,
-      expiresAt: Date.now() + COURSE_CATALOG_CACHE_TTL_MS,
+    const enrollmentRecords = Array.isArray(enrollmentPayload)
+      ? enrollmentPayload
+      : ((enrollmentPayload as any)?.results ??
+        (enrollmentPayload as any)?.enrollments ??
+        (enrollmentPayload as any)?.data ??
+        []);
+    const learnerIdsByCourse = new Map<string, Set<string>>();
+    for (const enrollment of enrollmentRecords as any[]) {
+      const course = enrollment?.course;
+      const courseId = String(
+        enrollment?.course_id ??
+          (typeof course === "object" ? course?.id : "") ??
+          enrollment?.enrolled_course_id ??
+          "",
+      );
+      if (!courseId) continue;
+      const status = String(enrollment?.status ?? "active").toLowerCase();
+      if (["expired", "cancelled", "dropped"].includes(status)) continue;
+      const user = enrollment?.user;
+      const learnerId = String(
+        enrollment?.user_id ??
+          (typeof user === "object" ? user?.id : "") ??
+          enrollment?.student_id ??
+          "",
+      );
+      if (!learnerId) continue;
+      if (!learnerIdsByCourse.has(courseId)) learnerIdsByCourse.set(courseId, new Set());
+      learnerIdsByCourse.get(courseId)!.add(learnerId);
+    }
+    return (list as any[]).map((item) => {
+      const course = normalizeCourse(item);
+      const count = learnerIdsByCourse.get(course.id)?.size;
+      return count !== undefined ? { ...course, students: count } : course;
     });
-    return courses;
-  });
-  courseListRequests.set(requestKey, request);
-  void request.then(
-    () => {
-      if (courseListRequests.get(requestKey) === request) courseListRequests.delete(requestKey);
-    },
-    () => {
-      if (courseListRequests.get(requestKey) === request) courseListRequests.delete(requestKey);
-    },
-  );
-  return request;
+  })();
 }
 
 export function getCategories(): Promise<CourseCategory[]> {
@@ -1196,6 +1218,8 @@ export type StudentEnrollment = {
   timeframeDays?: number;
   weeklyPlanTotalWeeks?: number;
   originalDeadlineAt?: string;
+  completionDurationDays?: number | null;
+  completionTiming?: "early" | "on_time" | "late" | null;
   expiresAt?: string;
   completedAt?: string | null;
   weeklyPlan: StudentWeeklyPlanWeek[];
@@ -1262,6 +1286,9 @@ export async function getMyEnrollments(availableCourses?: Course[] | Promise<Cou
       timeframeDays: Number(item?.timeframe_days ?? 30),
       weeklyPlanTotalWeeks: Number(item?.weekly_plan_total_weeks ?? item?.weekly_plan?.length ?? 0),
       originalDeadlineAt: item?.original_deadline_at,
+      completionDurationDays:
+        item?.completion_duration_days == null ? null : Number(item.completion_duration_days),
+      completionTiming: item?.completion_timing ?? null,
       expiresAt: item?.expires_at,
       completedAt: item?.completed_at ?? null,
       weeklyPlan: Array.isArray(item?.weekly_plan) ? item.weekly_plan : [],
@@ -1356,7 +1383,16 @@ export async function getMyCertificates(): Promise<Certificate[]> {
     issuedAt: item?.issued_at ?? undefined,
     courseId: String(item?.course_id ?? item?.course?.id ?? ""),
     userId: String(item?.user_id ?? item?.user?.id ?? ""),
+    coursePrice: Number(item?.course_price ?? 0),
+    certificatePrice: Number(item?.certificate_price ?? 0),
+    certificatePaid: Boolean(item?.certificate_paid),
   }));
+}
+
+export async function checkCertificateDownloadAccess(certificateId: string) {
+  return apiRequest<{ allowed: boolean; included: boolean }>(
+    `/certificates/${encodeURIComponent(certificateId)}/download-access/`,
+  );
 }
 
 export function getCertificateQrUrl(certificateId: string): string {
@@ -1783,12 +1819,13 @@ export async function getCourseModules(courseId: string) {
             ...lesson,
             id: String(lesson?.id ?? ""),
             title: lesson?.title ?? `Lesson ${lessonIndex + 1}`,
-            type: type === "pdf" || type === "ppt" ? "document" : type,
+            type: type === "pdf" || type === "ppt" || type === "word" ? "document" : type,
             lesson_order: Number(lesson?.position ?? lessonIndex + 1),
             video_url: type === "video" ? contentUrl : "",
             audio_file: type === "audio" ? contentUrl : "",
             pdf_file: type === "pdf" ? contentUrl : "",
             ppt_file: type === "ppt" ? contentUrl : "",
+            word_file: type === "word" ? contentUrl : "",
             content: typeof lesson?.notes?.text === "string" ? lesson.notes.text : "",
             description:
               typeof lesson?.notes?.description === "string" ? lesson.notes.description : "",

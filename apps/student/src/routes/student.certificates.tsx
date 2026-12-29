@@ -2,7 +2,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Award, Download, Share2, ExternalLink, Check, Sparkles, Users, Clock } from "lucide-react";
 import { useEffect, useState } from "react";
-import { getMyCertificates, getCertificateBranding, getCertificateQrUrl, getMe } from "@/lib/api";
+import {
+  checkCertificateDownloadAccess,
+  getMyCertificates,
+  getCertificateBranding,
+  getCertificateQrUrl,
+  getMe,
+  getPaymentStatus,
+  initiatePayment,
+} from "@/lib/api";
 import type { Certificate } from "@/lib/api";
 import { StudentPageSkeleton } from "@/components/student-page-skeleton";
 import {
@@ -40,6 +48,20 @@ function Certificates() {
   const [branding, setBranding] = useState<CertificateBranding>(emptyCertificateBranding);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [paymentTarget, setPaymentTarget] = useState<ExtendedCertificate | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "card">("mobile_money");
+  const [phoneNumber, setPhoneNumber] = useState("");
+  const [payerEmail, setPayerEmail] = useState("");
+  const [paymentReference, setPaymentReference] = useState<string | null>(null);
+  const [paymentStatus, setPaymentStatus] = useState<string | null>(null);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [paymentLoading, setPaymentLoading] = useState(false);
+
+  const refreshCertificates = async () => {
+    const refreshed = await getMyCertificates();
+    setCertificates(refreshed);
+  };
 
   useEffect(() => {
     const loadData = async () => {
@@ -78,7 +100,16 @@ function Certificates() {
     }
   };
 
-  const handleDownload = (cert: ExtendedCertificate) => {
+  const handleDownload = async (cert: ExtendedCertificate) => {
+    setDownloadError(null);
+    try {
+      await checkCertificateDownloadAccess(cert.id);
+    } catch (cause) {
+      setDownloadError(
+        cause instanceof Error ? cause.message : "Certificate download access could not be verified.",
+      );
+      return;
+    }
     const w = window.open("", "_blank");
     if (!w) {
       window.alert("Allow pop-ups to open the A4 certificate for download.");
@@ -109,6 +140,53 @@ function Certificates() {
     w.document.open();
     w.document.write(html);
     w.document.close();
+  };
+
+  const startCertificatePayment = async () => {
+    if (!paymentTarget) return;
+    setPaymentLoading(true);
+    setPaymentError(null);
+    try {
+      const result = await initiatePayment("makypay", {
+        course_id: paymentTarget.courseId,
+        purpose: "certificate",
+        method: paymentMethod,
+        ...(paymentMethod === "mobile_money"
+          ? { phone_number: phoneNumber.trim() }
+          : { email: payerEmail.trim() }),
+      });
+      if (typeof result?.payment?.reference !== "string") {
+        throw new Error("The payment service did not return a payment reference.");
+      }
+      if (typeof result.redirect_url === "string" && result.redirect_url) {
+        window.location.assign(result.redirect_url);
+        return;
+      }
+      setPaymentReference(result.payment.reference);
+      setPaymentStatus(String(result.payment.status ?? "pending"));
+    } catch (cause) {
+      setPaymentError(cause instanceof Error ? cause.message : "Could not start certificate payment.");
+    } finally {
+      setPaymentLoading(false);
+    }
+  };
+
+  const refreshCertificatePayment = async () => {
+    if (!paymentReference) return;
+    setPaymentLoading(true);
+    setPaymentError(null);
+    try {
+      const result = await getPaymentStatus(paymentReference);
+      const status = String(result?.payment?.status ?? "pending");
+      setPaymentStatus(status);
+      if (status === "completed") {
+        await refreshCertificates();
+      }
+    } catch (cause) {
+      setPaymentError(cause instanceof Error ? cause.message : "Could not check payment status.");
+    } finally {
+      setPaymentLoading(false);
+    }
   };
 
   const handleShare = async (cert: ExtendedCertificate) => {
@@ -237,6 +315,11 @@ function Certificates() {
           offers one. They remain available here for you to view, print, or share later.
         </p>
       </div>
+      {downloadError && (
+        <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+          {downloadError}
+        </p>
+      )}
 
       {/* Certificate List */}
       {certificates.length === 0 ? (
@@ -308,13 +391,30 @@ function Certificates() {
                     <span>Issued certificate</span>
                   </div>
                   <div className="flex flex-wrap gap-1.5 sm:gap-2">
+                    {cert.certificatePaid || Number(cert.coursePrice) > 0 ? (
                     <button
-                      onClick={() => handleDownload(cert)}
+                      onClick={() => void handleDownload(cert)}
                       className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 sm:px-3 py-1.5 sm:py-2 text-[10px] sm:text-xs font-medium hover:bg-gray-50 transition-colors active:scale-95 touch-manipulation"
                     >
                       <Download className="h-3 w-3" />
                       <span className="hidden xs:inline">Download A4</span>
                     </button>
+                    ) : Number(cert.certificatePrice) >= 500 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPaymentTarget(cert);
+                          setPaymentReference(null);
+                          setPaymentStatus(null);
+                          setPaymentError(null);
+                        }}
+                        className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                      >
+                        Pay UGX {Number(cert.certificatePrice).toLocaleString()} to download
+                      </button>
+                    ) : (
+                      <span className="text-xs text-amber-700">Certificate fee not set by tutor</span>
+                    )}
                     <button
                       onClick={() => handleShare(cert)}
                       className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 sm:px-3 py-1.5 sm:py-2 text-[10px] sm:text-xs font-medium hover:bg-gray-50 transition-colors active:scale-95 touch-manipulation"
@@ -327,6 +427,118 @@ function Certificates() {
               </div>
             );
           })}
+        </div>
+      )}
+      {paymentTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="certificate-payment-title"
+            className="w-full max-w-lg space-y-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-xl"
+          >
+            <div>
+              <h2 id="certificate-payment-title" className="text-lg font-semibold">
+                Certificate payment
+              </h2>
+              <p className="mt-1 text-sm text-gray-600">
+                {paymentTarget.title}: UGX {Number(paymentTarget.certificatePrice).toLocaleString()}
+              </p>
+            </div>
+            {paymentError && <p role="alert" className="text-sm text-red-700">{paymentError}</p>}
+            {paymentReference ? (
+              <div className="space-y-3">
+                <p role="status" className="text-sm">
+                  Payment status: <strong className="capitalize">{paymentStatus}</strong>
+                </p>
+                {paymentStatus !== "completed" && (
+                  <p className="text-sm text-gray-600">Complete the MakyPay prompt, then check payment.</p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void refreshCertificatePayment()}
+                    disabled={paymentLoading}
+                    className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                  >
+                    {paymentLoading ? "Checking..." : "Check payment"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentTarget(null)}
+                    className="rounded-lg border px-4 py-2 text-sm"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <fieldset className="space-y-2">
+                  <legend className="text-sm font-medium">Payment method</legend>
+                  <label className="flex gap-2 text-sm">
+                    <input
+                      type="radio"
+                      checked={paymentMethod === "mobile_money"}
+                      onChange={() => setPaymentMethod("mobile_money")}
+                    />
+                    Mobile Money
+                  </label>
+                  <label className="flex gap-2 text-sm">
+                    <input
+                      type="radio"
+                      checked={paymentMethod === "card"}
+                      onChange={() => setPaymentMethod("card")}
+                    />
+                    Card
+                  </label>
+                </fieldset>
+                {paymentMethod === "mobile_money" ? (
+                  <label className="block space-y-1 text-sm">
+                    Uganda mobile number
+                    <input
+                      type="tel"
+                      value={phoneNumber}
+                      onChange={(event) => setPhoneNumber(event.target.value)}
+                      className="w-full rounded-lg border px-3 py-2"
+                    />
+                  </label>
+                ) : (
+                  <label className="block space-y-1 text-sm">
+                    Email for secure card checkout
+                    <input
+                      type="email"
+                      value={payerEmail}
+                      onChange={(event) => setPayerEmail(event.target.value)}
+                      className="w-full rounded-lg border px-3 py-2"
+                    />
+                  </label>
+                )}
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentTarget(null)}
+                    disabled={paymentLoading}
+                    className="rounded-lg border px-4 py-2 text-sm"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void startCertificatePayment()}
+                    disabled={
+                      paymentLoading ||
+                      (paymentMethod === "mobile_money" && !phoneNumber.trim()) ||
+                      (paymentMethod === "card" && !payerEmail.trim())
+                    }
+                    className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                  >
+                    {paymentLoading ? "Starting..." : "Pay certificate fee"}
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
         </div>
       )}
     </div>

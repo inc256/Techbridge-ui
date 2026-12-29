@@ -16,13 +16,16 @@ import {
   deleteTutorModule,
   getCourse,
   getCourseCategories,
+  getCourseReviewHistory,
   patchCourse,
   resolveTutorMedia,
+  uploadCourseLessonFile,
   uploadCourseThumbnail,
   uploadPptPresentation,
   updateTutorLesson,
   updateTutorModule,
   type CourseCategory,
+  type CourseReviewRecord,
   type CourseWritePayload,
   type WeeklyPlanWeek,
 } from "../lib/api";
@@ -45,9 +48,11 @@ export type CourseBuilderApi = {
   getCourse: typeof getCourse;
   getCourseCategories: typeof getCourseCategories;
   getCourseModules: (courseId: string) => Promise<CourseBuilderModuleRecord[]>;
+  getCourseReviewHistory?: typeof getCourseReviewHistory;
   patchCourse: typeof patchCourse;
   resolveTutorMedia: typeof resolveTutorMedia;
   uploadCourseThumbnail: typeof uploadCourseThumbnail;
+  uploadCourseLessonFile: typeof uploadCourseLessonFile;
   uploadPptPresentation: typeof uploadPptPresentation;
   updateTutorLesson: typeof updateTutorLesson;
   updateTutorModule: typeof updateTutorModule;
@@ -71,6 +76,18 @@ type CourseBuilderModuleRecord = {
 
 const steps = ["Details", "Outcomes & Requirements", "Curriculum", "Weekly Plan", "Preview"];
 const courseLevels = ["General", "Fundamental", "Intermediate", "Advanced"] as const;
+const courseLanguages = [
+  "English",
+  "Arabic",
+  "Chinese",
+  "French",
+  "German",
+  "Hindi",
+  "Japanese",
+  "Portuguese",
+  "Spanish",
+  "Swahili",
+];
 const courseStatuses = ["Draft", "Pending Approval", "Published", "Cancelled"] as const;
 const courseCurrencies = [
   { code: "UGX", label: "UGX - Ugandan shilling" },
@@ -89,6 +106,7 @@ type BuilderCourse = {
   title: string;
   summary: string;
   description: string;
+  language: string;
   categoryId: string;
   thumbnailUrl: string;
   level: CourseWritePayload["level"];
@@ -98,6 +116,7 @@ type BuilderCourse = {
   price: string;
   currency: string;
   certificateEnabled: boolean;
+  certificatePrice: string;
   certificateTemplateId: CertificateTemplateId;
   timeframeDays: string;
   weeklyPlan: WeeklyPlanWeek[];
@@ -107,7 +126,7 @@ type CurriculumLesson = {
   clientId: string;
   id?: string;
   title: string;
-  type: "Video" | "Audio" | "Text" | "Pdf" | "PPT";
+  type: "Video" | "Audio" | "Text" | "Pdf" | "PPT" | "Word";
   contentUrl: string;
   notesText: string;
   xpReward: number;
@@ -125,7 +144,12 @@ type CurriculumModule = {
 
 function isCurriculumLessonType(value: unknown): value is CurriculumLesson["type"] {
   return (
-    value === "Video" || value === "Audio" || value === "Text" || value === "Pdf" || value === "PPT"
+    value === "Video" ||
+    value === "Audio" ||
+    value === "Text" ||
+    value === "Pdf" ||
+    value === "PPT" ||
+    value === "Word"
   );
 }
 
@@ -133,6 +157,7 @@ const emptyCourse: BuilderCourse = {
   title: "",
   summary: "",
   description: "",
+  language: "English",
   categoryId: "",
   thumbnailUrl: "",
   level: "Fundamental",
@@ -142,6 +167,7 @@ const emptyCourse: BuilderCourse = {
   price: "0",
   currency: "",
   certificateEnabled: false,
+  certificatePrice: "0",
   certificateTemplateId: "techbridge-achievement",
   timeframeDays: "30",
   weeklyPlan: [],
@@ -152,12 +178,14 @@ function courseDetailsSnapshot(course: BuilderCourse): string {
     title: course.title.trim(),
     summary: course.summary.trim(),
     description: course.description.trim(),
+    language: course.language.trim(),
     categoryId: course.categoryId,
     thumbnailUrl: course.thumbnailUrl.trim(),
     level: course.level,
     price: course.price,
     currency: course.currency.trim(),
     certificateEnabled: course.certificateEnabled,
+    certificatePrice: course.certificatePrice,
     certificateTemplateId: course.certificateTemplateId,
     timeframeDays: course.timeframeDays,
   });
@@ -382,6 +410,8 @@ export function CourseBuilder({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [reviewHistory, setReviewHistory] = useState<CourseReviewRecord[]>([]);
+  const [reviewHistoryError, setReviewHistoryError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [thumbnailUploading, setThumbnailUploading] = useState(false);
   const [thumbnailUploadError, setThumbnailUploadError] = useState<string | null>(null);
@@ -525,6 +555,8 @@ export function CourseBuilder({
     setLoadError(null);
     setSaveError(null);
     setSaveMessage(null);
+    setReviewHistory([]);
+    setReviewHistoryError(null);
     setLoadingCourse(Boolean(courseId));
     originalCourseDetailsRef.current = null;
     originalOutcomesRequirementsRef.current = null;
@@ -573,6 +605,7 @@ export function CourseBuilder({
             title: String(data?.title ?? ""),
             summary: String(data?.summary ?? ""),
             description: String(data?.description ?? ""),
+            language: String(data?.language ?? "English"),
             categoryId: String(data?.category_id ?? ""),
             thumbnailUrl: api.resolveTutorMedia(data?.thumbnail_url, "thumbnails"),
             level,
@@ -584,6 +617,7 @@ export function CourseBuilder({
             certificateEnabled: Boolean(
               data?.certificate ?? data?.certificate_enabled ?? data?.has_certificate ?? false,
             ),
+            certificatePrice: String(data?.certificate_price ?? 0),
             certificateTemplateId: normalizeCertificateTemplate(
               data?.certificate_template ?? data?.certificate_template_id,
             ),
@@ -601,6 +635,22 @@ export function CourseBuilder({
           setModules(loadedModules);
           originalModulesRef.current = loadedModules;
           setEditingId(String(data?.id ?? courseId));
+          if (api.getCourseReviewHistory && data?.id) {
+            void api
+              .getCourseReviewHistory(String(data.id))
+              .then((history) => {
+                if (active) setReviewHistory(history);
+              })
+              .catch((cause: unknown) => {
+                if (active) {
+                  setReviewHistoryError(
+                    cause instanceof Error
+                      ? cause.message
+                      : "Could not load course review history.",
+                  );
+                }
+              });
+          }
         })
         .catch((cause: unknown) => {
           if (active)
@@ -775,6 +825,25 @@ export function CourseBuilder({
       throw new Error("Course timeframe must be a whole number between 1 and 3650 days.");
     }
 
+    const language = course.language.trim();
+    if (!language || language.length > 100) {
+      throw new Error("Enter a course language using 1 to 100 characters.");
+    }
+
+    const certificatePrice = Number(course.certificatePrice);
+    if (
+      !course.certificatePrice.trim() ||
+      !Number.isInteger(certificatePrice) ||
+      certificatePrice < 0 ||
+      certificatePrice > 10_000_000 ||
+      (certificatePrice > 0 && certificatePrice < 500)
+    ) {
+      throw new Error("Certificate price must be 0 or a whole number of at least UGX 500.");
+    }
+    if (course.certificateEnabled && price === 0 && certificatePrice < 500) {
+      throw new Error("Free courses offering certificates need a tutor-set fee of at least UGX 500.");
+    }
+
     const slug = course.title
       .trim()
       .toLowerCase()
@@ -788,12 +857,14 @@ export function CourseBuilder({
       slug,
       summary: course.summary.trim(),
       description: course.description.trim(),
+      language,
       thumbnail_url: course.thumbnailUrl.trim() || null,
       level: course.level,
       category_id: course.categoryId || null,
       price,
       currency: course.currency.trim() || null,
       certificate: course.certificateEnabled,
+      certificate_price: course.certificateEnabled && price === 0 ? certificatePrice : 0,
       certificate_template: course.certificateTemplateId,
       timeframe_days: timeframeDays,
     };
@@ -901,6 +972,10 @@ export function CourseBuilder({
           courseStatuses.find((value) => value === savedCourse?.status) ?? course.status;
         setCourse((current) => ({ ...current, status }));
         originalStatusRef.current = status;
+        if (api.getCourseReviewHistory) {
+          setReviewHistory(await api.getCourseReviewHistory(editingId));
+          setReviewHistoryError(null);
+        }
         setSaveMessage(
           status === "Pending Approval"
             ? "Submitted for admin approval. Students cannot access it until it is approved."
@@ -1037,6 +1112,23 @@ export function CourseBuilder({
                   />
                 </label>
 
+                <label className="flex flex-col gap-2">
+                  <span className="text-sm text-[#1f2937] dark:text-[#e5e7eb]">
+                    Language of instruction
+                  </span>
+                  <input
+                    list="course-language-options"
+                    value={course.language}
+                    onChange={(event) => update("language", event.target.value)}
+                    maxLength={100}
+                    placeholder="e.g. English"
+                    className="w-full rounded-lg border border-[#e5e7eb] bg-white px-4 py-3 text-[15px] text-[#1f2937] outline-none focus:border-[#00c17a] dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+                  />
+                  <datalist id="course-language-options">
+                    {courseLanguages.map((language) => <option key={language} value={language} />)}
+                  </datalist>
+                </label>
+
                 <label className="flex items-center justify-between gap-4 rounded-lg border border-[#e5e7eb] px-4 py-3 md:col-span-2 dark:border-[#293b30]">
                   <span>
                     <span className="block text-sm font-medium text-[#1f2937] dark:text-white">
@@ -1053,6 +1145,27 @@ export function CourseBuilder({
                     className="h-5 w-5 accent-[#22c55e]"
                   />
                 </label>
+
+                {course.certificateEnabled && Number(course.price) === 0 && (
+                  <label className="flex max-w-md flex-col gap-2 md:col-span-2">
+                    <span className="text-sm text-[#1f2937] dark:text-[#e5e7eb]">
+                      Certificate fee (UGX)
+                    </span>
+                    <input
+                      type="number"
+                      min="500"
+                      max="10000000"
+                      step="1"
+                      value={course.certificatePrice}
+                      onChange={(event) => update("certificatePrice", event.target.value)}
+                      className="w-full rounded-lg border border-[#e5e7eb] bg-white px-4 py-3 text-[15px] text-[#1f2937] outline-none focus:border-[#00c17a] dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+                    />
+                    <span className="text-xs text-[#6b7280] dark:text-[#a6b8aa]">
+                      Certificate download requires this fee. Paid courses include their
+                      certificate in the course price.
+                    </span>
+                  </label>
+                )}
 
                 {course.certificateEnabled && (
                   <section
@@ -1600,7 +1713,7 @@ export function CourseBuilder({
                                     }
                                     className="w-full rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
                                   >
-                                    {["Video", "Audio", "Text", "Pdf", "PPT"].map((type) => (
+                                    {["Video", "Audio", "Text", "Pdf", "PPT", "Word"].map((type) => (
                                       <option key={type}>{type}</option>
                                     ))}
                                   </select>
@@ -1627,14 +1740,60 @@ export function CourseBuilder({
                                     />
                                   ) : (
                                     <div className="grid gap-2 sm:grid-cols-[1fr_2fr]">
-                                      {lesson.type === "PPT" && (
+                                      {(lesson.type === "PPT" || lesson.type === "Word") && (
+                                        <>
+                                          <label className="flex cursor-pointer flex-col gap-1 rounded-lg border border-dashed border-emerald-600/50 px-3 py-2 text-sm text-emerald-800 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950 sm:col-span-2">
+                                            <span className="font-semibold">
+                                              Upload existing {lesson.type === "PPT" ? "PowerPoint" : "Word"} file
+                                            </span>
+                                            <span className="text-xs opacity-75">
+                                              {lesson.type === "PPT" ? ".ppt or .pptx" : ".doc or .docx"}; maximum 100 MB
+                                            </span>
+                                            <input
+                                              type="file"
+                                              accept={lesson.type === "PPT" ? ".ppt,.pptx" : ".doc,.docx"}
+                                              className="sr-only"
+                                              onChange={(event) => {
+                                                const file = event.target.files?.[0];
+                                                event.target.value = "";
+                                                if (!file) return;
+                                                setPptUploadError(null);
+                                                void api.uploadCourseLessonFile(file).then(
+                                                  (url) =>
+                                                    updateModules((items) =>
+                                                      items.map((item, index) =>
+                                                        index !== moduleIndex
+                                                          ? item
+                                                          : {
+                                                              ...item,
+                                                              lessons: item.lessons.map((entry, entryIndex) =>
+                                                                entryIndex === lessonIndex
+                                                                  ? { ...entry, contentUrl: url }
+                                                                  : entry,
+                                                              ),
+                                                            },
+                                                      ),
+                                                    ),
+                                                  (cause: unknown) =>
+                                                    setPptUploadError(
+                                                      cause instanceof Error
+                                                        ? cause.message
+                                                        : "Could not upload the course file.",
+                                                    ),
+                                                );
+                                              }}
+                                            />
+                                          </label>
+                                          {lesson.type === "PPT" && (
                                         <button
                                           type="button"
                                           onClick={() => setPptEditorTarget({ moduleIndex, lessonIndex })}
                                           className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800 sm:col-span-2"
                                         >
-                                          Create presentation
+                                          Create presentation (editor)
                                         </button>
+                                          )}
+                                        </>
                                       )}
                                       <input
                                         aria-label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} content URL`}
@@ -2065,13 +2224,22 @@ export function CourseBuilder({
                           <option
                             key={status}
                             value={status}
-                            disabled={status === "Pending Approval" && !isAdmin}
+                            disabled={
+                              (status === "Pending Approval" && !isAdmin) ||
+                              (status === "Published" &&
+                                isAdmin &&
+                                originalStatusRef.current === "Pending Approval")
+                            }
                           >
-                            {status === "Published" && !isAdmin
-                              ? "Submit for approval"
-                              : status === "Pending Approval" && isAdmin
-                                ? "Pending approval"
-                                : status}
+                            {status === "Published" &&
+                            isAdmin &&
+                            originalStatusRef.current === "Pending Approval"
+                              ? "Published (use review rubric)"
+                              : status === "Published" && !isAdmin
+                                ? "Submit for approval"
+                                : status === "Pending Approval" && isAdmin
+                                  ? "Pending approval"
+                                  : status}
                           </option>
                         ))}
                       </select>
@@ -2082,11 +2250,66 @@ export function CourseBuilder({
                         tutor approval queue.
                       </p>
                     )}
+                    {isAdmin && originalStatusRef.current === "Pending Approval" && (
+                      <p className="mt-2 max-w-xl text-sm text-muted-foreground">
+                        Use the review rubric to approve and publish this submission.
+                      </p>
+                    )}
                     {course.status === "Pending Approval" && !isAdmin && (
                       <p className="mt-2 max-w-xl text-sm text-amber-700 dark:text-amber-300">
                         Your course is waiting for admin review. It will become visible to students
                         after approval.
                       </p>
+                    )}
+                    {!isAdmin && editingId && (
+                      <section
+                        className="mt-5 max-w-2xl rounded-lg border border-[#e5e7eb] p-4 dark:border-[#293b30]"
+                        aria-labelledby="course-review-history-title"
+                      >
+                        <h3
+                          id="course-review-history-title"
+                          className="text-sm font-semibold text-[#1f2937] dark:text-white"
+                        >
+                          Review history
+                        </h3>
+                        {reviewHistoryError && (
+                          <p role="alert" className="mt-2 text-sm text-red-600">
+                            {reviewHistoryError}
+                          </p>
+                        )}
+                        {reviewHistory.length ? (
+                          <ol className="mt-3 space-y-3">
+                            {reviewHistory.map((review) => (
+                              <li
+                                key={review.id}
+                                className="border-t border-[#edf0ed] pt-3 first:border-0 first:pt-0 dark:border-[#293b30]"
+                              >
+                                <p className="text-sm font-medium text-[#344239] dark:text-[#d1d5db]">
+                                  {review.action === "submitted"
+                                    ? "Submitted for review"
+                                    : review.action === "approved"
+                                      ? "Approved"
+                                      : "Changes requested"}
+                                  <span className="ml-2 font-normal text-[#66736b] dark:text-[#a6b8aa]">
+                                    {new Date(review.created_at).toLocaleString()}
+                                  </span>
+                                </p>
+                                {review.feedback && (
+                                  <p className="mt-1 whitespace-pre-wrap text-sm text-[#66736b] dark:text-[#a6b8aa]">
+                                    {review.feedback}
+                                  </p>
+                                )}
+                              </li>
+                            ))}
+                          </ol>
+                        ) : (
+                          !reviewHistoryError && (
+                            <p className="mt-2 text-sm text-[#66736b] dark:text-[#a6b8aa]">
+                              No review decisions have been recorded for this course.
+                            </p>
+                          )
+                        )}
+                      </section>
                     )}
                     <button
                       type="button"
