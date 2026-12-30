@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import {
   Check,
@@ -14,8 +14,12 @@ import {
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { apiRequest as sharedApiRequest, getCategories, getCurrentUser } from "@/lib/api";
 import { CourseThumb } from "@/components/course-thumb";
+import { CourseReviewPanel } from "@/components/course-review-panel";
 
 export const Route = createFileRoute("/admin/courses")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    courseId: typeof search.courseId === "string" ? search.courseId : undefined,
+  }),
   component: AdminCourses,
 });
 
@@ -219,6 +223,8 @@ function StatCard({
 // ===================== MAIN COMPONENT =====================
 
 function AdminCourses() {
+  const { courseId: requestedCourseId } = Route.useSearch();
+  const navigate = useNavigate();
   const [courses, setCourses] = useState<Course[]>([]);
   const [currentUserId, setCurrentUserId] = useState("");
   const [cats, setCats] = useState<Category[]>([]);
@@ -246,6 +252,7 @@ function AdminCourses() {
   const [toast, setToast] = useState<Toast | null>(null);
   const [modal, setModal] = useState<"edit" | null>(null);
   const [active, setActive] = useState<Course | null>(null);
+  const [reviewCourseId, setReviewCourseId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -265,6 +272,15 @@ function AdminCourses() {
   const showToast = (msg: string, ok: boolean = true) => {
     setToast({ msg, ok });
     setTimeout(() => setToast(null), 3500);
+  };
+
+  const closeReview = () => {
+    setReviewCourseId(null);
+    void navigate({
+      to: "/admin/courses",
+      search: { courseId: undefined },
+      replace: true,
+    });
   };
 
   const loadData = useCallback(() => {
@@ -479,6 +495,7 @@ function AdminCourses() {
       (c.category || "").toLowerCase().includes(term)
     );
   });
+  const selectedReviewCourseId = reviewCourseId ?? requestedCourseId;
 
   if (busy) {
     return (
@@ -713,13 +730,13 @@ function AdminCourses() {
                       </td>
                       <td className="py-3 px-3 sm:py-4 sm:px-4">
                         {course.status === "pending_approval" ? (
-                          <Link
-                            to="/admin/course-builder"
-                            search={{ courseId: course.id }}
+                          <button
+                            type="button"
+                            onClick={() => setReviewCourseId(course.id)}
                             className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-700"
                           >
                             <Check className="h-3.5 w-3.5" /> Review & approve
-                          </Link>
+                          </button>
                         ) : canManageCourse(course) ? (
                           <div className="relative" ref={dropdownRef}>
                             <button
@@ -976,6 +993,20 @@ function AdminCourses() {
               </button>
             </div>
           </div>
+        </Modal>
+      )}
+      {selectedReviewCourseId && (
+        <Modal
+          title={`Review ${courses.find((course) => course.id === selectedReviewCourseId)?.title ?? "Course"}`}
+          onClose={closeReview}
+        >
+          <CourseReviewPanel
+            courseId={selectedReviewCourseId}
+            onComplete={() => {
+              closeReview();
+              loadData();
+            }}
+          />
         </Modal>
       )}
 

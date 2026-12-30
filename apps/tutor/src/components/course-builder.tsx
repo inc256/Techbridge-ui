@@ -5,6 +5,7 @@ import {
   ChevronUp,
   GripVertical,
   Plus,
+  Search,
   Trash2,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -444,6 +445,7 @@ export function CourseBuilder({
   const originalWeeklyPlanRef = useRef<string | null>(null);
   const originalStatusRef = useRef<string | null>(null);
   const [categories, setCategories] = useState<CourseCategory[]>([]);
+  const [categorySearch, setCategorySearch] = useState("");
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [modules, setModules] = useState<CurriculumModule[]>([]);
   const [draggedModuleIndex, setDraggedModuleIndex] = useState<number | null>(null);
@@ -452,6 +454,29 @@ export function CourseBuilder({
   const [newWeeklySelections, setNewWeeklySelections] = useState<
     Record<number, { moduleId: string; lessonId: string }>
   >({});
+  const normalizedCategorySearch = categorySearch.trim().toLowerCase();
+  const categoryGroups = categories
+    .filter((category) => !category.parent_id)
+    .map((parent) => {
+      const parentMatches = parent.name.toLowerCase().includes(normalizedCategorySearch);
+      const children = categories
+        .filter((category) => category.parent_id === parent.id)
+        .sort((a, b) => a.name.localeCompare(b.name));
+      return {
+        parent,
+        children:
+          !normalizedCategorySearch || parentMatches
+            ? children
+            : children.filter((child) =>
+                child.name.toLowerCase().includes(normalizedCategorySearch),
+              ),
+        parentMatches,
+      };
+    })
+    .filter(
+      ({ children, parentMatches }) =>
+        !normalizedCategorySearch || parentMatches || children.length > 0,
+    );
 
   const lessonCount = modules.reduce((count, module) => count + module.lessons.length, 0);
   const savedModules = modules.filter(
@@ -1142,6 +1167,8 @@ export function CourseBuilder({
     }
   }
 
+  const hasPreviousApproval = reviewHistory.some((review) => review.action === "approved");
+
   if (loadingCourse) {
     return <TutorPageSkeleton variant="builder" />;
   }
@@ -1441,8 +1468,22 @@ export function CourseBuilder({
                   </label>
                 </div>
 
-                <label className="flex flex-col gap-2">
+                <div className="flex flex-col gap-2">
                   <span className="text-sm text-[#1f2937] dark:text-[#e5e7eb]">Category</span>
+                  <div className="relative">
+                    <Search
+                      aria-hidden="true"
+                      className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9ca3af]"
+                    />
+                    <input
+                      type="search"
+                      aria-label="Search course categories"
+                      value={categorySearch}
+                      onChange={(event) => setCategorySearch(event.target.value)}
+                      placeholder="Search categories..."
+                      className="h-11 w-full rounded-lg border border-[#e5e7eb] bg-white pl-10 pr-4 text-sm text-[#1f2937] outline-none placeholder:text-[#9ca3af] focus:border-[#00c17a] focus:ring-[3px] focus:ring-[#00c17a]/10 dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+                    />
+                  </div>
                   <Select
                     value={course.categoryId || "none"}
                     onValueChange={(value) => update("categoryId", value === "none" ? "" : value)}
@@ -1459,13 +1500,9 @@ export function CourseBuilder({
                         !categories.some((category) => category.id === course.categoryId) && (
                           <SelectItem value={course.categoryId}>Current category</SelectItem>
                         )}
-                      {categories
-                        .filter((category) => !category.parent_id)
-                        .map((parent) => {
-                          const children = categories
-                            .filter((category) => category.parent_id === parent.id)
-                            .sort((a, b) => a.name.localeCompare(b.name));
-                          return children.length > 0 ? (
+                      {categoryGroups.length ? (
+                        categoryGroups.map(({ parent, children }) =>
+                          children.length > 0 ? (
                             <SelectGroup key={parent.id}>
                               <SelectLabel>{parent.name}</SelectLabel>
                               {children.map((subcategory) => (
@@ -1478,8 +1515,13 @@ export function CourseBuilder({
                             <SelectItem key={parent.id} value={parent.id}>
                               {parent.name}
                             </SelectItem>
-                          );
-                        })}
+                          ),
+                        )
+                      ) : (
+                        <SelectGroup>
+                          <SelectLabel>No categories match your search.</SelectLabel>
+                        </SelectGroup>
+                      )}
                     </SelectContent>
                   </Select>
                   {categoryError && (
@@ -1487,7 +1529,7 @@ export function CourseBuilder({
                       Categories unavailable: {categoryError}
                     </span>
                   )}
-                </label>
+                </div>
 
                 <label className="flex flex-col gap-2">
                   <span className="text-sm text-[#1f2937] dark:text-[#e5e7eb]">Level</span>
@@ -2446,6 +2488,9 @@ export function CourseBuilder({
                       </span>
                       <Select
                         value={course.status}
+                        disabled={
+                          !isAdmin && course.status === "Pending Approval" && !hasPreviousApproval
+                        }
                         onValueChange={(value) => {
                           const status = courseStatuses.find((candidate) => candidate === value);
                           if (status) update("status", status);
@@ -2474,7 +2519,9 @@ export function CourseBuilder({
                               originalStatusRef.current === "Pending Approval"
                                 ? "Published (use review rubric)"
                                 : status === "Published" && !isAdmin
-                                  ? "Submit for approval"
+                                  ? hasPreviousApproval
+                                    ? "Publish (already approved)"
+                                    : "Submit for approval"
                                   : status === "Pending Approval" && isAdmin
                                     ? "Pending approval"
                                     : status}
@@ -2494,10 +2541,18 @@ export function CourseBuilder({
                         Use the review rubric to approve and publish this submission.
                       </p>
                     )}
-                    {course.status === "Pending Approval" && !isAdmin && (
+                    {course.status === "Pending Approval" && !isAdmin && !hasPreviousApproval && (
                       <p className="mt-2 max-w-xl text-sm text-amber-700 dark:text-amber-300">
-                        Your course is waiting for admin review. It will become visible to students
-                        after approval.
+                        Your course is waiting for admin review. You can keep editing its content;
+                        changes remain pending until approval.
+                      </p>
+                    )}
+                    {hasPreviousApproval && !isAdmin && (
+                      <p className="mt-2 max-w-xl text-sm text-emerald-700 dark:text-emerald-300">
+                        This course has already been approved.{" "}
+                        {course.status === "Pending Approval"
+                          ? "You can republish it without another review, or continue editing its content."
+                          : "Publishing it again does not require another review."}
                       </p>
                     )}
                     {!isAdmin && editingId && (
@@ -2577,10 +2632,14 @@ export function CourseBuilder({
                         originalStatusRef.current === "Pending Approval" &&
                         course.status === "Published" ? (
                         "Approve and publish"
+                      ) : course.status === "Published" && !isAdmin ? (
+                        hasPreviousApproval ? (
+                          "Publish course"
+                        ) : (
+                          "Submit for approval"
+                        )
                       ) : (
-                        course.status === "Published" && !isAdmin
-                          ? "Submit for approval"
-                          : "Save status"
+                        "Save status"
                       )}
                     </button>
                   </div>

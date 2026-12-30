@@ -770,11 +770,15 @@ async function apiRequest<T>(path: string, init: RequestInit = {}, retried = fal
     const isPayloadTooLarge =
       response.status === 413 ||
       /content too large|request entity too large|payload too large/i.test(detail);
+    const isLessonCommentsSetupError =
+      response.status === 503 && /^Lesson comments are not enabled in the database\./i.test(detail);
     const message = isReadOnlyMediaFailure
       ? "Uploads are temporarily unavailable. Please try again later."
       : isPayloadTooLarge
         ? "This file is too large to upload. Choose a smaller file and try again."
-        : getUserFacingErrorMessage(detail, response.status);
+        : isLessonCommentsSetupError
+          ? detail
+          : getUserFacingErrorMessage(detail, response.status);
     if (message !== detail) {
       console.error(`API request failed for ${method} ${path} (${response.status}).`);
     }

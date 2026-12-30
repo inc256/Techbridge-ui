@@ -278,12 +278,11 @@ export async function getCourseReviewHistory(courseId: string): Promise<CourseRe
 export async function recordCourseReview(
   courseId: string,
   action: "approve" | "request_changes",
-  rubric: Record<string, boolean>,
   feedback: string,
 ) {
   return apiRequest<unknown>(`/courses/${encodeURIComponent(courseId)}/reviews/`, {
     method: "POST",
-    body: JSON.stringify({ action, rubric, feedback }),
+    body: JSON.stringify({ action, feedback }),
   });
 }
 

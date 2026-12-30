@@ -27,7 +27,7 @@ const allowedTags = new Set([
   "UL", "OL", "LI", "BLOCKQUOTE", "A", "SPAN", "CODE", "PRE",
 ]);
 
-function sanitizeHtml(html: string) {
+export function sanitizeHtml(html: string) {
   const document = new DOMParser().parseFromString(html, "text/html");
   document.querySelectorAll("script,style,iframe,object,embed").forEach((node) => node.remove());
   document.body.querySelectorAll("*").forEach((node) => {
@@ -168,11 +168,29 @@ export function RichTextEditor({
       selection.removeAllRanges();
       selection.addRange(savedRangeRef.current);
     }
+    const existingBreaks = new Set(editor.querySelectorAll('[data-lesson-page-break="true"]'));
     document.execCommand(
       "insertHTML",
       false,
-      '<div data-lesson-page-break="true" contenteditable="false">Slide break</div>',
+      '<div data-lesson-page-break="true" contenteditable="false">Slide break</div><p><br></p>',
     );
+    const pageBreak = Array.from(editor.querySelectorAll('[data-lesson-page-break="true"]')).find(
+      (node) => !existingBreaks.has(node),
+    );
+    if (pageBreak) {
+      let nextContent = pageBreak.nextElementSibling;
+      if (!nextContent || nextContent.matches('[data-lesson-page-break="true"]')) {
+        nextContent = document.createElement("p");
+        nextContent.append(document.createElement("br"));
+        pageBreak.after(nextContent);
+      }
+      const nextRange = document.createRange();
+      nextRange.selectNodeContents(nextContent);
+      nextRange.collapse(true);
+      selection?.removeAllRanges();
+      selection?.addRange(nextRange);
+      savedRangeRef.current = nextRange.cloneRange();
+    }
     onChange(sanitizeHtml(editor.innerHTML));
     syncWordCount();
   };

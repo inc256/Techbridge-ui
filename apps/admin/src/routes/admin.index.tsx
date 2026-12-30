@@ -25,7 +25,12 @@ import {
 } from "recharts";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { logDashboardTiming } from "../../../api-timing";
-import { getAdminLmsAnalytics, type AdminLmsAnalytics } from "@/lib/api";
+import {
+  getAdminLmsAnalytics,
+  getAdminPendingCourses,
+  type AdminLmsAnalytics,
+  type AdminPendingCourse,
+} from "@/lib/api";
 
 export const Route = createFileRoute("/admin/")({
   component: AdminDashboard,
@@ -97,6 +102,9 @@ export function AdminDashboard() {
   const [data, setData] = useState<AdminLmsAnalytics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [pendingCourses, setPendingCourses] = useState<AdminPendingCourse[]>([]);
+  const [pendingCoursesLoading, setPendingCoursesLoading] = useState(true);
+  const [pendingCoursesError, setPendingCoursesError] = useState<string | null>(null);
 
   const loadAnalytics = useCallback(async () => {
     const startedAt = performance.now();
@@ -115,6 +123,24 @@ export function AdminDashboard() {
   useEffect(() => {
     void loadAnalytics();
   }, [loadAnalytics]);
+
+  const loadPendingCourses = useCallback(async () => {
+    setPendingCoursesLoading(true);
+    setPendingCoursesError(null);
+    try {
+      setPendingCourses(await getAdminPendingCourses());
+    } catch (cause) {
+      setPendingCoursesError(
+        cause instanceof Error ? cause.message : "Could not load pending course approvals.",
+      );
+    } finally {
+      setPendingCoursesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPendingCourses();
+  }, [loadPendingCourses]);
 
   if (loading) return <PageSkeleton variant="dashboard" />;
 
@@ -209,6 +235,73 @@ export function AdminDashboard() {
           </button>
         </div>
       </header>
+
+      <section
+        aria-labelledby="pending-course-approvals-heading"
+        className="rounded-2xl border border-amber-500/30 bg-card p-5 shadow-sm sm:p-6"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 id="pending-course-approvals-heading" className="font-semibold">
+              Courses awaiting approval
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Review tutor submissions and approve them for publishing.
+            </p>
+          </div>
+          <Link
+            to="/admin/courses"
+            className="inline-flex items-center rounded-lg border border-border px-3 py-2 text-sm font-medium transition hover:bg-secondary"
+          >
+            All courses
+          </Link>
+        </div>
+        {pendingCoursesLoading ? (
+          <p role="status" className="mt-4 text-sm text-muted-foreground">
+            Loading pending approvals...
+          </p>
+        ) : pendingCoursesError ? (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <p role="alert" className="text-sm text-destructive">
+              {pendingCoursesError}
+            </p>
+            <button
+              type="button"
+              onClick={() => void loadPendingCourses()}
+              className="text-sm font-semibold text-primary hover:underline"
+            >
+              Try again
+            </button>
+          </div>
+        ) : pendingCourses.length ? (
+          <ul className="mt-4 divide-y divide-border">
+            {pendingCourses.slice(0, 5).map((course) => (
+              <li
+                key={course.id}
+                className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{course.title}</p>
+                  {course.instructor && (
+                    <p className="mt-0.5 text-xs text-muted-foreground">{course.instructor}</p>
+                  )}
+                </div>
+                <Link
+                  to="/admin/courses"
+                  search={{ courseId: course.id }}
+                  className="shrink-0 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-700"
+                >
+                  Review course
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-4 rounded-lg border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground">
+            No courses are waiting for approval.
+          </p>
+        )}
+      </section>
 
       <section aria-label="Platform totals" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard

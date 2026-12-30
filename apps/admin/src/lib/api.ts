@@ -869,6 +869,47 @@ export async function getAdminLmsAnalytics(): Promise<AdminLmsAnalytics> {
   return apiRequest<AdminLmsAnalytics>("/analytics/admin/");
 }
 
+export type AdminPendingCourse = {
+  id: string;
+  title: string;
+  instructor: string;
+};
+
+export async function getAdminPendingCourses(): Promise<AdminPendingCourse[]> {
+  const payload = await apiRequest<unknown>("/courses/");
+  const record =
+    typeof payload === "object" && payload !== null && !Array.isArray(payload)
+      ? (payload as Record<string, unknown>)
+      : null;
+  const courses = Array.isArray(payload)
+    ? payload
+    : Array.isArray(record?.results)
+      ? record.results
+      : null;
+
+  if (!courses) throw new Error("The API did not return the course list.");
+
+  return courses.flatMap((value) => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return [];
+    const course = value as Record<string, unknown>;
+    const status = String(course.status ?? "")
+      .toLowerCase()
+      .replace(/[_-]/g, " ")
+      .trim();
+    if (status !== "pending approval") return [];
+
+    const id = String(course.id ?? "").trim();
+    const title = String(course.title ?? "").trim();
+    if (!id || !title) throw new Error("A pending course is missing its identifier or title.");
+
+    const instructor =
+      typeof course.instructor === "object" && course.instructor !== null
+        ? String((course.instructor as Record<string, unknown>).full_name ?? "")
+        : String(course.instructor_name ?? "");
+    return [{ id, title, instructor: instructor.trim() }];
+  });
+}
+
 export async function getAdminUsers(
   params: {
     role?: "admin" | "tutor" | "instructor" | "student";

@@ -503,7 +503,7 @@ export function StudyInterface({
     item.kind === "quiz"
       ? !completedQuizIds.has(item.quiz.id)
       : item.kind === "assignment"
-        ? !item.passed
+        ? !item.submitted
         : !item.completed,
   );
   const nextContentIndex =
@@ -1375,7 +1375,7 @@ export function StudyInterface({
     if (currentContentItem?.kind === "quiz" && !completedQuizIds.has(currentContentItem.quiz.id)) {
       return;
     }
-    if (currentContentItem?.kind === "assignment" && !currentContentItem.passed) return;
+    if (currentContentItem?.kind === "assignment" && !currentContentItem.submitted) return;
 
     const nextItem = courseContentItems[currentContentIndex + 1];
     if (currentContentItem?.kind === "lesson") {
@@ -1577,16 +1577,19 @@ export function StudyInterface({
                   {percentage !== null ? (
                     <p className="mt-1 text-sm text-muted-foreground">
                       Current score: {assignment.score} / {assignment.totalScore} ({percentage}%).
-                      Resubmit after reviewing your tutor’s feedback.
+                      Resubmit after reviewing your tutor’s feedback. You can continue with the
+                      course, but need a passing grade to earn a certificate.
                     </p>
                   ) : assignment.score !== null ? (
                     <p className="mt-1 text-sm text-muted-foreground">
                       The maximum score is missing, so the {assignment.passMark}% pass threshold
-                      cannot be verified. Contact your tutor to configure the assignment score.
+                      cannot be verified. You can continue learning, but contact your tutor to
+                      configure the score before course completion and certification.
                     </p>
                   ) : assignment.submitted ? (
                     <p className="mt-1 text-sm text-muted-foreground">
-                      Course progression stays locked until a score can be verified.
+                      Continue with the course while your tutor assesses this submission. You need a
+                      passing grade before you can earn a certificate.
                     </p>
                   ) : (
                     <p className="mt-1 text-sm text-muted-foreground">
@@ -1602,6 +1605,15 @@ export function StudyInterface({
                 </p>
               )}
               {assignmentLinks.primary}
+              {assignment.submitted &&
+                !assignment.passed &&
+                currentContentIndex >= 0 &&
+                currentContentIndex < courseContentItems.length - 1 && (
+                  <Button type="button" className="w-full" onClick={() => void handleNextLesson()}>
+                    Continue with course
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                )}
             </section>
           </div>
         </div>
@@ -2897,7 +2909,7 @@ export function StudyInterface({
                     role="status"
                     className="mb-4 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
                   >
-                    Checking required assignment grades before continuing...
+                    Checking assignment submissions...
                   </div>
                 )}
                 {assignmentLoadError && (
