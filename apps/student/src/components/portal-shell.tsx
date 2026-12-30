@@ -36,11 +36,19 @@ import {
   Clock,
   Search,
 } from "lucide-react";
-import { useState, type CSSProperties, type ReactNode, useRef, useEffect } from "react";
+import {
+  useState,
+  type CSSProperties,
+  type FormEvent,
+  type ReactNode,
+  useRef,
+  useEffect,
+} from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeSelect } from "@/components/theme-provider";
 import { countryFlagUrl } from "../../../countries";
-import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { EmeraldAndroidBottomNav } from "../../../emerald-ui";
+import { useMobileNavigation } from "../../../use-mobile-navigation";
 
 export type NavItem = {
   label: string;
@@ -59,6 +67,26 @@ export type NavSection = {
 
 function AvatarContent({ src, initials }: { src?: string | null; initials: string }) {
   return src ? <img src={src} alt="" className="h-full w-full object-cover" /> : initials;
+}
+
+function getTutorProfileName(loaderData: unknown): string {
+  if (
+    typeof loaderData !== "object" ||
+    loaderData === null ||
+    !("instructor" in loaderData) ||
+    typeof loaderData.instructor !== "object" ||
+    loaderData.instructor === null
+  ) {
+    return "";
+  }
+
+  const instructor = loaderData.instructor as Record<string, unknown>;
+  const fullName = typeof instructor.full_name === "string" ? instructor.full_name.trim() : "";
+  const name = typeof instructor.name === "string" ? instructor.name.trim() : "";
+  const firstName = typeof instructor.first_name === "string" ? instructor.first_name.trim() : "";
+  const secondName =
+    typeof instructor.second_name === "string" ? instructor.second_name.trim() : "";
+  return fullName || name || [firstName, secondName].filter(Boolean).join(" ");
 }
 
 export function PortalShell({
@@ -84,17 +112,29 @@ export function PortalShell({
   onLogout?: () => void;
 }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const isNavigating = useRouterState({ select: (s) => s.status === "pending" });
   const navigate = useNavigate();
   const [headerSearch, setHeaderSearch] = useState("");
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const accentLabel = accent === "student" ? "Student" : accent === "tutor" ? "Tutor" : "Admin";
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const {
+    isOpen: mobileNavOpen,
+    setIsOpen: setMobileNavOpen,
+    panelRef: mobileNavPanelRef,
+    triggerRef: mobileNavTriggerRef,
+  } = useMobileNavigation();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const isStudentDashboard =
     accent === "student" && pathname.replace(/\/$/, "") === "/student/dashboard";
   const isStudentExplore =
     accent === "student" && pathname.replace(/\/$/, "") === "/student/explore";
+  const isTutorProfilePage = /^\/student\/tutor\/[^/]+$/.test(pathname.replace(/\/$/, ""));
+  const tutorProfileName = useRouterState({
+    select: (state) => {
+      const match = state.matches.find((item) => item.routeId === "/student/tutor/$tutorId");
+      return getTutorProfileName(match?.loaderData);
+    },
+  });
   const isStudentAssignments =
     accent === "student" && pathname.replace(/\/$/, "") === "/student/assignments";
   const isStudentAchievements =
@@ -161,7 +201,18 @@ export function PortalShell({
           /\b\w/g,
           (character) => character.toUpperCase(),
         );
-  const activeTabTitle = activeNavItems[0]?.label ?? routeTitle;
+  const activeTabTitle = isTutorProfilePage
+    ? tutorProfileName || "Tutor profile"
+    : (activeNavItems[0]?.label ?? routeTitle);
+
+  const submitHeaderSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void navigate({
+      to: "/student/explore",
+      search: { q: headerSearch.trim() },
+    });
+    setMobileSearchOpen(false);
+  };
 
   // Accent color configurations
   const accentColors = {
@@ -224,6 +275,7 @@ export function PortalShell({
           <Link
             to={item.to}
             onClick={() => setMobileNavOpen(false)}
+            data-tooltip={item.label}
             title={collapsed ? item.label : undefined}
             aria-label={collapsed ? item.label : undefined}
             className={`${accent === "student" ? "student-nav-item" : ""} flex items-center rounded-xl py-2.5 text-sm font-medium transition-all duration-200 ${
@@ -269,11 +321,18 @@ export function PortalShell({
       {mobileNavOpen && (
         <>
           <button
+            type="button"
             onClick={() => setMobileNavOpen(false)}
             className="fixed inset-0 z-40 bg-black/40 lg:hidden animate-in fade-in duration-200"
             aria-label="Close navigation menu"
           />
           <aside
+            ref={mobileNavPanelRef}
+            id="portal-mobile-navigation"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Main navigation"
+            tabIndex={-1}
             className={`fixed inset-y-0 left-0 z-50 w-[85vw] max-w-[320px] border-r border-gray-200 dark:border-gray-700 lg:hidden animate-in slide-in-from-left duration-300 overflow-y-auto ${
               accent === "student"
                 ? "student-sidebar student-mobile-sidebar"
@@ -303,7 +362,7 @@ export function PortalShell({
                 type="button"
                 onClick={() => setMobileNavOpen(false)}
                 aria-label="Close navigation"
-                className="student-mobile-close grid h-9 w-9 place-items-center rounded-xl border border-gray-200 text-gray-600 transition-colors hover:bg-white dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700"
+                className="student-mobile-close grid h-11 w-11 place-items-center rounded-xl border border-gray-200 text-gray-600 transition-colors hover:bg-white dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -626,13 +685,17 @@ export function PortalShell({
         <header className="student-top-app-bar sticky top-0 z-30 flex h-14 sm:h-16 items-center justify-between border-b px-3 sm:px-6 backdrop-blur-md">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <button
+              ref={mobileNavTriggerRef}
+              type="button"
               onClick={() => setMobileNavOpen(true)}
-              className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl border transition-colors lg:hidden ${
+              className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl border transition-colors lg:hidden ${
                 accent === "student"
                   ? "student-mobile-menu-button"
                   : "border-gray-200 bg-white hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700"
               }`}
               aria-label="Open navigation"
+              aria-expanded={mobileNavOpen}
+              aria-controls="portal-mobile-navigation"
             >
               <Menu className="h-4 w-4" />
             </button>
@@ -644,29 +707,54 @@ export function PortalShell({
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
             {accent === "student" && (
-              <form
-                className="student-header-search hidden md:flex"
-                role="search"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const query = headerSearch.trim();
-                  if (query) {
-                    void navigate({
-                      to: "/student/explore",
-                      search: { q: query },
-                    });
-                  }
-                }}
-              >
-                <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <input
-                  type="search"
-                  value={headerSearch}
-                  onChange={(event) => setHeaderSearch(event.target.value)}
-                  aria-label="Search courses"
-                  placeholder="What do you want to learn?"
-                />
-              </form>
+              <>
+                <form
+                  className="student-header-search hidden sm:flex"
+                  role="search"
+                  onSubmit={submitHeaderSearch}
+                >
+                  <input
+                    type="search"
+                    value={headerSearch}
+                    onChange={(event) => setHeaderSearch(event.target.value)}
+                    aria-label="Search courses"
+                    placeholder="What do you want to learn?"
+                  />
+                  <button type="submit" aria-label="Search courses">
+                    <Search className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </form>
+                <button
+                  type="button"
+                  className="student-mobile-search-trigger grid h-9 w-9 shrink-0 place-items-center rounded-xl border sm:hidden"
+                  aria-label="Open course search"
+                  aria-expanded={mobileSearchOpen}
+                  aria-controls="student-mobile-search"
+                  onClick={() => setMobileSearchOpen((open) => !open)}
+                >
+                  <Search className="h-4 w-4" aria-hidden="true" />
+                </button>
+                {mobileSearchOpen && (
+                  <form
+                    id="student-mobile-search"
+                    className="student-mobile-search-panel sm:hidden"
+                    role="search"
+                    onSubmit={submitHeaderSearch}
+                  >
+                    <input
+                      type="search"
+                      value={headerSearch}
+                      onChange={(event) => setHeaderSearch(event.target.value)}
+                      aria-label="Search courses"
+                      placeholder="Search courses"
+                      autoFocus
+                    />
+                    <button type="submit" aria-label="Search courses">
+                      <Search className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </form>
+                )}
+              </>
             )}
             <div className={accent === "student" ? "student-theme-control" : ""}>
               <ThemeSelect />
@@ -738,15 +826,6 @@ export function PortalShell({
           </div>
         </header>
         <div className="relative">
-          {isNavigating && (
-            <div
-              className="absolute inset-0 z-20 min-h-[calc(100vh-4rem)] overflow-hidden bg-card"
-              role="status"
-              aria-live="polite"
-            >
-              <PageSkeleton />
-            </div>
-          )}
           <main
             className={`${
               isStudentDashboard
@@ -759,7 +838,8 @@ export function PortalShell({
                       ? "student-study-main-shell"
                       : "mx-auto min-h-[calc(100vh-4rem)] max-w-[1600px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 2xl:max-w-[1800px] 2xl:px-12"
             } ${
-              accent === "student" && !isStudentForum ? "student-mobile-main" : ""
+              !isStudentForum && !isStudyPage ? "emerald-page-container" : ""
+            } ${accent === "student" && !isStudentForum ? "student-mobile-main" : ""
             } ${isStudentExplore ? "student-explore-main" : ""} ${isStudentAssignments ? "student-assignments-main" : ""} ${isStudentAchievements ? "student-achievements-main" : ""}`}
             style={
               {
@@ -777,22 +857,15 @@ export function PortalShell({
         <Toaster />
       </div>
       {accent === "student" && (
-        <nav className="student-bottom-nav" aria-label="Main navigation">
-          {studentMobileNav.map((item) => {
-            const active = isActiveItem(item.to);
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                aria-current={active ? "page" : undefined}
-                className={`student-bottom-nav-item ${active ? "active" : ""}`}
-              >
-                <span className="student-bottom-nav-icon">{item.icon}</span>
-                <span className="student-bottom-nav-label">{item.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
+        <EmeraldAndroidBottomNav
+          items={studentMobileNav.slice(0, 4).map((item) => ({
+            label: item.label,
+            href: item.to,
+            icon: item.icon,
+          }))}
+          activeHref={pathname}
+          onNavigate={(href) => void navigate({ to: href })}
+        />
       )}
     </div>
   );

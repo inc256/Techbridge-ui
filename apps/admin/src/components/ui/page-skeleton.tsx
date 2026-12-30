@@ -8,6 +8,7 @@ import {
 type PageSkeletonVariant =
   | "dashboard"
   | "analytics"
+  | "commission"
   | "table"
   | "rows"
   | "catalog"
@@ -76,6 +77,8 @@ export function PageSkeleton(props: PageSkeletonProps = {}) {
             ? "builder"
             : pathname === "/admin/settings"
               ? "form"
+              : pathname === "/admin/payments"
+                ? "commission"
               : /^\/admin\/learning\/course\/[^/]+$/.test(pathname)
                 ? "course-detail"
                 : /^\/admin\/learning\/[^/]+$/.test(pathname)
@@ -103,6 +106,36 @@ export function PageSkeleton(props: PageSkeletonProps = {}) {
 
   if (variant === "course-detail") return <StudentCourseDetailsSkeleton />;
   if (variant === "course-study") return <StudentCourseStudySkeleton />;
+
+  if (variant === "commission") {
+    return (
+      <div
+        className="mx-auto w-full max-w-4xl space-y-6 p-4 sm:p-6"
+        aria-busy="true"
+        aria-label="Loading payment settings"
+      >
+        <header className="flex items-start gap-4 rounded-2xl border border-border bg-card p-5 sm:p-7">
+          <Skeleton className="h-12 w-12 shrink-0 rounded-xl" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <Skeleton className="h-7 w-56 max-w-full" />
+            <Skeleton className="h-4 w-full max-w-2xl" />
+            <Skeleton className="h-4 w-[82%] max-w-xl" />
+          </div>
+        </header>
+        <section className="space-y-5 rounded-2xl border border-border bg-card p-5 sm:p-7">
+          <Skeleton className="h-6 w-48" />
+          <Skeleton className="h-4 w-full max-w-3xl" />
+          <Skeleton className="h-4 w-[88%] max-w-2xl" />
+          <div className="max-w-md space-y-3 pt-2">
+            <Skeleton className="h-4 w-44" />
+            <Skeleton className="h-11 w-36 rounded-xl" />
+            <Skeleton className="h-3 w-56 max-w-full" />
+            <Skeleton className="h-10 w-40 rounded-xl" />
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   if (variant === "rows") {
     return (

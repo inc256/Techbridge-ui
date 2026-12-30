@@ -33,6 +33,15 @@ import { TutorPageSkeleton } from "./tutor-page-skeleton";
 import { RichTextEditor } from "./rich-text-editor";
 import { PptEditor } from "./ppt-editor";
 import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   certificateStyles,
   normalizeCertificateTemplate,
   renderCertificateMarkup,
@@ -61,21 +70,25 @@ export type CourseBuilderApi = {
 type CourseBuilderLessonRecord = {
   id?: unknown;
   title?: unknown;
+  position?: unknown;
   type?: unknown;
   contentUrl?: unknown;
   notesText?: unknown;
   xpReward?: unknown;
+  comments_enabled?: unknown;
 };
 
 type CourseBuilderModuleRecord = {
   id?: unknown;
   title?: unknown;
+  position?: unknown;
   description?: unknown;
   lessons?: CourseBuilderLessonRecord[] | null;
 };
 
 const steps = ["Details", "Outcomes & Requirements", "Curriculum", "Weekly Plan", "Preview"];
 const courseLevels = ["General", "Fundamental", "Intermediate", "Advanced"] as const;
+const curriculumLessonTypes = ["Video", "Audio", "Text", "Pdf", "PPT", "Word"] as const;
 const courseLanguages = [
   "English",
   "Arabic",
@@ -125,17 +138,20 @@ type BuilderCourse = {
 type CurriculumLesson = {
   clientId: string;
   id?: string;
+  position?: number;
   title: string;
   type: "Video" | "Audio" | "Text" | "Pdf" | "PPT" | "Word";
   contentUrl: string;
   notesText: string;
   xpReward: number;
+  commentsEnabled: boolean;
   open: boolean;
 };
 
 type CurriculumModule = {
   clientId: string;
   id?: string;
+  position?: number;
   title: string;
   description: string;
   lessons: CurriculumLesson[];
@@ -202,6 +218,7 @@ function curriculumSnapshot(modules: CurriculumModule[]): string {
         contentUrl: lesson.contentUrl.trim(),
         notesText: lesson.notesText.trim(),
         xpReward: lesson.xpReward,
+        commentsEnabled: lesson.commentsEnabled,
       })),
     })),
   );
@@ -414,8 +431,12 @@ export function CourseBuilder({
   const [reviewHistoryError, setReviewHistoryError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [thumbnailUploading, setThumbnailUploading] = useState(false);
+  const [pendingLessonUploads, setPendingLessonUploads] = useState(0);
   const [thumbnailUploadError, setThumbnailUploadError] = useState<string | null>(null);
-  const [pptEditorTarget, setPptEditorTarget] = useState<{ moduleIndex: number; lessonIndex: number } | null>(null);
+  const [pptEditorTarget, setPptEditorTarget] = useState<{
+    moduleClientId: string;
+    lessonClientId: string;
+  } | null>(null);
   const [pptUploadError, setPptUploadError] = useState<string | null>(null);
   const originalModulesRef = useRef<CurriculumModule[]>([]);
   const originalCourseDetailsRef = useRef<string | null>(null);
@@ -433,7 +454,9 @@ export function CourseBuilder({
   >({});
 
   const lessonCount = modules.reduce((count, module) => count + module.lessons.length, 0);
-  const savedModules = modules.filter((module) => module.id);
+  const savedModules = modules.filter(
+    (module): module is CurriculumModule & { id: string } => Boolean(module.id),
+  );
 
   const update = <K extends keyof BuilderCourse>(field: K, value: BuilderCourse[K]) => {
     setCourse((current) => ({ ...current, [field]: value }));
@@ -517,6 +540,46 @@ export function CourseBuilder({
     setSaveMessage(null);
   };
 
+  const updateLessonContentUrl = (
+    moduleClientId: string,
+    lessonClientId: string,
+    contentUrl: string,
+  ) => {
+    updateModules((current) =>
+      current.map((module) =>
+        module.clientId !== moduleClientId
+          ? module
+          : {
+              ...module,
+              lessons: module.lessons.map((lesson) =>
+                lesson.clientId === lessonClientId ? { ...lesson, contentUrl } : lesson,
+              ),
+            },
+      ),
+    );
+  };
+
+  async function uploadLessonFile(
+    file: File,
+    target: { moduleClientId: string; lessonClientId: string },
+    upload: (file: File) => Promise<string> = api.uploadCourseLessonFile,
+    rethrowError = false,
+  ) {
+    setPendingLessonUploads((count) => count + 1);
+    setPptUploadError(null);
+    try {
+      const contentUrl = await upload(file);
+      updateLessonContentUrl(target.moduleClientId, target.lessonClientId, contentUrl);
+    } catch (cause) {
+      setPptUploadError(
+        cause instanceof Error ? cause.message : "Could not upload the course file.",
+      );
+      if (rethrowError) throw cause;
+    } finally {
+      setPendingLessonUploads((count) => Math.max(0, count - 1));
+    }
+  }
+
   const moveModule = (fromIndex: number, toIndex: number) => {
     updateModules((current) => {
       if (toIndex < 0 || toIndex >= current.length || fromIndex === toIndex) return current;
@@ -545,8 +608,10 @@ export function CourseBuilder({
     let active = true;
     setEditingId(courseId);
     setStep(0);
-    setCourse({ ...emptyCourse });
+    setCourse(isAdmin ? { ...emptyCourse, status: "Published" } : { ...emptyCourse });
     setModules([]);
+    setPptEditorTarget(null);
+    setPptUploadError(null);
     setNewWeeklyTaskTitles({});
     setNewWeeklySelections({});
     originalModulesRef.current = [];
@@ -585,17 +650,20 @@ export function CourseBuilder({
           const loadedModules: CurriculumModule[] = moduleRecords.map((module, moduleIndex) => ({
             clientId: String(module.id ?? `module-${moduleIndex}`),
             id: String(module.id),
+            position: Number(module.position ?? moduleIndex + 1),
             title: String(module.title ?? ""),
             description: String(module.description ?? ""),
             open: true,
             lessons: (module.lessons ?? []).map((lesson, lessonIndex) => ({
               clientId: String(lesson.id ?? `${module.id}-lesson-${lessonIndex}`),
               id: String(lesson.id),
+              position: Number(lesson.position ?? lessonIndex + 1),
               title: String(lesson.title ?? ""),
               type: isCurriculumLessonType(lesson.type) ? lesson.type : "Video",
               contentUrl: String(lesson.contentUrl ?? ""),
               notesText: String(lesson.notesText ?? ""),
               xpReward: Number(lesson.xpReward ?? 0),
+              commentsEnabled: Boolean(lesson.comments_enabled),
               open: false,
             })),
           }));
@@ -663,7 +731,7 @@ export function CourseBuilder({
     return () => {
       active = false;
     };
-  }, [api, courseId]);
+  }, [api, courseId, isAdmin]);
 
   async function saveCurriculum(courseId: string) {
     if (
@@ -707,19 +775,46 @@ export function CourseBuilder({
 
     const savedModules: CurriculumModule[] = [];
     for (const [moduleIndex, currentModule] of modules.entries()) {
+      const originalModule = originalModulesRef.current.find(
+        (module) => module.id === currentModule.id,
+      );
       const modulePayload = {
         title: currentModule.title.trim(),
         description: currentModule.description.trim(),
         position: moduleIndex + 1,
       };
-      const moduleResponse = currentModule.id
-        ? await api.updateTutorModule(currentModule.id, modulePayload)
-        : await api.createTutorModule(courseId, modulePayload);
-      const savedModule = moduleResponse?.module ?? moduleResponse;
+      const moduleChanges: Record<string, unknown> = {};
+      if (!originalModule || originalModule.title.trim() !== modulePayload.title) {
+        moduleChanges.title = modulePayload.title;
+      }
+      if (!originalModule || originalModule.description.trim() !== modulePayload.description) {
+        moduleChanges.description = modulePayload.description;
+      }
+      if (
+        !originalModule ||
+        modulesNeedPositionStaging ||
+        originalModule.position !== modulePayload.position
+      ) {
+        moduleChanges.position = modulePayload.position;
+      }
+      let savedModule: { id?: unknown } | null = originalModule ?? currentModule;
+      if (currentModule.id) {
+        if (Object.keys(moduleChanges).length > 0) {
+          const response = await api.updateTutorModule(currentModule.id, moduleChanges);
+          savedModule = response?.module ?? response ?? savedModule;
+        }
+      } else {
+        const response = await api.createTutorModule(courseId, modulePayload);
+        savedModule = response?.module ?? response;
+      }
       const moduleId = String(savedModule?.id ?? currentModule.id ?? "");
       if (!moduleId)
         throw new Error(`The API did not return an ID for module "${modulePayload.title}".`);
-      const moduleWithId = { ...currentModule, id: moduleId };
+      const moduleWithId = {
+        ...currentModule,
+        id: moduleId,
+        position: modulePayload.position,
+      };
       if (!currentModule.id) {
         setModules((current) =>
           current.map((module) =>
@@ -728,7 +823,6 @@ export function CourseBuilder({
         );
       }
 
-      const originalModule = originalModulesRef.current.find((module) => module.id === moduleId);
       for (const originalLesson of originalModule?.lessons ?? []) {
         if (
           modules.some((module) => module.lessons.some((lesson) => lesson.id === originalLesson.id)) ||
@@ -770,24 +864,66 @@ export function CourseBuilder({
         }
       }
       for (const [lessonIndex, currentLesson] of currentModule.lessons.entries()) {
+        const originalLesson = originalModule?.lessons.find(
+          (lesson) => lesson.id === currentLesson.id,
+        );
+        const title = currentLesson.title.trim();
+        const notesText = currentLesson.notesText.trim();
+        const contentUrl = currentLesson.contentUrl.trim();
+        const lessonPosition = lessonIndex + 1;
         const lessonPayload = {
-          title: currentLesson.title.trim(),
-          position: lessonIndex + 1,
+          title,
+          position: lessonPosition,
           type: currentLesson.type,
-          notes: currentLesson.notesText.trim()
-            ? { text: currentLesson.notesText.trim() }
-            : undefined,
-          content_url: currentLesson.contentUrl.trim() || undefined,
-          xp_value: 0,
+          notes: notesText ? { text: notesText } : {},
+          content_url: contentUrl || null,
+          xp_value: currentLesson.xpReward,
+          comments_enabled: currentLesson.commentsEnabled,
         };
-        const lessonResponse = currentLesson.id
-          ? await api.updateTutorLesson(currentLesson.id, lessonPayload)
-          : await api.createTutorLesson(moduleId, lessonPayload);
-        const savedLesson = lessonResponse?.lesson ?? lessonResponse;
+        const lessonChanges: Record<string, unknown> = {};
+        if (!originalLesson || originalLesson.title.trim() !== title) {
+          lessonChanges.title = title;
+        }
+        if (
+          !originalLesson ||
+          lessonsNeedPositionStaging ||
+          originalLesson.position !== lessonPosition
+        ) {
+          lessonChanges.position = lessonPosition;
+        }
+        if (!originalLesson || originalLesson.type !== currentLesson.type) {
+          lessonChanges.type = currentLesson.type;
+        }
+        if (!originalLesson || originalLesson.notesText.trim() !== notesText) {
+          lessonChanges.notes = lessonPayload.notes;
+        }
+        if (!originalLesson || originalLesson.commentsEnabled !== currentLesson.commentsEnabled) {
+          lessonChanges.comments_enabled = currentLesson.commentsEnabled;
+        }
+        if (!originalLesson || originalLesson.contentUrl.trim() !== contentUrl) {
+          lessonChanges.content_url = lessonPayload.content_url;
+        }
+        if (!originalLesson) {
+          lessonChanges.xp_value = currentLesson.xpReward;
+        }
+        let savedLesson: { id?: unknown } | null = originalLesson ?? currentLesson;
+        if (currentLesson.id) {
+          if (Object.keys(lessonChanges).length > 0) {
+            const response = await api.updateTutorLesson(currentLesson.id, lessonChanges);
+            savedLesson = response?.lesson ?? response ?? savedLesson;
+          }
+        } else {
+          const response = await api.createTutorLesson(moduleId, lessonPayload);
+          savedLesson = response?.lesson ?? response;
+        }
         const lessonId = String(savedLesson?.id ?? currentLesson.id ?? "");
         if (!lessonId)
           throw new Error(`The API did not return an ID for lesson "${lessonPayload.title}".`);
-        const lessonWithId = { ...currentLesson, id: lessonId };
+        const lessonWithId = {
+          ...currentLesson,
+          id: lessonId,
+          position: lessonPosition,
+        };
         savedLessons.push(lessonWithId);
         if (!currentLesson.id) {
           setModules((current) =>
@@ -942,7 +1078,16 @@ export function CourseBuilder({
   }
 
   async function goToStep(nextStep: number) {
-    if (saving || thumbnailUploading || loadingCourse || loadError || nextStep === step) return;
+    if (
+      saving ||
+      thumbnailUploading ||
+      pendingLessonUploads > 0 ||
+      Boolean(pptEditorTarget) ||
+      loadingCourse ||
+      loadError ||
+      nextStep === step
+    )
+      return;
     setSaveError(null);
     setSaveMessage(null);
     setSaving(true);
@@ -960,7 +1105,7 @@ export function CourseBuilder({
   }
 
   async function saveFinalStatus() {
-    if (!editingId || saving) return;
+    if (!editingId || saving || pendingLessonUploads > 0 || pptEditorTarget) return;
     setSaveError(null);
     setSaveMessage(null);
     setSaving(true);
@@ -1004,7 +1149,12 @@ export function CourseBuilder({
   return (
     <div className="mx-auto w-full max-w-[1200px] px-1 pb-24 sm:px-2 lg:pb-8">
       <div className="flex flex-col gap-4 md:flex-row md:gap-6">
-        <div className="min-w-0 flex-1">
+        <fieldset
+          disabled={saving || pendingLessonUploads > 0 || Boolean(pptEditorTarget)}
+          aria-busy={saving || pendingLessonUploads > 0}
+          className="min-w-0 flex-1 border-0 p-0"
+        >
+          <legend className="sr-only">Course builder fields</legend>
           <nav
             aria-label="Course setup steps"
             className="mb-6 rounded-[14px] bg-white px-3 py-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:bg-[#111b16] sm:px-10 sm:pb-6 sm:pt-7"
@@ -1031,7 +1181,14 @@ export function CourseBuilder({
                     <button
                       type="button"
                       onClick={() => void goToStep(index)}
-                      disabled={saving || thumbnailUploading || loadingCourse || Boolean(loadError)}
+                      disabled={
+                        saving ||
+                        thumbnailUploading ||
+                        pendingLessonUploads > 0 ||
+                        Boolean(pptEditorTarget) ||
+                        loadingCourse ||
+                        Boolean(loadError)
+                      }
                       aria-current={isCurrent ? "step" : undefined}
                       className="group relative z-10 flex w-full flex-col items-center border-0 bg-transparent p-0 text-center outline-none focus-visible:outline-none disabled:cursor-wait disabled:opacity-50"
                     >
@@ -1286,37 +1443,45 @@ export function CourseBuilder({
 
                 <label className="flex flex-col gap-2">
                   <span className="text-sm text-[#1f2937] dark:text-[#e5e7eb]">Category</span>
-                  <select
-                    value={course.categoryId}
-                    onChange={(event) => update("categoryId", event.target.value)}
-                    className="w-full rounded-lg border border-[#e5e7eb] bg-white px-4 py-3 text-[15px] text-[#1f2937] outline-none focus:border-[#00c17a] dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+                  <Select
+                    value={course.categoryId || "none"}
+                    onValueChange={(value) => update("categoryId", value === "none" ? "" : value)}
                   >
-                    <option value="">No category</option>
-                    {course.categoryId &&
-                      !categories.some((category) => category.id === course.categoryId) && (
-                        <option value={course.categoryId}>Current category</option>
-                      )}
-                    {categories
-                      .filter((category) => !category.parent_id)
-                      .map((parent) => {
-                        const children = categories
-                          .filter((category) => category.parent_id === parent.id)
-                          .sort((a, b) => a.name.localeCompare(b.name));
-                        return children.length > 0 ? (
-                          <optgroup key={parent.id} label={parent.name}>
-                            {children.map((subcategory) => (
-                              <option key={subcategory.id} value={subcategory.id}>
-                                {subcategory.name}
-                              </option>
-                            ))}
-                          </optgroup>
-                        ) : (
-                          <option key={parent.id} value={parent.id}>
-                            {parent.name}
-                          </option>
-                        );
-                      })}
-                  </select>
+                    <SelectTrigger
+                      aria-label="Course category"
+                      className="h-12 rounded-lg border-[#e5e7eb] bg-white px-4 text-[15px] text-[#1f2937] dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No category</SelectItem>
+                      {course.categoryId &&
+                        !categories.some((category) => category.id === course.categoryId) && (
+                          <SelectItem value={course.categoryId}>Current category</SelectItem>
+                        )}
+                      {categories
+                        .filter((category) => !category.parent_id)
+                        .map((parent) => {
+                          const children = categories
+                            .filter((category) => category.parent_id === parent.id)
+                            .sort((a, b) => a.name.localeCompare(b.name));
+                          return children.length > 0 ? (
+                            <SelectGroup key={parent.id}>
+                              <SelectLabel>{parent.name}</SelectLabel>
+                              {children.map((subcategory) => (
+                                <SelectItem key={subcategory.id} value={subcategory.id}>
+                                  {subcategory.name}
+                                </SelectItem>
+                              ))}
+                            </SelectGroup>
+                          ) : (
+                            <SelectItem key={parent.id} value={parent.id}>
+                              {parent.name}
+                            </SelectItem>
+                          );
+                        })}
+                    </SelectContent>
+                  </Select>
                   {categoryError && (
                     <span role="alert" className="text-xs text-red-600">
                       Categories unavailable: {categoryError}
@@ -1326,18 +1491,27 @@ export function CourseBuilder({
 
                 <label className="flex flex-col gap-2">
                   <span className="text-sm text-[#1f2937] dark:text-[#e5e7eb]">Level</span>
-                  <select
+                  <Select
                     value={course.level}
-                    onChange={(event) => {
-                      const level = courseLevels.find((value) => value === event.target.value);
+                    onValueChange={(value) => {
+                      const level = courseLevels.find((candidate) => candidate === value);
                       if (level) update("level", level);
                     }}
-                    className="w-full rounded-lg border border-[#e5e7eb] bg-white px-4 py-3 text-[15px] text-[#1f2937] outline-none focus:border-[#00c17a] dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
                   >
-                    {courseLevels.map((level) => (
-                      <option key={level}>{level}</option>
-                    ))}
-                  </select>
+                    <SelectTrigger
+                      aria-label="Course level"
+                      className="h-12 rounded-lg border-[#e5e7eb] bg-white px-4 text-[15px] text-[#1f2937] dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {courseLevels.map((level) => (
+                        <SelectItem key={level} value={level}>
+                          {level}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </label>
 
                 <label className="flex flex-col gap-2">
@@ -1358,22 +1532,29 @@ export function CourseBuilder({
                   <span className="text-sm text-[#1f2937] dark:text-[#e5e7eb]">
                     Currency (optional)
                   </span>
-                  <select
-                    value={course.currency}
-                    onChange={(event) => update("currency", event.target.value)}
-                    className="w-full rounded-lg border border-[#e5e7eb] bg-white px-4 py-3 text-[15px] text-[#1f2937] outline-none focus:border-[#00c17a] focus:ring-[3px] focus:ring-[#00c17a]/10 dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+                  <Select
+                    value={course.currency || "none"}
+                    onValueChange={(value) => update("currency", value === "none" ? "" : value)}
                   >
-                    <option value="">Select a currency</option>
-                    {course.currency &&
-                      !courseCurrencies.some((currency) => currency.code === course.currency) && (
-                        <option value={course.currency}>{course.currency}</option>
-                      )}
-                    {courseCurrencies.map((currency) => (
-                      <option key={currency.code} value={currency.code}>
-                        {currency.label}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger
+                      aria-label="Course currency"
+                      className="h-12 rounded-lg border-[#e5e7eb] bg-white px-4 text-[15px] text-[#1f2937] dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+                    >
+                      <SelectValue placeholder="Select a currency" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Select a currency</SelectItem>
+                      {course.currency &&
+                        !courseCurrencies.some((currency) => currency.code === course.currency) && (
+                          <SelectItem value={course.currency}>{course.currency}</SelectItem>
+                        )}
+                      {courseCurrencies.map((currency) => (
+                        <SelectItem key={currency.code} value={currency.code}>
+                          {currency.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </label>
               </div>
             </section>
@@ -1688,10 +1869,13 @@ export function CourseBuilder({
                               </div>
                               {lesson.open && (
                                 <div className="space-y-2 px-3 pb-3 pt-2">
-                                  <select
-                                    aria-label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} type`}
+                                  <Select
                                     value={lesson.type}
-                                    onChange={(event) =>
+                                    onValueChange={(value) => {
+                                      const type = curriculumLessonTypes.find(
+                                        (candidate) => candidate === value,
+                                      );
+                                      if (!type) return;
                                       updateModules((items) =>
                                         items.map((item, index) =>
                                           index === moduleIndex
@@ -1699,28 +1883,38 @@ export function CourseBuilder({
                                                 ...item,
                                                 lessons: item.lessons.map((entry, entryIndex) =>
                                                   entryIndex === lessonIndex
-                                                    ? {
-                                                        ...entry,
-                                                        type: event.target
-                                                          .value as CurriculumLesson["type"],
-                                                      }
+                                                    ? { ...entry, type }
                                                     : entry,
                                                 ),
                                               }
                                             : item,
                                         ),
-                                      )
-                                    }
-                                    className="w-full rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+                                      );
+                                    }}
                                   >
-                                    {["Video", "Audio", "Text", "Pdf", "PPT", "Word"].map((type) => (
-                                      <option key={type}>{type}</option>
-                                    ))}
-                                  </select>
+                                    <SelectTrigger
+                                      aria-label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} type`}
+                                      className="h-10 rounded-lg border-[#e5e7eb] bg-white text-sm dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+                                    >
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {curriculumLessonTypes.map((type) => (
+                                        <SelectItem key={type} value={type}>
+                                          {type}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
                                   {lesson.type === "Text" ? (
                                     <RichTextEditor
                                       value={lesson.notesText}
                                       label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} text content`}
+                                      disabled={
+                                        saving ||
+                                        pendingLessonUploads > 0 ||
+                                        Boolean(pptEditorTarget)
+                                      }
                                       onChange={(html) =>
                                         updateModules((items) =>
                                           items.map((item, index) =>
@@ -1754,40 +1948,27 @@ export function CourseBuilder({
                                               accept={lesson.type === "PPT" ? ".ppt,.pptx" : ".doc,.docx"}
                                               className="sr-only"
                                               onChange={(event) => {
-                                                const file = event.target.files?.[0];
-                                                event.target.value = "";
-                                                if (!file) return;
-                                                setPptUploadError(null);
-                                                void api.uploadCourseLessonFile(file).then(
-                                                  (url) =>
-                                                    updateModules((items) =>
-                                                      items.map((item, index) =>
-                                                        index !== moduleIndex
-                                                          ? item
-                                                          : {
-                                                              ...item,
-                                                              lessons: item.lessons.map((entry, entryIndex) =>
-                                                                entryIndex === lessonIndex
-                                                                  ? { ...entry, contentUrl: url }
-                                                                  : entry,
-                                                              ),
-                                                            },
-                                                      ),
-                                                    ),
-                                                  (cause: unknown) =>
-                                                    setPptUploadError(
-                                                      cause instanceof Error
-                                                        ? cause.message
-                                                        : "Could not upload the course file.",
-                                                    ),
-                                                );
+                                                const input = event.currentTarget;
+                                                const file = input.files?.[0];
+                                                input.value = "";
+                                                if (file) {
+                                                  void uploadLessonFile(file, {
+                                                    moduleClientId: module.clientId,
+                                                    lessonClientId: lesson.clientId,
+                                                  });
+                                                }
                                               }}
                                             />
                                           </label>
                                           {lesson.type === "PPT" && (
                                         <button
                                           type="button"
-                                          onClick={() => setPptEditorTarget({ moduleIndex, lessonIndex })}
+                                          onClick={() =>
+                                            setPptEditorTarget({
+                                              moduleClientId: module.clientId,
+                                              lessonClientId: lesson.clientId,
+                                            })
+                                          }
                                           className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800 sm:col-span-2"
                                         >
                                           Create presentation (editor)
@@ -1845,6 +2026,39 @@ export function CourseBuilder({
                                       className="w-full resize-y rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
                                     />
                                   )}
+                                  <label className="flex items-start gap-2 rounded-lg border border-[#e5e7eb] px-3 py-2 text-sm dark:border-[#293b30]">
+                                    <input
+                                      type="checkbox"
+                                      checked={lesson.commentsEnabled}
+                                      onChange={(event) =>
+                                        updateModules((items) =>
+                                          items.map((item, index) =>
+                                            index === moduleIndex
+                                              ? {
+                                                  ...item,
+                                                  lessons: item.lessons.map((entry, entryIndex) =>
+                                                    entryIndex === lessonIndex
+                                                      ? {
+                                                          ...entry,
+                                                          commentsEnabled: event.target.checked,
+                                                        }
+                                                      : entry,
+                                                  ),
+                                                }
+                                              : item,
+                                          ),
+                                        )
+                                      }
+                                      aria-label={`Module ${moduleIndex + 1}, lesson ${lessonIndex + 1} enable comments`}
+                                      className="mt-0.5 accent-[#00a86b]"
+                                    />
+                                    <span>
+                                      <span className="block font-medium">Enable lesson comments</span>
+                                      <span className="block text-xs text-[#6b7280] dark:text-[#a3b3a7]">
+                                        Allow enrolled students to discuss this lesson.
+                                      </span>
+                                    </span>
+                                  </label>
                                 </div>
                               )}
                             </div>
@@ -1864,12 +2078,13 @@ export function CourseBuilder({
                                             open: false,
                                           })),
                                           {
-                                            clientId: `lesson-${Date.now()}`,
+                                            clientId: `lesson-${crypto.randomUUID()}`,
                                             title: "New lesson",
                                             type: "Video",
                                             contentUrl: "",
                                             notesText: "",
                                             xpReward: 0,
+                                            commentsEnabled: false,
                                             open: true,
                                           },
                                         ],
@@ -1896,7 +2111,7 @@ export function CourseBuilder({
                           lessons: item.lessons.map((lesson) => ({ ...lesson, open: false })),
                         })),
                         {
-                          clientId: `module-${Date.now()}`,
+                          clientId: `module-${crypto.randomUUID()}`,
                           title: "New module",
                           description: "",
                           lessons: [],
@@ -2051,52 +2266,71 @@ export function CourseBuilder({
                           Add a task from the curriculum
                         </p>
                         <div className="grid gap-2 sm:grid-cols-2">
-                          <select
-                            aria-label={`Week ${week.week_number} curriculum module`}
-                            value={newWeeklySelections[weekIndex]?.moduleId ?? ""}
+                          <Select
+                            value={newWeeklySelections[weekIndex]?.moduleId || "none"}
                             disabled={savedModules.length === 0}
-                            onChange={(event) =>
+                            onValueChange={(value) =>
                               setNewWeeklySelections((current) => ({
                                 ...current,
-                                [weekIndex]: { moduleId: event.target.value, lessonId: "" },
+                                [weekIndex]: {
+                                  moduleId: value === "none" ? "" : value,
+                                  lessonId: "",
+                                },
                               }))
                             }
-                            className="min-w-0 rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm text-[#1f2937] dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
                           >
-                            <option value="">Choose a module</option>
-                            {savedModules.map((module) => (
-                              <option key={module.id} value={module.id}>
-                                {module.title}
-                              </option>
-                            ))}
-                          </select>
-                          <select
-                            aria-label={`Week ${week.week_number} curriculum lesson`}
-                            value={newWeeklySelections[weekIndex]?.lessonId ?? ""}
+                            <SelectTrigger
+                              aria-label={`Week ${week.week_number} curriculum module`}
+                              className="h-10 min-w-0 rounded-lg border-[#e5e7eb] bg-white text-sm text-[#1f2937] dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+                            >
+                              <SelectValue placeholder="Choose a module" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="none">Choose a module</SelectItem>
+                              {savedModules.map((module) => (
+                                <SelectItem key={module.id} value={module.id}>
+                                  {module.title}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <Select
+                            value={newWeeklySelections[weekIndex]?.lessonId || "whole-module"}
                             disabled={!newWeeklySelections[weekIndex]?.moduleId}
-                            onChange={(event) =>
+                            onValueChange={(value) =>
                               setNewWeeklySelections((current) => ({
                                 ...current,
                                 [weekIndex]: {
                                   moduleId: current[weekIndex]?.moduleId ?? "",
-                                  lessonId: event.target.value,
+                                  lessonId: value === "whole-module" ? "" : value,
                                 },
                               }))
                             }
-                            className="min-w-0 rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm text-[#1f2937] disabled:opacity-50 dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
                           >
-                            <option value="">Whole module</option>
-                            {modules
-                              .find(
-                                (module) => module.id === newWeeklySelections[weekIndex]?.moduleId,
-                              )
-                              ?.lessons.filter((lesson) => lesson.id)
-                              .map((lesson) => (
-                                <option key={lesson.id} value={lesson.id}>
-                                  {lesson.title}
-                                </option>
-                              ))}
-                          </select>
+                            <SelectTrigger
+                              aria-label={`Week ${week.week_number} curriculum lesson`}
+                              className="h-10 min-w-0 rounded-lg border-[#e5e7eb] bg-white text-sm text-[#1f2937] disabled:opacity-50 dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+                            >
+                              <SelectValue placeholder="Whole module" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="whole-module">Whole module</SelectItem>
+                              {modules
+                                .find(
+                                  (module) =>
+                                    module.id === newWeeklySelections[weekIndex]?.moduleId,
+                                )
+                                ?.lessons.filter(
+                                  (lesson): lesson is CurriculumLesson & { id: string } =>
+                                    Boolean(lesson.id),
+                                )
+                                .map((lesson) => (
+                                  <SelectItem key={lesson.id} value={lesson.id}>
+                                    {lesson.title}
+                                  </SelectItem>
+                                ))}
+                            </SelectContent>
+                          </Select>
                         </div>
                         {savedModules.length === 0 && (
                           <p className="text-xs text-[#6b7280] dark:text-[#a6b8aa]">
@@ -2210,39 +2444,44 @@ export function CourseBuilder({
                       <span className="text-sm font-medium text-[#1f2937] dark:text-white">
                         Course status
                       </span>
-                      <select
+                      <Select
                         value={course.status}
-                        onChange={(event) => {
-                          const status = courseStatuses.find(
-                            (value) => value === event.target.value,
-                          );
+                        onValueChange={(value) => {
+                          const status = courseStatuses.find((candidate) => candidate === value);
                           if (status) update("status", status);
                         }}
-                        className="w-full rounded-lg border border-[#e5e7eb] bg-white px-4 py-3 text-[15px] text-[#1f2937] outline-none focus:border-[#00c17a] dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
                       >
-                        {courseStatuses.map((status) => (
-                          <option
-                            key={status}
-                            value={status}
-                            disabled={
-                              (status === "Pending Approval" && !isAdmin) ||
-                              (status === "Published" &&
-                                isAdmin &&
-                                originalStatusRef.current === "Pending Approval")
-                            }
-                          >
-                            {status === "Published" &&
-                            isAdmin &&
-                            originalStatusRef.current === "Pending Approval"
-                              ? "Published (use review rubric)"
-                              : status === "Published" && !isAdmin
-                                ? "Submit for approval"
-                                : status === "Pending Approval" && isAdmin
-                                  ? "Pending approval"
-                                  : status}
-                          </option>
-                        ))}
-                      </select>
+                        <SelectTrigger
+                          aria-label="Course status"
+                          className="h-12 rounded-lg border-[#e5e7eb] bg-white px-4 text-[15px] text-[#1f2937] dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {courseStatuses.map((status) => (
+                            <SelectItem
+                              key={status}
+                              value={status}
+                              disabled={
+                                (status === "Pending Approval" && !isAdmin) ||
+                                (status === "Published" &&
+                                  isAdmin &&
+                                  originalStatusRef.current === "Pending Approval")
+                              }
+                            >
+                              {status === "Published" &&
+                              isAdmin &&
+                              originalStatusRef.current === "Pending Approval"
+                                ? "Published (use review rubric)"
+                                : status === "Published" && !isAdmin
+                                  ? "Submit for approval"
+                                  : status === "Pending Approval" && isAdmin
+                                    ? "Pending approval"
+                                    : status}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </label>
                     {isAdmin && course.status === "Published" && (
                       <p className="mt-2 max-w-xl text-sm text-emerald-700 dark:text-emerald-300">
@@ -2314,7 +2553,14 @@ export function CourseBuilder({
                     <button
                       type="button"
                       onClick={() => void saveFinalStatus()}
-                      disabled={saving || loadingCourse || Boolean(loadError) || !editingId}
+                      disabled={
+                        saving ||
+                        pendingLessonUploads > 0 ||
+                        Boolean(pptEditorTarget) ||
+                        loadingCourse ||
+                        Boolean(loadError) ||
+                        !editingId
+                      }
                       className={`mt-4 inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold text-white transition disabled:cursor-wait disabled:opacity-50 ${
                         saveMessage === "Status saved."
                           ? "bg-[#16a34a] hover:bg-[#22c55e]"
@@ -2358,11 +2604,26 @@ export function CourseBuilder({
                   {saveMessage}
                 </p>
               )}
+              {pendingLessonUploads > 0 && (
+                <p
+                  role="status"
+                  className="text-right text-xs text-[#047857] dark:text-emerald-300"
+                >
+                  Uploading course file; navigation is paused.
+                </p>
+              )}
               {step < steps.length - 1 ? (
                 <button
                   type="button"
                   onClick={() => void goToStep(Math.min(step + 1, steps.length - 1))}
-                  disabled={saving || thumbnailUploading || loadingCourse || Boolean(loadError)}
+                  disabled={
+                    saving ||
+                    thumbnailUploading ||
+                    pendingLessonUploads > 0 ||
+                    Boolean(pptEditorTarget) ||
+                    loadingCourse ||
+                    Boolean(loadError)
+                  }
                   className="inline-flex items-center gap-2 rounded-lg bg-[#22c55e] px-6 py-2.5 text-base font-medium text-white transition hover:bg-[#16a34a] disabled:cursor-wait disabled:opacity-50"
                 >
                   {saving ? (
@@ -2380,7 +2641,7 @@ export function CourseBuilder({
               )}
             </div>
           </div>
-        </div>
+        </fieldset>
 
         <aside className="order-first h-fit rounded-xl border border-[#e5e7eb] bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,0.1)] dark:border-[#293b30] dark:bg-[#111b16] md:order-none md:w-[320px] md:flex-shrink-0 md:p-6">
           <div>
@@ -2416,28 +2677,7 @@ export function CourseBuilder({
         onClose={() => setPptEditorTarget(null)}
         onSave={async (file) => {
           if (!pptEditorTarget) return;
-          setPptUploadError(null);
-          try {
-            const url = await api.uploadPptPresentation(file);
-            const { moduleIndex, lessonIndex } = pptEditorTarget;
-            updateModules((items) =>
-              items.map((item, index) =>
-                index === moduleIndex
-                  ? {
-                      ...item,
-                      lessons: item.lessons.map((entry, entryIndex) =>
-                        entryIndex === lessonIndex ? { ...entry, contentUrl: url } : entry,
-                      ),
-                    }
-                  : item,
-              ),
-            );
-          } catch (cause) {
-            setPptUploadError(
-              cause instanceof Error ? cause.message : "Could not upload the presentation.",
-            );
-            throw cause;
-          }
+          await uploadLessonFile(file, pptEditorTarget, api.uploadPptPresentation, true);
         }}
       />
       {pptUploadError && (

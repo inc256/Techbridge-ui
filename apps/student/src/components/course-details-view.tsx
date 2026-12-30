@@ -14,6 +14,7 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 import { CourseThumb } from "./course-thumb";
 import { jsPDF } from "jspdf";
+import { EmeraldModal } from "../../../emerald-ui";
 import {
   getPaymentStatus,
   initiatePayment,
@@ -115,6 +116,7 @@ export function CourseDetailsView({
   const [ratingNote, setRatingNote] = useState(initialRatingSummary?.my_note ?? "");
   const [savingRating, setSavingRating] = useState(false);
   const [ratingSaved, setRatingSaved] = useState(false);
+  const [ratingDialogOpen, setRatingDialogOpen] = useState(false);
   const [enrolled, setEnrolled] = useState(false);
   const [checkingEnrollment, setCheckingEnrollment] = useState(true);
   const [enrolling, setEnrolling] = useState(false);
@@ -146,6 +148,8 @@ export function CourseDetailsView({
     setRatingError(initialRatingError);
     setSelectedRating(initialRatingSummary?.my_rating ?? 0);
     setRatingNote(initialRatingSummary?.my_note ?? "");
+    setRatingSaved(false);
+    setRatingDialogOpen(false);
     setIsBookmarked(getLocalWishlistCourses().some((item) => item.slug === course.slug));
   }, [
     course.id,
@@ -628,79 +632,21 @@ export function CourseDetailsView({
                       {totalRatings.toLocaleString()} student rating{totalRatings === 1 ? "" : "s"}
                     </p>
                   </div>
-                </div>
-                {ratingSummary?.can_rate ? (
-                  <div className="mt-4 rounded-xl border border-border bg-card p-5">
-                    <p className="text-sm font-semibold">
-                      {ratingSummary.my_rating ? "Update your rating" : "Rate this course"}
-                    </p>
-                    <div
-                      className="mt-3 flex items-center gap-2"
-                      role="group"
-                      aria-label="Rate this course from 1 to 5 stars"
-                    >
-                      {[1, 2, 3, 4, 5].map((value) => (
-                        <button
-                          key={value}
-                          type="button"
-                          aria-label={`${value} star${value === 1 ? "" : "s"}`}
-                          aria-pressed={selectedRating === value}
-                          disabled={savingRating}
-                          onClick={() => {
-                            setSelectedRating(value);
-                            setRatingSaved(false);
-                          }}
-                          className="rounded p-1 text-[var(--gold)] transition hover:scale-110 disabled:cursor-wait disabled:opacity-50"
-                        >
-                          <Star
-                            className={`h-7 w-7 ${value <= selectedRating ? "fill-current" : ""}`}
-                            aria-hidden="true"
-                          />
-                        </button>
-                      ))}
-                    </div>
-                    <label className="mt-4 block">
-                      <span className="text-sm font-medium">Note (optional)</span>
-                      <textarea
-                        value={ratingNote}
-                        onChange={(event) => {
-                          setRatingNote(event.target.value);
-                          setRatingSaved(false);
-                        }}
-                        maxLength={1000}
-                        rows={3}
-                        placeholder="Share a note about your learning experience."
-                        className="mt-2 w-full resize-y rounded-lg border border-border bg-background p-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/20"
-                      />
-                      <span className="mt-1 block text-right text-xs text-muted-foreground">
-                        {ratingNote.length}/1000
-                      </span>
-                    </label>
-                    {selectedRating > 0 && (
-                      <p className="mt-2 text-xs text-muted-foreground">
-                        Your rating: {selectedRating} out of 5
-                      </p>
-                    )}
+                  {ratingSummary?.can_rate && (
                     <button
                       type="button"
-                      onClick={() => void saveCourseRating()}
-                      disabled={!selectedRating || savingRating}
-                      className="mt-3 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                      onClick={() => {
+                        setRatingError(null);
+                        setRatingSaved(false);
+                        setRatingDialogOpen(true);
+                      }}
+                      className="ml-auto rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
                     >
-                      {savingRating ? "Saving..." : "Save rating"}
+                      {ratingSummary.my_rating ? "Update Rating" : "Rate Course"}
                     </button>
-                    {ratingError && (
-                      <p role="alert" className="mt-3 text-sm text-red-600">
-                        {ratingError}
-                      </p>
-                    )}
-                    {ratingSaved && (
-                      <p role="status" className="mt-3 text-sm text-green-700">
-                        Your rating was saved.
-                      </p>
-                    )}
-                  </div>
-                ) : (
+                  )}
+                </div>
+                {!ratingSummary?.can_rate && (
                   <p className="mt-4 text-sm text-muted-foreground">
                     Only enrolled students can rate this course.
                   </p>
@@ -733,11 +679,6 @@ export function CourseDetailsView({
                   </div>
                 ) : (
                   <p className="mt-4 text-sm text-muted-foreground">No written reviews yet.</p>
-                )}
-                {ratingError && ratingSummary && (
-                  <p role="alert" className="mt-3 text-sm text-destructive">
-                    {ratingError}
-                  </p>
                 )}
               </>
             )}
@@ -870,7 +811,7 @@ export function CourseDetailsView({
               (() => {
                 const instructorCard = (
                   <div className="flex items-center gap-3">
-                    <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-full bg-primary/10 text-sm font-semibold text-primary">
+                    <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full bg-primary/10 text-sm font-semibold text-primary ring-2 ring-primary/10">
                       {instructorAvatar ? (
                         <img
                           src={instructorAvatar}
@@ -1027,6 +968,77 @@ export function CourseDetailsView({
           </div>
         </aside>
       </div>
+      <EmeraldModal
+        open={ratingDialogOpen && Boolean(ratingSummary?.can_rate)}
+        title={ratingSummary?.my_rating ? "Update your rating" : "Rate this course"}
+        onClose={() => setRatingDialogOpen(false)}
+      >
+        <div
+          className="flex items-center gap-2"
+          role="group"
+          aria-label="Rate this course from 1 to 5 stars"
+        >
+          {[1, 2, 3, 4, 5].map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-label={`${value} star${value === 1 ? "" : "s"}`}
+              aria-pressed={selectedRating === value}
+              disabled={savingRating}
+              onClick={() => {
+                setSelectedRating(value);
+                setRatingSaved(false);
+              }}
+              className="rounded p-1 text-[var(--gold)] transition hover:scale-110 disabled:cursor-wait disabled:opacity-50"
+            >
+              <Star
+                className={`h-7 w-7 ${value <= selectedRating ? "fill-current" : ""}`}
+                aria-hidden="true"
+              />
+            </button>
+          ))}
+        </div>
+        <label className="mt-4 block">
+          <span className="text-sm font-medium">Note (optional)</span>
+          <textarea
+            value={ratingNote}
+            onChange={(event) => {
+              setRatingNote(event.target.value);
+              setRatingSaved(false);
+            }}
+            maxLength={1000}
+            rows={3}
+            placeholder="Share a note about your learning experience."
+            className="mt-2 w-full resize-y rounded-lg border border-border bg-background p-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/20"
+          />
+          <span className="mt-1 block text-right text-xs text-muted-foreground">
+            {ratingNote.length}/1000
+          </span>
+        </label>
+        {selectedRating > 0 && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Your rating: {selectedRating} out of 5
+          </p>
+        )}
+        {ratingError && (
+          <p role="alert" className="mt-3 text-sm text-red-600">
+            {ratingError}
+          </p>
+        )}
+        {ratingSaved && (
+          <p role="status" className="mt-3 text-sm text-green-700">
+            Your rating was saved.
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={() => void saveCourseRating()}
+          disabled={!selectedRating || savingRating}
+          className="mt-4 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {savingRating ? "Saving..." : "Save rating"}
+        </button>
+      </EmeraldModal>
       {checkoutOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <section

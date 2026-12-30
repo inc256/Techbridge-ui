@@ -1,5 +1,5 @@
 // apps/tutor/src/components/portal-shell.tsx
-import { Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { 
   ChevronDown, 
   Menu, 
@@ -27,7 +27,8 @@ import {
 import { useState, type ReactNode, useRef, useEffect } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeSelect } from "@/components/theme-provider";
-import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { useMobileNavigation } from "../../../use-mobile-navigation";
+import { EmeraldAndroidBottomNav } from "../../../emerald-ui";
 
 export type NavItem = { 
   label: string; 
@@ -64,11 +65,16 @@ export function PortalShell({
 }) {
   const safeUser = user ?? { name: "Loading…", role: "User", initials: "…", avatar: null };
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const isNavigating = useRouterState({ select: (s) => s.status === "pending" });
+  const navigate = useNavigate();
 
   
   const accentLabel = accent === "student" ? "Student" : accent === "tutor" ? "Tutor" : "Admin";
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const {
+    isOpen: mobileNavOpen,
+    setIsOpen: setMobileNavOpen,
+    panelRef: mobileNavPanelRef,
+    triggerRef: mobileNavTriggerRef,
+  } = useMobileNavigation();
   const isStudyPage = /^\/admin\/learning\/[^/]+$/.test(pathname.replace(/\/$/, ""));
   const [desktopNavCollapsed, setDesktopNavCollapsed] = useState(isStudyPage);
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
@@ -221,11 +227,20 @@ export function PortalShell({
       {mobileNavOpen && (
         <>
           <button
+            type="button"
             onClick={() => setMobileNavOpen(false)}
             className="fixed inset-0 z-40 bg-black/40 lg:hidden animate-in fade-in duration-200"
             aria-label="Close navigation menu"
           />
-          <aside className="portal-sidebar portal-mobile-sidebar admin-sidebar fixed inset-y-0 left-0 z-50 w-[85vw] max-w-[320px] border-r lg:hidden animate-in slide-in-from-left duration-300">
+          <aside
+            ref={mobileNavPanelRef}
+            id="portal-mobile-navigation"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Main navigation"
+            tabIndex={-1}
+            className="portal-sidebar portal-mobile-sidebar admin-sidebar fixed inset-y-0 left-0 z-50 w-[85vw] max-w-[320px] border-r lg:hidden animate-in slide-in-from-left duration-300"
+          >
             <div className="portal-sidebar-brand-row">
               <button
                 onClick={() => setMobileNavOpen(false)}
@@ -249,6 +264,12 @@ export function PortalShell({
                   <Pencil className="h-3 w-3" />
                 </Link>
               </div>
+              {!desktopNavCollapsed && (
+                <div className="emerald-reference-name mt-2">
+                  {safeUser.name}
+                  <div className="text-[10px] font-normal text-secondary">{safeUser.role}</div>
+                </div>
+              )}
             </div>
             <nav className="portal-sidebar-nav">
               {sections.map((section) => (
@@ -262,6 +283,7 @@ export function PortalShell({
                           <Link
                             to={item.to}
                             onClick={() => setMobileNavOpen(false)}
+                            data-tooltip={item.label}
                             aria-current={active ? "page" : undefined}
                             className="portal-sidebar-link"
                           >
@@ -312,6 +334,12 @@ export function PortalShell({
               <Pencil className="h-3 w-3" />
             </Link>
           </div>
+          {!desktopNavCollapsed && (
+            <div className="emerald-reference-name mt-2">
+              {safeUser.name}
+              <div className="text-[10px] font-normal text-secondary">{safeUser.role}</div>
+            </div>
+          )}
         </div>
         <nav className="portal-sidebar-nav">
           {sections.map((section) => (
@@ -325,6 +353,7 @@ export function PortalShell({
                       <Link
                         to={item.to}
                         aria-current={active ? "page" : undefined}
+                        data-tooltip={item.label}
                         aria-label={desktopNavCollapsed ? item.label : undefined}
                         title={desktopNavCollapsed ? item.label : undefined}
                         className="portal-sidebar-link"
@@ -360,9 +389,13 @@ export function PortalShell({
         <header className="student-top-app-bar sticky top-0 z-30 flex h-14 sm:h-16 items-center justify-between border-b px-3 sm:px-6 backdrop-blur-md">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <button
+              ref={mobileNavTriggerRef}
+              type="button"
               onClick={() => setMobileNavOpen(true)}
-              className="student-mobile-menu-button grid h-9 w-9 shrink-0 place-items-center rounded-xl border lg:hidden"
+              className="student-mobile-menu-button grid h-11 w-11 shrink-0 place-items-center rounded-xl border lg:hidden"
               aria-label="Open navigation"
+              aria-expanded={mobileNavOpen}
+              aria-controls="portal-mobile-navigation"
             >
               <Menu className="h-4 w-4" />
             </button>
@@ -419,23 +452,26 @@ export function PortalShell({
           </div>
         </header>
         <div className="relative">
-          {isNavigating && (
-            <div
-              className="absolute inset-0 z-20 min-h-[calc(100vh-4rem)] overflow-hidden bg-background"
-              role="status"
-              aria-live="polite"
-            >
-              <PageSkeleton />
-            </div>
-          )}
           <main
             className={`mx-auto min-h-[calc(100vh-4rem)] max-w-[1600px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 2xl:max-w-[1800px] 2xl:px-12 ${
-              isStudyPage ? "student-mobile-main student-study-main-shell" : ""
+              isStudyPage
+                ? "student-mobile-main student-study-main-shell"
+                : "emerald-page-container"
             }`}
           >
             <Outlet />
           </main>
         </div>
+        <EmeraldAndroidBottomNav
+          items={[
+            { label: "Dashboard", href: "/admin/dashboard", icon: nav.find((item) => item.to === "/admin/dashboard")?.icon ?? <LayoutDashboard /> },
+            { label: "Courses", href: "/admin/courses", icon: nav.find((item) => item.to === "/admin/courses")?.icon ?? <BookOpen /> },
+            { label: "Students", href: "/admin/students", icon: nav.find((item) => item.to === "/admin/students")?.icon ?? <Users /> },
+            { label: "Settings", href: "/admin/settings", icon: nav.find((item) => item.to === "/admin/settings")?.icon ?? <Settings /> },
+          ]}
+          activeHref={pathname}
+          onNavigate={(href) => void navigate({ to: href })}
+        />
         <Toaster />
       </div>
     </div>

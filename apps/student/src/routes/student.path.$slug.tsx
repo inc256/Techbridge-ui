@@ -1,10 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, BookOpen, Clock3 } from "lucide-react";
+import { StudentPageSkeleton } from "@/components/student-page-skeleton";
 import { getLearningPath, type LearningPath } from "@/lib/api";
 
 export const Route = createFileRoute("/student/path/$slug")({
   loader: async ({ params }): Promise<LearningPath> => getLearningPath(params.slug),
   component: LearningPathDetail,
+  pendingComponent: () => <StudentPageSkeleton variant="path-detail" />,
 });
 
 function LearningPathDetail() {

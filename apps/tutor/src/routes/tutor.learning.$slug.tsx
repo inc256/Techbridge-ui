@@ -16,11 +16,13 @@ import {
   getTutorCourseRating,
   getTutorLearningEnrollments,
   getTutorLearningQuiz,
+  getTutorLessonComments,
   getTutorLessonProgress,
   getTutorLessonQuizzes,
   getTutorModuleResourceUrl,
   submitTutorCourseRating,
   submitTutorLearningQuiz,
+  postTutorLessonComment,
   type ApiCourse,
   type TutorLearningEnrollment,
 } from "@/lib/api";
@@ -33,6 +35,7 @@ type TutorStudyLesson = {
   contentUrl?: string;
   content_url?: string;
   notesText?: string;
+  comments_enabled?: boolean;
   description?: string;
   duration?: string | number;
   resources?: unknown[];
@@ -173,6 +176,8 @@ async function loadTutorQuiz(quizId: string): Promise<Quiz> {
 const tutorStudyPageApi: CourseStudyPageApi = {
   getCourseRating: getTutorCourseRating,
   submitCourseRating: submitTutorCourseRating,
+  getLessonComments: getTutorLessonComments,
+  postLessonComment: postTutorLessonComment,
   getQuizzesForLesson: async (lessonId) =>
     (await getTutorLessonQuizzes(lessonId)).map((quiz) => ({
       id: quiz.id,

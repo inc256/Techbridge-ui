@@ -1,10 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { CreditCard, LoaderCircle, Save } from "lucide-react";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { getAdminPaymentSettings, updateAdminPaymentSettings } from "@/lib/api";
 
 export const Route = createFileRoute("/admin/payments")({
   component: AdminPayments,
+  pendingComponent: () => <PageSkeleton variant="commission" />,
 });
 
 function AdminPayments() {
@@ -54,6 +56,8 @@ function AdminPayments() {
       setSaving(false);
     }
   }
+
+  if (loading) return <PageSkeleton variant="commission" />;
 
   return (
     <main className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">

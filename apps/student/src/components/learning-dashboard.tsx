@@ -1,15 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
-import {
-  Bookmark,
-  BookmarkCheck,
-  BookOpen,
-  Clock3,
-  Filter,
-  Play,
-  Search,
-  Users,
-} from "lucide-react";
+import { Filter, Search } from "lucide-react";
 import { getLocalWishlistCourses, toggleLocalWishlist, type Course } from "../lib/api";
+import { EmeraldCourseCard } from "../../../emerald-ui";
 
 export type LearningDashboardCourse = {
   id: string;
@@ -56,35 +48,6 @@ function formatDate(value: string) {
   if (!value) return "";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString();
-}
-
-function CourseArtwork({
-  course,
-  className,
-}: {
-  course: LearningDashboardCourse;
-  className: string;
-}) {
-  return (
-    <div
-      className={`relative w-full overflow-hidden ${className}`}
-      style={{ backgroundColor: course.color }}
-    >
-      <div className="absolute inset-0 grid place-items-center bg-gradient-to-br from-black/10 to-black/45 text-white/70">
-        <BookOpen className="h-12 w-12" aria-hidden="true" />
-      </div>
-      {course.thumbnail && (
-        <img
-          src={course.thumbnail}
-          alt={course.title}
-          onError={(event) => {
-            event.currentTarget.style.display = "none";
-          }}
-          className="absolute inset-0 h-full w-full object-cover"
-        />
-      )}
-    </div>
-  );
 }
 
 export function LearningDashboard({
@@ -222,119 +185,70 @@ export function LearningDashboard({
             You have not enrolled in a course yet. Explore published courses below to get started.
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
             {enrolledCourses.map(({ enrollment, course }) => {
               const status = enrollment.status.toLowerCase();
-              const courseSlug = course?.slug || enrollment.courseSlug;
+              const enrolledCourse = course ?? {
+                id: enrollment.courseId,
+                slug: enrollment.courseSlug,
+                title: enrollment.courseTitle,
+                instructor: "Course instructor",
+                category: "General",
+                level: "General",
+                duration: "",
+                students: 0,
+                lessons: 0,
+                price: "Free",
+                image: "network",
+                color: "#0f172a",
+                description: "",
+                rating: 0,
+              };
+              const courseSlug = enrolledCourse.slug || enrollment.courseSlug;
               const progress = progressByCourse[enrollment.courseId] ?? enrollment.progress;
+              const bannerVariant = /excel|spreadsheet|analytics/i.test(
+                `${enrolledCourse.category} ${enrolledCourse.title}`,
+              )
+                ? "excel"
+                : /prompt|ai|engineering/i.test(`${enrolledCourse.category} ${enrolledCourse.title}`)
+                  ? "prompt"
+                  : "word";
               return (
-                <article
+                <EmeraldCourseCard
                   key={enrollment.id || enrollment.courseId}
-                  className="enrolled-course-card flex h-[200px] max-w-[800px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900"
-                >
-                  <div className="enrolled-course-artwork w-[280px] shrink-0 bg-slate-900">
-                    <CourseArtwork
-                      course={
-                        course ?? {
-                          id: enrollment.courseId,
-                          slug: courseSlug,
-                          title: enrollment.courseTitle,
-                          instructor: "Course instructor",
-                          category: "General",
-                          level: "General",
-                          duration: "",
-                          students: 0,
-                          lessons: 0,
-                          price: "Free",
-                          image: "network",
-                          color: "#0f172a",
-                          description: "",
-                          rating: 0,
-                        }
-                      }
-                      className="h-full w-full"
-                    />
-                  </div>
-                  <div className="flex min-w-0 flex-1 flex-col justify-center px-6 py-4">
-                    <div className="mb-1 flex flex-wrap items-center gap-3">
-                      <h3 className="text-xl font-bold text-slate-800 dark:text-white">
-                        {course?.title ?? enrollment.courseTitle}
-                      </h3>
-                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold uppercase text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                        {status}
-                      </span>
-                    </div>
-                    <p className="mb-3 text-[13px] text-slate-500 dark:text-slate-400">
-                      Instructor: {course?.instructor || "Course instructor"}
-                      {enrollment.expiresAt ? ` · Due ${formatDate(enrollment.expiresAt)}` : ""}
-                    </p>
-                    {progress !== undefined && (
-                      <div className="mb-4">
-                        <div className="mb-1 flex justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
-                          <span>Course Progress</span>
-                          <span>{Math.round(progress)}%</span>
-                        </div>
-                        <div
-                          className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
-                          role="progressbar"
-                          aria-label={`${course?.title ?? enrollment.courseTitle} progress`}
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                          aria-valuenow={Math.round(progress)}
-                        >
-                          <div
-                            className="h-full rounded-full bg-[#198754]"
-                            style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
-                          />
-                        </div>
-                      </div>
-                    )}
-                    <div className="flex flex-wrap items-center gap-3">
-                      {status !== "expired" && courseSlug
-                        ? renderStudyLink(
-                            course ?? {
-                              id: enrollment.courseId,
-                              slug: courseSlug,
-                              title: enrollment.courseTitle,
-                              instructor: "",
-                              category: "General",
-                              level: "General",
-                              duration: "",
-                              students: 0,
-                              lessons: 0,
-                              price: "Free",
-                              image: "network",
-                              color: "#0f172a",
-                              description: "",
-                              rating: 0,
-                            },
-                            "Resume Learning",
-                            "learning-primary-button",
-                          )
-                        : courseSlug
-                          ? renderDetailsLink(
-                              course ?? {
-                                id: enrollment.courseId,
-                                slug: courseSlug,
-                                title: enrollment.courseTitle,
-                                instructor: "",
-                                category: "General",
-                                level: "General",
-                                duration: "",
-                                students: 0,
-                                lessons: 0,
-                                price: "Free",
-                                image: "network",
-                                color: "#0f172a",
-                                description: "",
-                                rating: 0,
-                              },
-                              "View course",
-                            )
-                          : null}
-                    </div>
-                  </div>
-                </article>
+                  title={enrolledCourse.title}
+                  author={enrolledCourse.instructor || "Course instructor"}
+                  category={enrolledCourse.category || "Course"}
+                  track={enrolledCourse.level}
+                  thumbnail={enrolledCourse.thumbnail}
+                  bannerVariant={bannerVariant}
+                  level={enrolledCourse.level}
+                  lessonsCount={enrolledCourse.lessons ?? 0}
+                  durationDays={Number.parseInt(enrolledCourse.duration, 10) || 0}
+                  durationLabel={enrolledCourse.duration || "Time unavailable"}
+                  learnersCount={enrolledCourse.students ?? 0}
+                  price={enrolledCourse.price || "Free"}
+                  isFree={
+                    !enrolledCourse.price ||
+                    enrolledCourse.price.toLowerCase() === "free" ||
+                    enrolledCourse.price.trim() === "$0"
+                  }
+                  detailText={enrollment.expiresAt ? `Due ${formatDate(enrollment.expiresAt)}` : undefined}
+                  status={status === "completed" ? "Completed" : status === "expired" ? "Expired" : "In Progress"}
+                  progress={progress}
+                  continueLabel={status === "completed" ? "Review course" : "Resume Learning"}
+                  footerAction={
+                    status !== "expired" && courseSlug
+                      ? renderStudyLink(
+                          enrolledCourse,
+                          status === "completed" ? "Review course" : "Resume Learning",
+                          "emerald-course-view",
+                        )
+                      : courseSlug
+                        ? renderDetailsLink(enrolledCourse, "View course")
+                        : undefined
+                  }
+                />
               );
             })}
           </div>
@@ -451,98 +365,80 @@ export function LearningDashboard({
               const enrollment = enrollmentByCourse.get(course.id);
               const status = enrollment?.status.toLowerCase();
               const isBusy = enrollingCourseId === course.id;
+              const bannerVariant = /excel|spreadsheet|analytics/i.test(
+                `${course.category} ${course.title}`,
+              )
+                ? "excel"
+                : /prompt|ai|engineering/i.test(`${course.category} ${course.title}`)
+                  ? "prompt"
+                  : "word";
               return (
-                <article
+                <EmeraldCourseCard
                   key={course.id}
-                  className="group flex flex-col overflow-hidden rounded-xl border border-slate-100 bg-white shadow-md transition duration-200 hover:-translate-y-1 hover:shadow-lg dark:border-slate-700 dark:bg-slate-900"
-                >
-                  <div className="relative aspect-video w-full bg-gradient-to-br from-slate-950 to-blue-900">
-                    <CourseArtwork course={course} className="h-full w-full opacity-90" />
-                    <span className="absolute bottom-3 left-3 z-10 rounded bg-[#198754] px-2.5 py-1 text-[11px] font-semibold text-white">
-                      {course.level}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => toggleBookmark(course)}
-                      aria-label={
-                        isBookmarked(course) ? "Remove course bookmark" : "Bookmark course"
-                      }
-                      aria-pressed={isBookmarked(course)}
-                      className="absolute right-3 top-3 z-10 grid h-[30px] w-[30px] place-items-center rounded-full border border-[#198754] bg-black/30 text-white backdrop-blur transition hover:bg-black/50"
-                    >
-                      {isBookmarked(course) ? (
-                        <BookmarkCheck className="h-4 w-4" aria-hidden="true" />
-                      ) : (
-                        <Bookmark className="h-4 w-4" aria-hidden="true" />
-                      )}
-                    </button>
-                  </div>
-                  <div className="flex flex-1 flex-col justify-between p-5">
-                    <div>
-                      <div className="mb-1 flex items-start justify-between gap-2">
-                        <h3 className="line-clamp-2 text-lg font-bold leading-tight text-blue-950 dark:text-white">
-                          {course.title}
-                        </h3>
-                        <span className="shrink-0 rounded bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-                          {course.category}
-                        </span>
-                      </div>
-                      <p className="mb-4 text-[13px] text-slate-500 dark:text-slate-400">
-                        Instructor: {course.instructor || "Course instructor"}
-                      </p>
-                    </div>
-
-                    <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-                      <span className="inline-flex items-center gap-1">
-                        <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                        {course.students ?? "—"}
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                        {course.lessons === null
-                          ? "Lessons unavailable"
-                          : `${course.lessons} Lessons`}
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
-                        {course.duration || "Time unavailable"}
-                      </span>
-                    </div>
-                    <div className="mt-auto flex items-center justify-between gap-3 border-t border-slate-100 pt-4 dark:border-slate-700">
-                      <span className="font-bold text-slate-900 dark:text-white">
-                        {course.price || "Free"}
-                      </span>
-                      {enrollment && status !== "expired" ? (
-                        renderStudyLink(
+                  title={course.title}
+                  author={course.instructor || "Course instructor"}
+                  category={course.category || "Course"}
+                  track={course.level || ""}
+                  thumbnail={course.thumbnail}
+                  bannerVariant={bannerVariant}
+                  level={course.level}
+                  lessonsCount={course.lessons ?? 0}
+                  durationDays={Number.parseInt(course.duration, 10) || 0}
+                  durationLabel={course.duration || "Time unavailable"}
+                  learnersCount={course.students ?? 0}
+                  price={course.price || "Free"}
+                  isFree={
+                    !course.price ||
+                    course.price.toLowerCase() === "free" ||
+                    course.price.trim() === "$0"
+                  }
+                  bookmarked={isBookmarked(course)}
+                  onBookmark={() => toggleBookmark(course)}
+                  status={
+                    status === "completed"
+                      ? "Completed"
+                      : status === "expired"
+                        ? "Expired"
+                        : undefined
+                  }
+                  progress={status === "active" ? progressByCourse[course.id] : undefined}
+                  continueLabel={status === "expired" ? "Restart course" : "View course"}
+                  footerAction={
+                    enrollment && status !== "expired"
+                      ? renderStudyLink(
                           course,
                           status === "completed" ? "Review course" : "Continue learning",
-                          "learning-view-button",
+                          "emerald-course-view",
                         )
-                      ) : status === "expired" ? (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => onEnroll(course)}
-                          className="learning-view-button disabled:cursor-wait disabled:opacity-60"
-                        >
-                          {isBusy ? "Enrolling..." : "Restart course"}
-                        </button>
-                      ) : (
-                        <div className="flex items-center gap-2">
-                          {renderDetailsLink(course, "View course")}
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => onEnroll(course)}
-                            className="learning-view-button disabled:cursor-wait disabled:opacity-60"
-                          >
-                            {isBusy ? "Enrolling..." : "Enroll"}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </article>
+                      : status === "expired"
+                        ? (
+                            <div className="flex items-center gap-2">
+                              {renderDetailsLink(course, "View course")}
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => onEnroll(course)}
+                                className="emerald-course-view disabled:cursor-wait disabled:opacity-60"
+                              >
+                                {isBusy ? "Enrolling..." : "Restart course"}
+                              </button>
+                            </div>
+                          )
+                        : (
+                            <div className="flex items-center gap-2">
+                              {renderDetailsLink(course, "View course")}
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => onEnroll(course)}
+                                className="emerald-course-view disabled:cursor-wait disabled:opacity-60"
+                              >
+                                {isBusy ? "Enrolling..." : "Enroll"}
+                              </button>
+                            </div>
+                          )
+                  }
+                />
               );
             })}
           </div>

@@ -544,6 +544,18 @@ export async function apiRequest<T>(
   }
 }
 
+export async function submitClientErrorReport(error: Error): Promise<void> {
+  await apiRequest("/errors/", {
+    method: "POST",
+    body: JSON.stringify({
+      application: "student",
+      message: error.message,
+      stack: error.stack ?? "",
+      pathname: window.location.pathname,
+    }),
+  });
+}
+
 const profileRequests = new Map<string, Promise<any>>();
 
 export function getProfile() {
@@ -786,7 +798,11 @@ function normalizeCourseList(value: unknown): string[] | undefined {
 }
 
 function normalizeCourse(item: any): Course {
+  const categoryRelation = Array.isArray(item?.categories)
+    ? item.categories[0]
+    : item?.categories;
   const category =
+    categoryRelation?.name ??
     item?.category?.name ??
     item?.category_name ??
     (typeof item?.category === "string" ? item.category : undefined) ??
@@ -1711,6 +1727,42 @@ export async function deleteDiscussionPost(postId: string) {
 }
 
 // ===================== LESSON FUNCTIONS =====================
+
+export type LessonComment = {
+  id: string;
+  description: string;
+  user_id: string;
+  lesson_id: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export async function getLessonComments(lessonId: string): Promise<LessonComment[]> {
+  const payload = await apiRequest<{ results?: LessonComment[] }>(
+    `/lessons/${encodeURIComponent(lessonId)}/comments/`,
+  );
+  if (!Array.isArray(payload?.results)) {
+    throw new Error("The API returned an invalid lesson comments response.");
+  }
+  return payload.results;
+}
+
+export async function postLessonComment(
+  lessonId: string,
+  description: string,
+): Promise<LessonComment> {
+  const payload = await apiRequest<{ comment?: LessonComment }>(
+    `/lessons/${encodeURIComponent(lessonId)}/comments/`,
+    {
+      method: "POST",
+      body: JSON.stringify({ description }),
+    },
+  );
+  if (!payload?.comment) {
+    throw new Error("The API did not return the saved lesson comment.");
+  }
+  return payload.comment;
+}
 
 export async function markLessonComplete(lessonId: string) {
   return apiRequest<any>(`/lessons/${encodeURIComponent(lessonId)}/complete/`, {

@@ -8,6 +8,8 @@ import {
 } from "@tanstack/react-router";
 import { useEffect } from "react";
 
+import { EmeraldErrorReporter } from "../../../emerald-ui";
+import { submitClientErrorReport } from "../lib/api";
 import appCss from "../styles.css?url";
 
 function NotFoundComponent() {
@@ -41,6 +43,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
       <div className="max-w-md text-center">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">Something went wrong</h1>
         <p className="mt-2 text-sm text-muted-foreground">Try refreshing the page or head back home.</p>
+        <EmeraldErrorReporter application="tutor" initialError={error} submitError={submitClientErrorReport} />
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => { router.invalidate(); reset(); }}
@@ -86,6 +89,7 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   return (
     <QueryClientProvider client={queryClient}>
+      <EmeraldErrorReporter application="tutor" submitError={submitClientErrorReport} />
       <Outlet />
     </QueryClientProvider>
   );

@@ -1,5 +1,5 @@
 // apps/student/src/routes/student.explore.tsx
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   Bookmark,
   BookmarkCheck,
@@ -12,7 +12,8 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CourseThumb } from "@/components/course-thumb";
+import { EmeraldCourseCard } from "../../../emerald-ui";
+import { resolveCourseThumbnail } from "@/components/course-thumb";
 import { StudentCoursesSkeleton } from "@/components/student-courses-skeleton";
 import {
   getCategories,
@@ -666,6 +667,7 @@ function CourseCard({
   isSaved: boolean;
   onToggleSaved: (slug: string) => void;
 }) {
+  const navigate = useNavigate();
   const studentCount =
     readCourseMetric(course, [
       "total_students",
@@ -676,95 +678,33 @@ function CourseCard({
   const lessonCount =
     readCourseMetric(course, ["total_lessons", "lesson_count", "lessons_count"]) ??
     (course.lessons > 0 ? course.lessons : undefined);
+  const parsedDays = Number.parseInt(course.duration, 10);
+  const bannerVariant = /excel|spreadsheet|analytics/i.test(`${course.category} ${course.title}`)
+    ? "excel"
+    : /prompt|ai|engineering/i.test(`${course.category} ${course.title}`)
+      ? "prompt"
+      : "word";
+  const isFree = String(course.price).toLowerCase() === "free" || course.price === "$0";
 
   return (
-    <article className="group flex min-w-0 flex-col overflow-hidden rounded-[10px] border border-border bg-card transition-all hover:-translate-y-0.5 hover:shadow-hover">
-      <div className="relative h-[105px] shrink-0 overflow-hidden bg-secondary sm:h-[140px]">
-        <CourseThumb
-          variant={course.image}
-          color={course.color}
-          thumbnail={course.thumbnail}
-          title={course.title}
-          className="h-full transition-transform duration-200 group-hover:scale-[1.02]"
-        />
-        <button
-          type="button"
-          onClick={() => onToggleSaved(course.slug)}
-          aria-label={
-            isSaved ? `Remove ${course.title} from saved courses` : `Save ${course.title}`
-          }
-          aria-pressed={isSaved}
-          className="absolute right-2.5 top-2.5 z-10 grid h-[30px] w-[30px] place-items-center rounded-full border-2 border-white bg-primary text-primary-foreground shadow-sm transition hover:scale-105"
-        >
-          {isSaved ? (
-            <BookmarkCheck className="h-3.5 w-3.5" aria-hidden="true" />
-          ) : (
-            <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
-        </button>
-        <span
-          className="absolute bottom-2.5 left-2.5 z-[2] rounded px-2.5 py-1 text-[10px] font-semibold tracking-wide text-primary-foreground shadow-sm"
-          style={{ backgroundColor: "var(--primary-dark)" }}
-        >
-          {course.level}
-        </span>
-      </div>
-
-      <div className="flex flex-1 flex-col p-2.5 sm:p-3">
-        <div className="mb-1 flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:justify-between sm:gap-2">
-          <h3 className="line-clamp-2 min-h-9 w-full min-w-0 text-sm font-semibold text-foreground sm:min-h-0 sm:w-auto sm:flex-1 sm:truncate sm:text-[15px]">
-            {course.title}
-          </h3>
-          <span className="max-w-full truncate rounded bg-secondary px-2 py-0.5 text-[9px] font-semibold text-primary sm:shrink-0 sm:text-[10px]">
-            {course.category}
-          </span>
-        </div>
-        <p className="mb-3 truncate text-[10px] text-muted-foreground sm:text-[11px]">
-          By {course.instructor && !/^(Instructor|Tutor)$/i.test(course.instructor) ? course.instructor : "Tutor"}
-        </p>
-
-        <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] font-medium text-muted-foreground sm:gap-3 sm:text-[11px]">
-          <span className="inline-flex items-center gap-1">
-            <Users className="h-3 w-3 text-primary sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-            {studentCount !== undefined
-              ? new Intl.NumberFormat("en", {
-                  notation: "compact",
-                  maximumFractionDigits: 1,
-                }).format(studentCount)
-              : "—"}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <Play className="h-3 w-3 text-teal-500" aria-hidden="true" />
-            {lessonCount !== undefined ? `${lessonCount} Lessons` : "Lessons —"}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <Clock className="h-3 w-3" aria-hidden="true" />
-            {course.duration || "Time unavailable"}
-          </span>
-        </div>
-
-        <div className="mt-auto flex items-center justify-between gap-2">
-          <span className="text-[13px] font-semibold text-foreground">{course.price}</span>
-          {isEnrolled ? (
-            <Link
-              to="/student/course/$slug"
-              params={{ slug: course.slug }}
-              className="inline-flex items-center gap-1 rounded-md bg-primary px-2 py-2 text-[10px] font-semibold text-primary-foreground transition-colors hover:bg-primary-dark sm:gap-1.5 sm:px-3 sm:text-xs"
-            >
-              View course
-            </Link>
-          ) : (
-            <Link
-              to="/student/course/$slug"
-              params={{ slug: course.slug }}
-              className="inline-flex items-center gap-1 rounded-md bg-primary px-2 py-2 text-[10px] font-semibold text-primary-foreground transition-colors hover:bg-primary-dark sm:gap-1.5 sm:px-3 sm:text-xs"
-            >
-              {course.price.toLowerCase() === "free" ? "Enroll" : "Buy Course"}
-            </Link>
-          )}
-        </div>
-      </div>
-    </article>
+    <EmeraldCourseCard
+      title={course.title}
+      author={course.instructor && !/^(Instructor|Tutor)$/i.test(course.instructor) ? course.instructor : "Tutor"}
+      category={course.category || "Course"}
+      track={course.level || ""}
+      thumbnail={resolveCourseThumbnail(course.thumbnail)}
+      bannerVariant={bannerVariant}
+      level={course.level || ""}
+      lessonsCount={lessonCount ?? course.modules}
+      durationDays={Number.isFinite(parsedDays) ? parsedDays : 30}
+      learnersCount={studentCount ?? course.students}
+      price={course.price}
+      isFree={isFree}
+      status={isSaved ? "Saved" : isEnrolled ? "Enrolled" : undefined}
+      continueLabel={isEnrolled ? "View course" : isFree ? "Enroll" : "Buy Course"}
+      onBookmark={() => onToggleSaved(course.slug)}
+      onView={() => navigate({ to: "/student/course/$slug", params: { slug: course.slug } })}
+    />
   );
 }
 

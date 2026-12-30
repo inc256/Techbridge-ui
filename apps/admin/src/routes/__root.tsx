@@ -9,6 +9,8 @@ import { useEffect } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { EmeraldErrorReporter } from "../../../emerald-ui";
+import { submitClientErrorReport } from "../lib/api";
 
 function NotFoundComponent() {
   return (
@@ -44,6 +46,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
       <div className="max-w-md text-center">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">Something went wrong</h1>
         <p className="mt-2 text-sm text-muted-foreground">Try refreshing the page or head back home.</p>
+        <EmeraldErrorReporter application="admin" initialError={error} submitError={submitClientErrorReport} />
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => { router.invalidate(); reset(); }}
@@ -89,6 +92,7 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   return (
     <QueryClientProvider client={queryClient}>
+      <EmeraldErrorReporter application="admin" submitError={submitClientErrorReport} />
       <Outlet />
     </QueryClientProvider>
   );

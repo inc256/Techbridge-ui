@@ -18,6 +18,14 @@ import {
   Underline,
 } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { EmeraldButton } from "../../../emerald-ui";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 type TemplateId =
   | "t01" | "t02" | "t03" | "t04" | "t05" | "t06" | "t07" | "t08" | "t09" | "t10"
@@ -203,9 +211,11 @@ export function PptEditor({ open, onClose, onSave }: PptEditorProps) {
     templates.map(({ id }) => ({ id: makeId(), template: id, name: templateName(id), data: clone(initialData[id]) })),
   );
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [fontSize, setFontSize] = useState("size");
   const [presentationTitle, setPresentationTitle] = useState("Introduction to Web Development");
   const [accent, setAccent] = useState("#00a86b");
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
   const [error, setError] = useState("");
   const [inspectorOpen, setInspectorOpen] = useState(false);
@@ -252,7 +262,7 @@ export function PptEditor({ open, onClose, onSave }: PptEditorProps) {
     const html = safeHtml(textValue(value));
     return (
       <Tag
-        contentEditable
+        contentEditable={!saving && !exporting}
         suppressContentEditableWarning
         data-edit-path={path}
         aria-label={`Edit ${path.replaceAll(".", " ")}`}
@@ -438,7 +448,7 @@ export function PptEditor({ open, onClose, onSave }: PptEditorProps) {
 
   function executeFormat(command: string, value?: string) {
     const editable = activeEditableRef.current;
-    if (!editable) return;
+    if (!editable || saving || exporting) return;
     editable.focus();
     document.execCommand(command, false, value);
     const path = editable.dataset.editPath;
@@ -448,6 +458,7 @@ export function PptEditor({ open, onClose, onSave }: PptEditorProps) {
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (saving || exporting) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
         void savePresentation();
@@ -576,7 +587,7 @@ export function PptEditor({ open, onClose, onSave }: PptEditorProps) {
   }
 
   async function savePresentation() {
-    if (saving) return;
+    if (saving || exporting) return;
     setSaving(true);
     setError("");
     setSaveMessage("");
@@ -591,6 +602,8 @@ export function PptEditor({ open, onClose, onSave }: PptEditorProps) {
   }
 
   async function downloadPresentation() {
+    if (saving || exporting) return;
+    setExporting(true);
     setError("");
     try {
       const file = await buildPresentation();
@@ -602,11 +615,13 @@ export function PptEditor({ open, onClose, onSave }: PptEditorProps) {
       URL.revokeObjectURL(url);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not download the presentation.");
+    } finally {
+      setExporting(false);
     }
   }
 
   function handleImageFile(file?: File) {
-    if (!file || !selected) return;
+    if (!file || !selected || saving || exporting) return;
     if (!file.type.startsWith("image/")) {
       setError("Choose an image file to add to the slide.");
       return;
@@ -640,14 +655,14 @@ export function PptEditor({ open, onClose, onSave }: PptEditorProps) {
   return (
     <div className="ppt-editor-backdrop" role="dialog" aria-modal="true" aria-label="Course presentation editor">
       <style>{`
-        .ppt-editor-backdrop{--ppt-accent:${accent};--ppt-accent-dark:${accent};position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:.75rem;background:rgba(2,6,23,.72);backdrop-filter:blur(6px);font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;color:#1e293b}
-        .ppt-editor-shell{display:flex;flex-direction:column;width:100%;max-width:1440px;height:100%;max-height:950px;overflow:hidden;border-radius:16px;background:#fff;box-shadow:0 24px 48px -12px rgba(15,23,42,.18)}
-        .ppt-editor-header{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.8rem 1.25rem;border-bottom:1px solid #e6edf4;flex-shrink:0}
+        .ppt-editor-backdrop{--ppt-accent:${accent};--ppt-accent-dark:${accent};position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:.75rem;background:var(--bg-overlay);backdrop-filter:blur(6px);font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;color:var(--text-primary)}
+        .ppt-editor-shell{display:flex;flex-direction:column;width:100%;max-width:1440px;height:100%;max-height:950px;overflow:hidden;border-radius:16px;background:var(--bg-surface);box-shadow:var(--shadow-lg)}
+        .ppt-editor-header{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.8rem 1.25rem;border-bottom:1px solid var(--border-subtle);background:var(--bg-topbar);flex-shrink:0}
         .ppt-editor-headtitle{display:flex;align-items:center;gap:.75rem;min-width:0}.ppt-editor-headicon{display:grid;place-items:center;width:2.4rem;height:2.4rem;border-radius:8px;background:#d7f0e5;color:#008a55;flex-shrink:0}
         .ppt-editor-body{display:grid;grid-template-columns:96px minmax(0,1fr);min-height:0;flex:1}
-        .ppt-slide-rail{display:flex;flex-direction:column;gap:.5rem;overflow:auto;padding:.7rem;border-right:1px solid #e6edf4;background:#f9fcfe}
-        .ppt-stage{display:grid;place-items:center;overflow:auto;min-width:0;min-height:0;padding:1.25rem;background-color:#f1f5f9;background-image:radial-gradient(#94a3b824 1px,transparent 1px);background-size:18px 18px}
-        .ppt-inspector{display:none;overflow-y:auto;border-left:1px solid #e6edf4;padding:.95rem;background:#fff}
+        .ppt-slide-rail{display:flex;flex-direction:column;gap:.5rem;overflow:auto;padding:.7rem;border-right:1px solid var(--border-subtle);background:var(--bg-surface-2)}
+        .ppt-stage{display:grid;place-items:center;overflow:auto;min-width:0;min-height:0;padding:1.25rem;background-color:var(--bg-canvas);background-image:radial-gradient(var(--border-default) 1px,transparent 1px);background-size:18px 18px}
+        .ppt-inspector{display:none;overflow-y:auto;border-left:1px solid var(--border-subtle);padding:.95rem;background:var(--bg-surface)}
         @media(min-width:1040px){.ppt-editor-body{grid-template-columns:224px minmax(0,1fr) 400px}.ppt-inspector{display:flex;flex-direction:column;gap:.85rem}}
         .ppt-slide-thumb{border:1.5px solid #e6edf4;border-radius:8px;background:white;padding:.35rem;text-align:left;cursor:pointer;flex-shrink:0}
         .ppt-slide-thumb.active{border-color:${accent};box-shadow:0 0 0 3px #d7f0e5}
@@ -701,14 +716,20 @@ export function PptEditor({ open, onClose, onSave }: PptEditorProps) {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button type="button" className="ppt-editor-button" onClick={() => void downloadPresentation()}><Download className="h-4 w-4" /><span className="hidden sm:inline">Download</span></button>
-            <button type="button" className="ppt-editor-button ppt-editor-primary" disabled={saving} onClick={() => void savePresentation()}><Save className="h-4 w-4" />{saving ? "Saving..." : saveMessage ? "Saved" : "Save"}</button>
-            <button type="button" className="ppt-editor-button" onClick={onClose}>Close</button>
+            <EmeraldButton variant="secondary" size="sm" disabled={saving || exporting} onClick={() => void downloadPresentation()}><Download className="h-4 w-4" /><span className="hidden sm:inline">{exporting ? "Preparing..." : "Download"}</span></EmeraldButton>
+            <EmeraldButton variant="primary" size="sm" disabled={saving || exporting} onClick={() => void savePresentation()}><Save className="h-4 w-4" />{saving ? "Saving..." : exporting ? "Preparing..." : saveMessage ? "Saved" : "Save"}</EmeraldButton>
+            <EmeraldButton variant="ghost" size="sm" disabled={saving || exporting} onClick={onClose}>Close</EmeraldButton>
           </div>
         </header>
         {error && <div role="alert" className="flex items-center gap-2 border-b border-red-200 bg-red-50 px-5 py-2 text-sm text-red-700">{error}</div>}
         {saveMessage && !error && <div role="status" className="border-b border-emerald-200 bg-emerald-50 px-5 py-2 text-sm text-emerald-800">{saveMessage}</div>}
-        <div className="ppt-editor-body" style={bodyStyle}>
+        <fieldset
+          disabled={saving || exporting}
+          aria-busy={saving || exporting}
+          className="contents min-w-0 border-0 p-0"
+        >
+          <legend className="sr-only">Slide editor controls</legend>
+          <div className="ppt-editor-body" style={bodyStyle}>
           <aside className="ppt-slide-rail" aria-label="Slides">
             <button type="button" className="ppt-editor-button justify-center border-dashed text-emerald-800" onClick={addSlide}><Plus className="h-4 w-4" /><span className="hidden sm:inline">Add slide</span></button>
             {slides.map((slide, index) => (
@@ -733,9 +754,28 @@ export function PptEditor({ open, onClose, onSave }: PptEditorProps) {
                 <button type="button" title="Center" onMouseDown={(event) => event.preventDefault()} onClick={() => executeFormat("justifyCenter")}><AlignCenter className="h-4 w-4" /></button>
                 <button type="button" title="Align right" onMouseDown={(event) => event.preventDefault()} onClick={() => executeFormat("justifyRight")}><AlignRight className="h-4 w-4" /></button>
                 <button type="button" title="Link" onMouseDown={(event) => event.preventDefault()} onClick={() => { const url = window.prompt("Enter link URL:", "https://"); if (url) executeFormat("createLink", /^https?:|^mailto:|^#/.test(url) ? url : `https://${url}`); }}><LinkIcon className="h-4 w-4" /></button>
-                <select aria-label="Font size" defaultValue="" className="h-[1.9rem] rounded border text-xs" onChange={(event) => { if (event.target.value) executeFormat("fontSize", event.target.value); event.target.value = ""; }}>
-                  <option value="">Size</option>{["1", "2", "3", "4", "5", "6"].map((size) => <option value={size} key={size}>{["S", "M", "L", "XL", "2XL", "3XL"][Number(size) - 1]}</option>)}
-                </select>
+                <Select
+                  value={fontSize}
+                  onValueChange={(value) => {
+                    if (value !== "size") executeFormat("fontSize", value);
+                    setFontSize("size");
+                  }}
+                >
+                  <SelectTrigger
+                    aria-label="Font size"
+                    className="h-[1.9rem] w-[74px] rounded border bg-white px-2 text-xs"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="size">Size</SelectItem>
+                    {["1", "2", "3", "4", "5", "6"].map((size) => (
+                      <SelectItem value={size} key={size}>
+                        {["S", "M", "L", "XL", "2XL", "3XL"][Number(size) - 1]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <input type="color" aria-label="Text color" defaultValue="#0f172a" onInput={(event) => executeFormat("foreColor", event.currentTarget.value)} />
                 <input type="color" aria-label="Highlight color" defaultValue="#ecfdf5" onInput={(event) => executeFormat("hiliteColor", event.currentTarget.value)} />
               </div>
@@ -783,7 +823,8 @@ export function PptEditor({ open, onClose, onSave }: PptEditorProps) {
               <div className="mt-2 flex items-center justify-between"><button type="button" className="ppt-editor-button" disabled={selectedIndex === 0} onClick={() => selectSlide(selectedIndex - 1)}><ChevronLeft className="h-4 w-4" /></button><span className="text-xs font-semibold text-slate-500">{selectedIndex + 1} / {slides.length}</span><button type="button" className="ppt-editor-button" disabled={selectedIndex === slides.length - 1} onClick={() => selectSlide(selectedIndex + 1)}><ChevronRight className="h-4 w-4" /></button></div>
             </section>
           </aside>
-        </div>
+          </div>
+        </fieldset>
       </div>
       <button type="button" className="ppt-inspector-toggle lg:hidden" onClick={() => setInspectorOpen((value) => !value)}><List className="mr-2 inline h-4 w-4" />{inspectorOpen ? "Close properties" : "Properties"}</button>
     </div>

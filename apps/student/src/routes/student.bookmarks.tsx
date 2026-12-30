@@ -4,7 +4,6 @@ import { StudentPageSkeleton } from "@/components/student-page-skeleton";
 import {
   AlertCircle,
   BookMarked,
-  Trash2,
   Heart,
   BookOpen,
   TrendingUp,
@@ -15,7 +14,8 @@ import {
 import { useEffect, useState } from "react";
 import { getCourses, getSavedLiveCourses, removeLocalWishlist } from "@/lib/api";
 import type { Course } from "@/lib/api";
-import { CourseThumb } from "@/components/course-thumb";
+import { resolveCourseThumbnail } from "@/components/course-thumb";
+import { EmeraldCourseCard } from "../../../emerald-ui";
 
 export const Route = createFileRoute("/student/bookmarks")({
   component: Bookmarks,
@@ -70,15 +70,6 @@ function Bookmarks() {
     } finally {
       setRemoving(null);
     }
-  };
-
-  const getLevelColor = (level: string) => {
-    const colors: Record<string, string> = {
-      beginner: "bg-emerald-50 text-emerald-600",
-      intermediate: "bg-amber-50 text-amber-600",
-      advanced: "bg-red-50 text-red-600",
-    };
-    return colors[level?.toLowerCase()] || "bg-gray-50 text-gray-600";
   };
 
   if (isLoading) {
@@ -196,91 +187,42 @@ function Bookmarks() {
             const course = item.course;
             const isRemoving = removing === course.slug;
 
+            const bannerVariant = /excel|spreadsheet|analytics/i.test(`${course.category} ${course.title}`)
+              ? "excel"
+              : /prompt|ai|engineering/i.test(`${course.category} ${course.title}`)
+                ? "prompt"
+                : "word";
+
             return (
-              <div
+              <EmeraldCourseCard
                 key={item.id}
-                className="group bg-white rounded-xl sm:rounded-2xl border border-gray-200 overflow-hidden hover:shadow-lg transition-all hover:-translate-y-0.5 active:scale-[0.98] touch-manipulation relative"
-              >
-                {/* Course Image */}
-                <div className="relative h-32 sm:h-36 md:h-40 overflow-hidden">
-                  <CourseThumb
-                    variant={course.image}
-                    color={course.color}
-                    thumbnail={course.thumbnail}
-                    title={course.title}
-                    className="h-full"
-                  />
-
-                  {/* Remove Button */}
-                  <button
-                    onClick={() => handleRemove(course.slug)}
-                    disabled={isRemoving}
-                    className="absolute top-2 right-2 p-1.5 sm:p-2 bg-white/90 hover:bg-white rounded-lg shadow-md transition-all hover:scale-110 active:scale-95 touch-manipulation disabled:opacity-50"
-                    title="Remove bookmark"
+                title={course.title}
+                author={course.instructor || "Instructor"}
+                category={course.category || "Course"}
+                track={course.level || ""}
+                thumbnail={resolveCourseThumbnail(course.thumbnail)}
+                bannerVariant={bannerVariant}
+                level={course.level || ""}
+                lessonsCount={course.lessons}
+                durationDays={Number.parseInt(course.duration, 10) || 0}
+                durationLabel={course.duration || "Time unavailable"}
+                learnersCount={course.students}
+                price={course.price || "Free"}
+                isFree={course.price.toLowerCase() === "free" || course.price === "$0"}
+                status="Saved"
+                bookmarked
+                bookmarkDisabled={isRemoving}
+                onBookmark={() => void handleRemove(course.slug)}
+                footerAction={
+                  <Link
+                    to="/student/course/$slug"
+                    params={{ slug: course.slug }}
+                    className="emerald-course-view"
                   >
-                    {isRemoving ? (
-                      <div className="h-4 w-4 border-2 border-gray-300 border-t-blue-600 rounded-full animate-spin" />
-                    ) : (
-                      <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-red-500" />
-                    )}
-                  </button>
-
-                  {/* Heart Badge */}
-                  <div className="absolute top-2 left-2 bg-white/90 backdrop-blur-sm rounded-full p-1">
-                    <Heart className="h-3.5 w-3.5 text-red-500 fill-red-500" />
-                  </div>
-                </div>
-
-                {/* Course Info */}
-                <div className="p-3 sm:p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <h4 className="font-semibold text-gray-900 truncate text-sm sm:text-base flex-1">
-                      {course.title}
-                    </h4>
-                    <span
-                      className={`text-[10px] sm:text-xs font-medium px-1.5 sm:px-2 py-0.5 rounded-full ${getLevelColor(course.level || "Beginner")}`}
-                    >
-                      {course.level || "Beginner"}
-                    </span>
-                  </div>
-
-                  <p className="text-[10px] sm:text-xs text-gray-500 mt-0.5 truncate">
-                    {course.instructor || "Instructor"} · {course.category || "Course"}
-                  </p>
-
-                  <div className="flex flex-wrap items-center gap-2 sm:gap-3 mt-2 sm:mt-3 text-[10px] sm:text-xs text-gray-500">
-                    <span className="flex items-center gap-0.5 sm:gap-1">
-                      <Users className="h-3 w-3" />
-                      {course.students > 0 ? course.students.toLocaleString() : "—"}
-                    </span>
-                    <span className="flex items-center gap-0.5 sm:gap-1">
-                      <Star className="h-3 w-3 text-amber-400 fill-current" />
-                      {course.rating > 0 ? course.rating.toFixed(1) : "—"}
-                    </span>
-                    <span className="flex items-center gap-0.5 sm:gap-1">
-                      <Clock className="h-3 w-3" />
-                      {course.duration || "—"}
-                    </span>
-                    <span className="flex items-center gap-0.5 sm:gap-1">
-                      <BookOpen className="h-3 w-3" />
-                      {course.lessons > 0 ? course.lessons : "—"}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between mt-3 pt-2 sm:pt-3 border-t border-gray-100">
-                    <span className="text-xs sm:text-sm font-semibold text-gray-900">
-                      {course.price || "Free"}
-                    </span>
-                    <Link
-                      to="/student/course/$slug"
-                      params={{ slug: course.slug }}
-                      className="text-[10px] sm:text-xs font-medium text-blue-600 hover:text-blue-700 hover:underline transition-colors"
-                    >
-                      View Details →
-                    </Link>
-                  </div>
-                </div>
-              </div>
+                    View Details
+                  </Link>
+                }
+              />
             );
           })}
         </div>

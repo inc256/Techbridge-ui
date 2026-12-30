@@ -1,9 +1,10 @@
 // apps/student/src/routes/student.dashboard.tsx
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   AlertCircle,
   ArrowRight,
   Award,
+  BarChart3,
   Bookmark,
   BookOpen,
   CalendarDays,
@@ -17,8 +18,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CourseThumb } from "@/components/course-thumb";
+import { resolveCourseThumbnail } from "@/components/course-thumb";
 import { StudentDashboardSkeleton } from "@/components/student-dashboard-skeleton";
 import { WeeklyCoursePlan } from "@/components/weekly-course-plan";
 import { logDashboardTiming } from "../../../api-timing";
@@ -31,6 +31,7 @@ import {
   type StudentEnrollment,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { EmeraldCourseCard } from "../../../emerald-ui";
 
 export const Route = createFileRoute("/student/dashboard")({
   component: Dashboard,
@@ -57,6 +58,7 @@ function asRecord(value: unknown): Record<string, unknown> {
 
 function Dashboard() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<DashboardTab>("in-progress");
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -156,10 +158,8 @@ function Dashboard() {
       enrollment.status.toLowerCase() !== "expired" && !completed.includes(enrollment),
   );
   const progressChartData = inProgress.map((enrollment) => ({
-    course:
-      enrollment.course.title.length > 22
-        ? `${enrollment.course.title.slice(0, 20)}…`
-        : enrollment.course.title,
+    id: enrollment.id ?? enrollment.course.id,
+    course: enrollment.course.title,
     progress: Math.max(0, Math.min(100, Math.round(getProgress(enrollment)))),
   }));
   const averageProgress = inProgress.length
@@ -354,89 +354,33 @@ function Dashboard() {
         ) : (
           displayedCourses.map((item) => {
             const { course } = item;
-            const continueLink = (
-              <Link
-                to="/student/course/$slug"
-                params={{ slug: course.slug }}
-                className="student-continue-button"
-              >
-                {item.action}
-                <span>{item.actionDetail}</span>
-              </Link>
-            );
+            const parsedDays = Number.parseInt(course.duration, 10);
+            const bannerVariant = /excel|spreadsheet|analytics/i.test(`${course.category} ${course.title}`)
+              ? "excel"
+              : /prompt|ai|engineering/i.test(`${course.category} ${course.title}`)
+                ? "prompt"
+                : "word";
 
             return (
-              <article
+              <EmeraldCourseCard
                 key={course.id}
-                className={`student-course-card student-course-card--${item.status}`}
-              >
-                <div className="student-course-top-row">
-                  <div className="student-course-image">
-                    <CourseThumb
-                      variant={course.image}
-                      color={course.color}
-                      thumbnail={course.thumbnail}
-                      title={course.title}
-                      className="h-full w-full"
-                    />
-                  </div>
-                  <div className="student-course-info">
-                    <h3>{course.title}</h3>
-                    <p>By {course.instructor}</p>
-                    <span className={`student-course-badge student-course-badge--${item.status}`}>
-                      {item.status === "completed" ? (
-                        <CheckCircle2 aria-hidden="true" className="h-3 w-3" />
-                      ) : item.status === "saved" ? (
-                        <Bookmark aria-hidden="true" className="h-3 w-3" />
-                      ) : (
-                        <Clock3 aria-hidden="true" className="h-3 w-3" />
-                      )}
-                      {item.badge}
-                    </span>
-                  </div>
-                </div>
-                {item.status === "saved" ? (
-                  <div className="student-course-saved-note">
-                    <Bookmark aria-hidden="true" className="h-3.5 w-3.5" />
-                    Saved for later
-                  </div>
-                ) : (
-                  <div className="student-course-progress">
-                    {(() => {
-                      const progress = Math.max(0, Math.min(100, Math.round(item.progress ?? 0)));
-                      return (
-                        <>
-                          <div
-                            className="student-progress-track"
-                            role="progressbar"
-                            aria-label={`${course.title} progress`}
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                            aria-valuenow={progress}
-                          >
-                            <div
-                              className="student-progress-fill animate-progress"
-                              style={{ width: `${progress}%` }}
-                            />
-                          </div>
-                          <span>{item.status === "completed" ? "Complete" : `${progress}%`}</span>
-                        </>
-                      );
-                    })()}
-                  </div>
-                )}
-                <div className="student-course-actions">
-                  {continueLink}
-                  <Link
-                    to="/student/course/$slug"
-                    params={{ slug: course.slug }}
-                    className="student-course-more"
-                    aria-label={`View ${course.title} details`}
-                  >
-                    <MoreVertical aria-hidden="true" />
-                  </Link>
-                </div>
-              </article>
+                title={course.title}
+                author={course.instructor || "Tutor"}
+                category={course.category || "Course"}
+                track={course.level || ""}
+                thumbnail={resolveCourseThumbnail(course.thumbnail)}
+                bannerVariant={bannerVariant}
+                level={course.level || ""}
+                lessonsCount={course.modules}
+                durationDays={Number.isFinite(parsedDays) ? parsedDays : 30}
+                learnersCount={course.students}
+                price={course.price}
+                isFree={String(course.price).toLowerCase() === "free" || course.price === "$0"}
+                status={item.badge}
+                progress={item.status === "saved" ? undefined : item.progress}
+                continueLabel={item.action}
+                onView={() => void navigate({ to: "/student/course/$slug", params: { slug: course.slug } })}
+              />
             );
           })
         )}
@@ -546,62 +490,66 @@ function Dashboard() {
         {courseTabsSection}
 
         <section
-          className="mb-8 rounded-xl border border-border bg-card p-4 sm:p-5"
+          className="mt-12 mb-8 overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
           aria-labelledby="student-progress-chart-heading"
         >
-          <div className="mb-4">
-            <h3 id="student-progress-chart-heading" className="font-semibold text-foreground">
-              Progress by course
-            </h3>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Compare your current progress across active enrollments.
-            </p>
-          </div>
-          {progressChartData.length > 0 ? (
-            <div role="img" aria-label="Bar chart showing progress for each active course">
-              <ResponsiveContainer width="100%" height={250}>
-                <BarChart
-                  data={progressChartData}
-                  margin={{ top: 8, right: 12, bottom: 30, left: 0 }}
-                >
-                  <CartesianGrid stroke="var(--border)" strokeDasharray="4 4" vertical={false} />
-                  <XAxis
-                    dataKey="course"
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
-                    interval={0}
-                    angle={-18}
-                    textAnchor="end"
-                    height={52}
-                  />
-                  <YAxis
-                    domain={[0, 100]}
-                    tickFormatter={(value: number) => `${value}%`}
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
-                    width={44}
-                  />
-                  <Tooltip
-                    formatter={(value) => [`${Number(value)}%`, "Progress"]}
-                    cursor={{ fill: "var(--secondary)", opacity: 0.5 }}
-                  />
-                  <Bar
-                    dataKey="progress"
-                    name="Progress"
-                    fill="var(--primary)"
-                    radius={[6, 6, 0, 0]}
-                    maxBarSize={48}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
+          <div className="flex items-start justify-between gap-4 border-b border-border bg-secondary/30 px-5 py-4 sm:px-6 sm:py-5">
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                <BarChart3 className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h3 id="student-progress-chart-heading" className="font-semibold text-foreground">
+                  Progress by course
+                </h3>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Compare your current progress across active enrollments.
+                </p>
+              </div>
             </div>
-          ) : (
-            <p className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
-              Your course progress chart will appear here after you enroll in a course.
-            </p>
-          )}
+            <span className="hidden shrink-0 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-muted-foreground sm:inline-flex">
+              {progressChartData.length} active{" "}
+              {progressChartData.length === 1 ? "course" : "courses"}
+            </span>
+          </div>
+          <div className="p-4 sm:p-6">
+            {progressChartData.length > 0 ? (
+              <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+                {progressChartData.map((item) => (
+                  <article
+                    key={item.id}
+                    className="rounded-xl border border-border bg-background/70 p-4 transition-shadow hover:shadow-sm sm:p-5"
+                  >
+                    <div className="mb-3 flex items-start justify-between gap-3">
+                      <h4 className="line-clamp-2 min-w-0 text-sm font-semibold leading-5 text-foreground">
+                        {item.course}
+                      </h4>
+                      <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-bold tabular-nums text-primary">
+                        {item.progress}%
+                      </span>
+                    </div>
+                    <div
+                      className="h-2 overflow-hidden rounded-full bg-secondary"
+                      role="progressbar"
+                      aria-label={`${item.course} progress`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={item.progress}
+                    >
+                      <div
+                        className="h-full rounded-full bg-primary transition-[width]"
+                        style={{ width: `${item.progress}%` }}
+                      />
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-xl border border-dashed border-border bg-background/60 px-4 py-10 text-center text-sm text-muted-foreground">
+                Your course progress chart will appear here after you enroll in a course.
+              </p>
+            )}
+          </div>
         </section>
 
         <section
@@ -705,46 +653,28 @@ function Dashboard() {
               </div>
             ) : (
               recommendedCourses.map((course) => (
-                <Link
+                <EmeraldCourseCard
                   key={course.id}
-                  to="/student/course/$slug"
-                  params={{ slug: course.slug }}
-                  className="group overflow-hidden rounded-xl border border-border bg-card transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-lg"
-                >
-                  <div className="relative h-36 overflow-hidden bg-secondary">
-                    <CourseThumb
-                      variant={course.image}
-                      color={course.color}
-                      thumbnail={course.thumbnail}
-                      title={course.title}
-                      className="h-full w-full transition-transform duration-200 group-hover:scale-[1.02]"
-                    />
-                    <span className="absolute left-3 top-3 rounded-full bg-primary/10 px-2.5 py-1 text-[10px] font-semibold text-primary">
-                      Recommended
-                    </span>
-                  </div>
-                  <div className="p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <h4 className="line-clamp-2 min-h-10 text-sm font-semibold text-foreground transition-colors group-hover:text-primary">
-                        {course.title}
-                      </h4>
-                      <span className="shrink-0 rounded bg-secondary px-2 py-0.5 text-[10px] font-semibold text-primary">
-                        {course.level}
-                      </span>
-                    </div>
-                    <p className="mt-1 truncate text-xs text-muted-foreground">
-                      By {course.instructor}
-                    </p>
-                    <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
-                      <span className="text-xs font-medium text-muted-foreground">
-                        {course.price}
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary">
-                        View course <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </span>
-                    </div>
-                  </div>
-                </Link>
+                  title={course.title}
+                  author={course.instructor || "Tutor"}
+                  category={course.category || "Course"}
+                  track={course.level || ""}
+                  thumbnail={resolveCourseThumbnail(course.thumbnail)}
+                  bannerVariant={/excel|spreadsheet|analytics/i.test(`${course.category} ${course.title}`)
+                    ? "excel"
+                    : /prompt|ai|engineering/i.test(`${course.category} ${course.title}`)
+                      ? "prompt"
+                      : "word"}
+                  level={course.level || ""}
+                  lessonsCount={course.modules}
+                  durationDays={Number.parseInt(course.duration, 10) || 30}
+                  learnersCount={course.students}
+                  price={course.price}
+                  isFree={String(course.price).toLowerCase() === "free" || course.price === "$0"}
+                  status="Recommended"
+                  continueLabel="View course"
+                  onView={() => void navigate({ to: "/student/course/$slug", params: { slug: course.slug } })}
+                />
               ))
             )}
           </div>

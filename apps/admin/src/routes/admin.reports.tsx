@@ -15,9 +15,12 @@ import { PageSkeleton } from "@/components/ui/page-skeleton";
 import {
   getAdminAtRiskLearners,
   getAdminAssignmentTotalScore,
+  getAdminClientErrorReports,
   getAdminCourseHealth,
   getAdminPendingWork,
   gradeAdminAssignmentSubmission,
+  updateAdminClientErrorReportStatus,
+  type AdminClientErrorReport,
   type AdminAnalyticsPage,
   type AdminAtRiskLearner,
   type AdminCourseHealth,
@@ -28,7 +31,7 @@ export const Route = createFileRoute("/admin/reports")({
   component: AdminReports,
 });
 
-type ReportTab = "at-risk" | "course-health" | "pending-work";
+type ReportTab = "at-risk" | "course-health" | "pending-work" | "error-reports";
 type GradeDialogState = {
   submission: AdminPendingWork;
   totalScore: number | null;
@@ -40,6 +43,7 @@ const tabs: Array<{ id: ReportTab; label: string }> = [
   { id: "at-risk", label: "At-risk learners" },
   { id: "course-health", label: "Course health" },
   { id: "pending-work", label: "Pending submissions" },
+  { id: "error-reports", label: "Error reports" },
 ];
 
 function formatNumber(value: number) {
@@ -126,6 +130,10 @@ function AdminReports() {
     null,
   );
   const [pendingWork, setPendingWork] = useState<AdminAnalyticsPage<AdminPendingWork> | null>(null);
+  const [errorReports, setErrorReports] = useState<AdminClientErrorReport[]>([]);
+  const [errorReportsLoading, setErrorReportsLoading] = useState(false);
+  const [errorReportsError, setErrorReportsError] = useState<string | null>(null);
+  const [updatingErrorReport, setUpdatingErrorReport] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [gradeDialog, setGradeDialog] = useState<GradeDialogState | null>(null);
@@ -157,6 +165,45 @@ function AdminReports() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  const loadErrorReports = useCallback(async () => {
+    setErrorReportsLoading(true);
+    setErrorReportsError(null);
+    try {
+      const response = await getAdminClientErrorReports();
+      setErrorReports(response.results);
+    } catch (cause) {
+      setErrorReportsError(cause instanceof Error ? cause.message : "Could not load error reports.");
+    } finally {
+      setErrorReportsLoading(false);
+    }
+  }, []);
+
+  async function changeErrorReportStatus(
+    report: AdminClientErrorReport,
+    status: AdminClientErrorReport["status"],
+  ) {
+    setUpdatingErrorReport(report.id);
+    setErrorReportsError(null);
+    try {
+      const response = await updateAdminClientErrorReportStatus(report.id, status);
+      setErrorReports((current) =>
+        current.map((item) => item.id === response.report.id ? response.report : item),
+      );
+      setNotice(`Report marked ${status}.`);
+    } catch (cause) {
+      setErrorReportsError(
+        cause instanceof Error ? cause.message : "Could not update the error report.",
+      );
+    } finally {
+      setUpdatingErrorReport(null);
+    }
+  }
+
+  useEffect(() => {
+    if (activeTab !== "error-reports") return;
+    void loadErrorReports();
+  }, [activeTab, loadErrorReports]);
 
   async function openGradeDialog(submission: AdminPendingWork) {
     if (!submission.assignment_id) {
@@ -212,7 +259,7 @@ function AdminReports() {
   }
 
   const activePage =
-    activeTab === "at-risk" ? atRisk : activeTab === "course-health" ? courseHealth : pendingWork;
+    activeTab === "at-risk" ? atRisk : activeTab === "course-health" ? courseHealth : activeTab === "pending-work" ? pendingWork : null;
   const hasNextPage = Boolean(activePage && offset + pageSize < activePage.total);
 
   if (loading && !atRisk && !courseHealth && !pendingWork) {
@@ -233,11 +280,14 @@ function AdminReports() {
         </div>
         <button
           type="button"
-          onClick={() => void loadData()}
-          disabled={loading}
+          onClick={() => {
+            if (activeTab === "error-reports") void loadErrorReports();
+            else void loadData();
+          }}
+          disabled={loading || errorReportsLoading}
           className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium transition hover:bg-secondary disabled:opacity-60"
         >
-          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+          <RefreshCw className={`h-4 w-4 ${loading || errorReportsLoading ? "animate-spin" : ""}`} aria-hidden="true" />
           Refresh
         </button>
       </header>
@@ -258,6 +308,11 @@ function AdminReports() {
             </button>
           )}
         </div>
+      )}
+      {errorReportsError && activeTab === "error-reports" && (
+        <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
+          {errorReportsError}
+        </p>
       )}
       {notice && (
         <p
@@ -559,11 +614,91 @@ function AdminReports() {
               </table>
             </div>
           )}
+          {activeTab === "error-reports" && (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[1020px] text-left text-sm">
+                <thead className="bg-secondary/50 text-xs uppercase text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-3">Reported</th>
+                    <th className="px-4 py-3">App</th>
+                    <th className="px-4 py-3">Page</th>
+                    <th className="px-4 py-3">Error</th>
+                    <th className="px-4 py-3">Technical details</th>
+                    <th className="px-4 py-3">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {errorReportsLoading ? (
+                    <EmptyTableRow columns={6} message="Loading error reports…" />
+                  ) : errorReports.length ? (
+                    errorReports.map((report) => (
+                      <tr key={report.id} className="align-top">
+                        <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                          {formatDate(report.created_at)}
+                          <div className="mt-1 text-xs">{report.status}</div>
+                        </td>
+                        <td className="px-4 py-3 capitalize">{report.application}</td>
+                        <td className="max-w-48 break-all px-4 py-3 font-mono text-xs">{report.pathname}</td>
+                        <td className="max-w-80 whitespace-normal break-words px-4 py-3">{report.message}</td>
+                        <td className="max-w-96 px-4 py-3">
+                          {report.stack ? (
+                            <details>
+                              <summary className="cursor-pointer text-primary">View stack</summary>
+                              <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words text-xs text-muted-foreground">
+                                {report.stack}
+                              </pre>
+                            </details>
+                          ) : "—"}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-col items-start gap-2">
+                            {report.status === "new" && (
+                              <button
+                                type="button"
+                                onClick={() => void changeErrorReportStatus(report, "triaged")}
+                                disabled={updatingErrorReport === report.id}
+                                className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-secondary disabled:opacity-60"
+                              >
+                                {updatingErrorReport === report.id ? "Saving…" : "Mark triaged"}
+                              </button>
+                            )}
+                            {report.status !== "resolved" ? (
+                              <button
+                                type="button"
+                                onClick={() => void changeErrorReportStatus(report, "resolved")}
+                                disabled={updatingErrorReport === report.id}
+                                className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground disabled:opacity-60"
+                              >
+                                {updatingErrorReport === report.id ? "Saving…" : "Resolve"}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => void changeErrorReportStatus(report, "new")}
+                                disabled={updatingErrorReport === report.id}
+                                className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-secondary disabled:opacity-60"
+                              >
+                                {updatingErrorReport === report.id ? "Saving…" : "Reopen"}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <EmptyTableRow columns={6} message="No user-submitted error reports." />
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
           <p className="text-xs text-muted-foreground">
-            {activePage
+            {activeTab === "error-reports"
+              ? `Showing latest ${formatNumber(errorReports.length)} error reports`
+              : activePage
               ? `Showing ${activePage.total === 0 ? 0 : offset + 1}–${Math.min(offset + pageSize, activePage.total)} of ${formatNumber(activePage.total)}`
               : "Loading analytics…"}
           </p>
@@ -571,7 +706,7 @@ function AdminReports() {
             <button
               type="button"
               onClick={() => setOffset((current) => Math.max(0, current - pageSize))}
-              disabled={offset === 0 || loading}
+              disabled={activeTab === "error-reports" || offset === 0 || loading}
               className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium disabled:opacity-50"
             >
               Previous
@@ -579,7 +714,7 @@ function AdminReports() {
             <button
               type="button"
               onClick={() => setOffset((current) => current + pageSize)}
-              disabled={!hasNextPage || loading}
+              disabled={activeTab === "error-reports" || !hasNextPage || loading}
               className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium disabled:opacity-50"
             >
               Next

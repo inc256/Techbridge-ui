@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
+import { TutorPageSkeleton } from "@/components/tutor-page-skeleton";
 import {
   CheckCircle2,
   CreditCard,
@@ -19,6 +20,7 @@ import {
 
 export const Route = createFileRoute("/tutor/payouts")({
   component: TutorPayouts,
+  pendingComponent: () => <TutorPageSkeleton variant="payouts" />,
 });
 
 type SettlementMethod = "merchant" | "mobile_money" | "bank";
@@ -110,6 +112,8 @@ function TutorPayouts() {
 
   const inputClass =
     "mt-2 h-11 w-full rounded-xl border border-[#dfe5e1] bg-white px-3.5 text-sm text-[#1f2937] outline-none transition placeholder:text-[#9ca3af] focus:border-[#22c55e] focus:ring-4 focus:ring-[#22c55e]/10 disabled:cursor-not-allowed disabled:bg-[#f3f4f6] disabled:opacity-70 dark:border-[#34493a] dark:bg-[#111b16] dark:text-white";
+
+  if (loading) return <TutorPageSkeleton variant="payouts" />;
 
   return (
     <main className="mx-auto w-full max-w-[1180px] space-y-6 px-1 pb-24 sm:px-2 lg:pb-8">

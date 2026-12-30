@@ -1,5 +1,5 @@
 // apps/tutor/src/components/portal-shell.tsx
-import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
+import { Link, Outlet, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   ChevronDown,
   Menu,
@@ -28,9 +28,10 @@ import {
 import { useState, type ReactNode, useRef, useEffect } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeSelect } from "@/components/theme-provider";
-import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { useAuth } from "@/lib/auth";
 import { countryFlagUrl } from "../../../countries";
+import { EmeraldAndroidBottomNav } from "../../../emerald-ui";
+import { useMobileNavigation } from "../../../use-mobile-navigation";
 
 export type NavItem = {
   label: string;
@@ -72,9 +73,14 @@ export function PortalShell({
     isLoading: false,
   };
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const isNavigating = useRouterState({ select: (s) => s.status === "pending" });
+  const navigate = useNavigate();
   const accentLabel = accent === "student" ? "Student" : accent === "tutor" ? "Tutor" : "Admin";
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const {
+    isOpen: mobileNavOpen,
+    setIsOpen: setMobileNavOpen,
+    panelRef: mobileNavPanelRef,
+    triggerRef: mobileNavTriggerRef,
+  } = useMobileNavigation();
   const isStudyPage = /^\/tutor\/learning\/[^/]+$/.test(pathname.replace(/\/$/, ""));
   const isTutorForum = pathname === "/tutor/forum" || pathname.startsWith("/tutor/forum/");
   const [desktopNavCollapsed, setDesktopNavCollapsed] = useState(isStudyPage);
@@ -274,6 +280,7 @@ export function PortalShell({
           <Link
             to={item.to}
             onClick={() => setMobileNavOpen(false)}
+            data-tooltip={item.label}
             aria-current={active ? "page" : undefined}
             aria-label={collapsed ? item.label : undefined}
             title={collapsed ? item.label : undefined}
@@ -301,15 +308,24 @@ export function PortalShell({
       {mobileNavOpen && (
         <>
           <button
+            type="button"
             onClick={() => setMobileNavOpen(false)}
             className="fixed inset-0 z-40 bg-black/40 lg:hidden animate-in fade-in duration-200"
             aria-label="Close navigation menu"
           />
-          <aside className="student-sidebar student-mobile-sidebar fixed inset-y-0 left-0 z-50 w-[85vw] max-w-[320px] border-r lg:hidden animate-in slide-in-from-left duration-300">
+          <aside
+            ref={mobileNavPanelRef}
+            id="portal-mobile-navigation"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Main navigation"
+            tabIndex={-1}
+            className="student-sidebar student-mobile-sidebar fixed inset-y-0 left-0 z-50 w-[85vw] max-w-[320px] border-r lg:hidden animate-in slide-in-from-left duration-300"
+          >
             <div className="student-mobile-header flex items-center justify-end px-4 pt-4 pb-2">
               <button
                 onClick={() => setMobileNavOpen(false)}
-                className="student-mobile-close grid h-9 w-9 place-items-center rounded-xl border border-gray-200 text-gray-600 transition-colors hover:bg-white"
+                className="student-mobile-close grid h-11 w-11 place-items-center rounded-xl border border-gray-200 text-gray-600 transition-colors hover:bg-white"
                 aria-label="Close navigation"
               >
                 <X className="h-4 w-4" />
@@ -446,9 +462,13 @@ export function PortalShell({
         <header className="student-top-app-bar sticky top-0 z-30 flex h-14 sm:h-16 items-center justify-between border-b px-3 sm:px-6 backdrop-blur-md">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <button
+              ref={mobileNavTriggerRef}
+              type="button"
               onClick={() => setMobileNavOpen(true)}
-              className="student-mobile-menu-button grid h-9 w-9 shrink-0 place-items-center rounded-xl border lg:hidden"
+              className="student-mobile-menu-button grid h-11 w-11 shrink-0 place-items-center rounded-xl border lg:hidden"
               aria-label="Open navigation"
+              aria-expanded={mobileNavOpen}
+              aria-controls="portal-mobile-navigation"
             >
               <Menu className="h-4 w-4" />
             </button>
@@ -513,46 +533,26 @@ export function PortalShell({
           </div>
         </header>
         <div className="relative">
-          {isNavigating && (
-            <div
-              className="absolute inset-0 z-20 min-h-[calc(100vh-4rem)] overflow-hidden bg-background"
-              role="status"
-              aria-live="polite"
-            >
-              <PageSkeleton />
-            </div>
-          )}
           <main
             className={
               isTutorForum
                 ? "tutor-forum-main"
-                : "student-mobile-main mx-auto min-h-[calc(100vh-4rem)] max-w-[1600px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 2xl:max-w-[1800px] 2xl:px-12"
+                : "emerald-page-container student-mobile-main mx-auto min-h-[calc(100vh-4rem)] max-w-[1600px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 2xl:max-w-[1800px] 2xl:px-12"
             }
           >
             <Outlet />
           </main>
         </div>
-        <nav className="student-bottom-nav" aria-label="Main navigation">
-          {[
-            { label: "Home", to: "/tutor/dashboard", icon: <Home /> },
-            { label: "Builder", to: "/tutor/builder", icon: <PlusSquare /> },
-            { label: "Forum", to: "/tutor/forum", icon: <MessageCircle /> },
-            { label: "Settings", to: "/tutor/settings", icon: <Settings /> },
-          ].map((item) => {
-            const active = isActiveItem(item.to);
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                aria-current={active ? "page" : undefined}
-                className={`student-bottom-nav-item ${active ? "active" : ""}`}
-              >
-                <span className="student-bottom-nav-icon">{item.icon}</span>
-                <span className="student-bottom-nav-label">{item.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
+        <EmeraldAndroidBottomNav
+          items={[
+            { label: "Home", href: "/tutor/dashboard", icon: <Home /> },
+            { label: "Builder", href: "/tutor/builder", icon: <PlusSquare /> },
+            { label: "Forum", href: "/tutor/forum", icon: <MessageCircle /> },
+            { label: "Settings", href: "/tutor/settings", icon: <Settings /> },
+          ]}
+          activeHref={pathname}
+          onNavigate={(href) => void navigate({ to: href })}
+        />
         <Toaster />
       </div>
     </div>

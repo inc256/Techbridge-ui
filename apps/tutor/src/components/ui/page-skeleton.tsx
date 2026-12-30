@@ -21,6 +21,7 @@ export function PageSkeleton() {
   if (pathname === "/tutor/certificates") {
     return <TutorPageSkeleton variant="certificates" />;
   }
+  if (pathname === "/tutor/payouts") return <TutorPageSkeleton variant="payouts" />;
   if (pathname === "/tutor/learning" || pathname === "/tutor/learning/catalog") {
     return <TutorLearningSkeleton variant="catalog" />;
   }

@@ -21,6 +21,7 @@ import {
   Star,
   Clock,
   RotateCcw,
+  MessageSquare,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useState, useMemo, useRef, type ReactNode } from "react";
 import {
@@ -28,7 +29,7 @@ import {
   saveLocalLessonPosition,
   saveLocalStudyState,
 } from "../lib/study-progress";
-import type { Course, CourseRatingSummary, Quiz } from "../lib/api";
+import type { Course, CourseRatingSummary, LessonComment, Quiz } from "../lib/api";
 import { AudioPlayer } from "./audio-player";
 import {
   AlertDialog,
@@ -54,6 +55,11 @@ function getMockMediaUrl(value: unknown) {
   if (typeof value !== "object" || value === null) return "";
   const media = value as { url?: unknown; path?: unknown; file?: unknown };
   return String(media.url ?? media.path ?? media.file ?? "");
+}
+
+function splitLessonContentPages(content: string): string[] {
+  const pageBreak = /<div\b(?=[^>]*\bdata-lesson-page-break\s*=\s*(?:"true"|'true'))[^>]*>[\s\S]*?<\/div\s*>/gi;
+  return content.split(pageBreak);
 }
 
 function formatQuizDuration(minutes: number) {
@@ -123,6 +129,8 @@ export type CourseStudyPageApi = {
     rating: number,
     note?: string,
   ) => Promise<CourseRatingSummary>;
+  getLessonComments: (lessonId: string) => Promise<LessonComment[]>;
+  postLessonComment: (lessonId: string, description: string) => Promise<LessonComment>;
   getQuizzesForLesson: (lessonId: string) => Promise<Quiz[]>;
   getQuiz: (quizId: string) => Promise<Quiz | null>;
   markLessonComplete: (lessonId: string) => Promise<unknown>;
@@ -179,12 +187,11 @@ export function StudyInterface({
   const [showOutline, setShowOutline] = useState(
     () => typeof window === "undefined" || window.innerWidth >= 768,
   );
-  const [activeTab, setActiveTab] = useState<
-    "Overview" | "Notes" | "Announcements" | "Reviews" | "Learning tools"
-  >("Overview");
+  const [activeTab, setActiveTab] = useState<"Overview" | "Comments" | "Learning tools">(
+    "Overview",
+  );
   const [showNextLessonPrompt, setShowNextLessonPrompt] = useState(false);
   const [isOpeningNextLesson, setIsOpeningNextLesson] = useState(false);
-  const [courseNote, setCourseNote] = useState("");
   const [modules, setModules] = useState<any[]>(initialModules ?? []);
   const [ratingSummary, setRatingSummary] = useState<CourseRatingSummary>(loaderData.ratingSummary);
   const [ratingError, setRatingError] = useState<string | null>(null);
@@ -192,6 +199,12 @@ export function StudyInterface({
   const [selectedRating, setSelectedRating] = useState(loaderData.ratingSummary.my_rating ?? 0);
   const [ratingNote, setRatingNote] = useState(loaderData.ratingSummary.my_note ?? "");
   const [ratingSaved, setRatingSaved] = useState(false);
+  const [lessonComments, setLessonComments] = useState<LessonComment[]>([]);
+  const [loadingLessonComments, setLoadingLessonComments] = useState(false);
+  const [lessonCommentsError, setLessonCommentsError] = useState<string | null>(null);
+  const [lessonCommentDraft, setLessonCommentDraft] = useState("");
+  const [postingLessonComment, setPostingLessonComment] = useState(false);
+  const [lessonCommentPostError, setLessonCommentPostError] = useState<string | null>(null);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [quizzesByLesson, setQuizzesByLesson] = useState<Record<string, Quiz[]>>({});
   const [quizErrorsByLesson, setQuizErrorsByLesson] = useState<Record<string, string>>({});
@@ -271,6 +284,24 @@ export function StudyInterface({
       setRatingError(error instanceof Error ? error.message : "Could not save your rating.");
     } finally {
       setSavingRating(false);
+    }
+  }
+
+  async function submitLessonComment() {
+    const description = lessonCommentDraft.trim();
+    if (!currentLessonId || !commentsEnabled || !description || postingLessonComment) return;
+    setPostingLessonComment(true);
+    setLessonCommentPostError(null);
+    try {
+      const comment = await api.postLessonComment(currentLessonId, description);
+      setLessonComments((comments) => [...comments, comment]);
+      setLessonCommentDraft("");
+    } catch (error) {
+      setLessonCommentPostError(
+        error instanceof Error ? error.message : "Could not post your comment.",
+      );
+    } finally {
+      setPostingLessonComment(false);
     }
   }
 
@@ -433,6 +464,8 @@ export function StudyInterface({
     [orderedModules],
   );
   const [currentLessonId, setCurrentLessonId] = useState<string | null>(null);
+  const [activeTextPage, setActiveTextPage] = useState(0);
+  const textLessonScrollRef = useRef<HTMLDivElement>(null);
   const selectedQuizId =
     selectedCourseQuiz?.lessonId === currentLessonId ? selectedCourseQuiz.id : null;
   const courseContentItems = useMemo<CourseStudyContentItem[]>(
@@ -639,6 +672,43 @@ export function StudyInterface({
     if (!currentLessonId) return null;
     return lessonList.find((lesson: any) => String(lesson.id) === currentLessonId);
   }, [currentLessonId, lessonList]);
+  const commentsEnabled = currentLesson?.comments_enabled === true;
+  useEffect(() => {
+    setLessonComments([]);
+    setLessonCommentsError(null);
+    setLessonCommentDraft("");
+    setLessonCommentPostError(null);
+    if (activeTab !== "Comments" || !currentLessonId || !commentsEnabled) {
+      setLoadingLessonComments(false);
+      return;
+    }
+    let active = true;
+    setLoadingLessonComments(true);
+    api
+      .getLessonComments(currentLessonId)
+      .then((comments) => {
+        if (active) setLessonComments(comments);
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setLessonCommentsError(
+            cause instanceof Error ? cause.message : "Could not load lesson comments.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingLessonComments(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, api, commentsEnabled, currentLessonId]);
+  useEffect(() => {
+    setActiveTextPage(0);
+  }, [currentLessonId]);
+  useEffect(() => {
+    if (textLessonScrollRef.current) textLessonScrollRef.current.scrollTop = 0;
+  }, [activeTextPage, currentLessonId]);
 
   const getQuizzesForLesson = api.getQuizzesForLesson;
   useEffect(() => {
@@ -762,6 +832,11 @@ export function StudyInterface({
   };
 
   const lessonContent = currentLesson?.content ?? currentLesson?.description ?? "";
+  const lessonContentPages = useMemo(
+    () => splitLessonContentPages(String(lessonContent ?? "")),
+    [lessonContent],
+  );
+  const activeTextPageIndex = Math.min(activeTextPage, lessonContentPages.length - 1);
   const audioUrl = getMockMediaUrl(currentLesson?.audio_file ?? currentLesson?.audio_url);
   const videoUrl =
     currentLesson?.video_url ??
@@ -2076,12 +2151,16 @@ export function StudyInterface({
     if (lessonType === "text") {
       return (
         <div
+          ref={textLessonScrollRef}
           className={`absolute inset-0 flex flex-col items-center justify-center p-8 text-white overflow-y-auto ${
             currentLesson?.isModuleDescription ? "bg-[#073b2a]" : "bg-[#073b2a]"
           }`}
           onScroll={(event) => {
             const element = event.currentTarget;
-            if (element.scrollHeight - element.scrollTop - element.clientHeight < 24) {
+            if (
+              activeTextPageIndex === lessonContentPages.length - 1 &&
+              element.scrollHeight - element.scrollTop - element.clientHeight < 24
+            ) {
               setShowNextLessonPrompt(true);
             }
           }}
@@ -2091,23 +2170,72 @@ export function StudyInterface({
               <FileText className="h-5 w-5" />
               <span className="text-xs uppercase tracking-wider">Text / Article</span>
             </div>
-            <div className="prose prose-invert prose-sm max-w-none">
-              <div
-                dangerouslySetInnerHTML={{
-                  __html:
-                    lessonContent ||
-                    currentLesson?.description ||
-                    "No content available for this lesson.",
-                }}
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowNextLessonPrompt(true)}
-              className="mt-6 rounded-lg border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/20"
+            <div
+              className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 sm:p-8"
+              role="region"
+              aria-label={`Text lesson slide ${activeTextPageIndex + 1}`}
+              aria-live="polite"
             >
-              I finished this text lesson
-            </button>
+              <div className="prose prose-invert prose-sm max-w-none">
+                <div
+                  dangerouslySetInnerHTML={{
+                    __html:
+                      lessonContentPages[activeTextPageIndex] ||
+                      currentLesson?.description ||
+                      "No content available for this lesson.",
+                  }}
+                />
+              </div>
+            </div>
+            {lessonContentPages.length > 1 ? (
+              <nav
+                className="mt-5 flex flex-wrap items-center justify-between gap-3"
+                aria-label="Text lesson slide navigation"
+              >
+                <button
+                  type="button"
+                  disabled={activeTextPageIndex === 0}
+                  onClick={() => setActiveTextPage((page) => Math.max(0, page - 1))}
+                  className="inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                  Previous
+                </button>
+                <span className="text-sm text-white/65" aria-live="polite">
+                  Slide {activeTextPageIndex + 1} of {lessonContentPages.length}
+                </span>
+                {activeTextPageIndex < lessonContentPages.length - 1 ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setActiveTextPage((page) =>
+                        Math.min(lessonContentPages.length - 1, page + 1),
+                      )
+                    }
+                    className="inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/20"
+                  >
+                    Next slide
+                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowNextLessonPrompt(true)}
+                    className="rounded-lg border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/20"
+                  >
+                    Finish lesson
+                  </button>
+                )}
+              </nav>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowNextLessonPrompt(true)}
+                className="mt-6 rounded-lg border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/20"
+              >
+                I finished this text lesson
+              </button>
+            )}
           </div>
         </div>
       );
@@ -2738,20 +2866,18 @@ export function StudyInterface({
 
             <section className="student-study-content">
               <nav className="student-study-tabs" role="tablist" aria-label="Course sections">
-                {(["Overview", "Notes", "Announcements", "Reviews", "Learning tools"] as const).map(
-                  (tab) => (
-                    <button
-                      key={tab}
-                      type="button"
-                      role="tab"
-                      aria-selected={activeTab === tab}
-                      onClick={() => setActiveTab(tab)}
-                      className={`student-study-tab ${activeTab === tab ? "active" : ""}`}
-                    >
-                      {tab}
-                    </button>
-                  ),
-                )}
+                {(["Overview", "Comments", "Learning tools"] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === tab}
+                    onClick={() => setActiveTab(tab)}
+                    className={`student-study-tab ${activeTab === tab ? "active" : ""}`}
+                  >
+                    {tab}
+                  </button>
+                ))}
                 {!showOutline && (
                   <button
                     type="button"
@@ -2852,38 +2978,114 @@ export function StudyInterface({
                   </div>
                 )}
 
-                {activeTab === "Notes" && (
-                  <section aria-label="Course notes">
-                    <h2 className="text-xl font-bold">My notes</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Notes are kept in this page for your demo session.
-                    </p>
-                    <textarea
-                      value={courseNote}
-                      onChange={(event) => setCourseNote(event.target.value)}
-                      placeholder="Write notes for this course..."
-                      className="mt-5 min-h-48 w-full resize-y rounded-xl border border-border bg-card p-4 text-sm leading-6 text-foreground outline-none focus:ring-2 focus:ring-primary/20"
-                    />
+                {activeTab === "Comments" && (
+                  <section aria-label="Lesson comments">
+                    <div className="flex items-start gap-3">
+                      <MessageSquare
+                        className="mt-1 h-5 w-5 shrink-0 text-primary"
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <h2 className="text-xl font-bold">Lesson comments</h2>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          Ask a question or share a thought about the lesson you are studying.
+                        </p>
+                      </div>
+                    </div>
+                    {!currentLessonId || currentLesson?.isModuleDescription ? (
+                      <p className="mt-5 rounded-xl border border-border bg-secondary/30 p-4 text-sm text-muted-foreground">
+                        Select a lesson to view its comments.
+                      </p>
+                    ) : !commentsEnabled ? (
+                      <p className="mt-5 rounded-xl border border-border bg-secondary/30 p-4 text-sm text-muted-foreground">
+                        Comments have not been enabled for this lesson by the tutor.
+                      </p>
+                    ) : (
+                      <>
+                        <h3 className="mt-5 text-sm font-semibold">{currentLesson.title}</h3>
+                        {loadingLessonComments && (
+                          <p role="status" className="mt-3 text-sm text-muted-foreground">
+                            Loading comments...
+                          </p>
+                        )}
+                        {lessonCommentsError && (
+                          <p role="alert" className="mt-3 text-sm text-destructive">
+                            {lessonCommentsError}
+                          </p>
+                        )}
+                        {!loadingLessonComments &&
+                          !lessonCommentsError &&
+                          lessonComments.length === 0 && (
+                            <p className="mt-3 rounded-xl border border-border bg-secondary/30 p-4 text-sm text-muted-foreground">
+                              No comments yet. Start the conversation.
+                            </p>
+                          )}
+                        {lessonComments.length > 0 && (
+                          <div className="mt-4 space-y-3">
+                            {lessonComments.map((comment) => (
+                              <article
+                                key={comment.id}
+                                className="rounded-xl border border-border bg-card p-4"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="text-sm font-semibold">Learner</span>
+                                  <time
+                                    dateTime={comment.created_at}
+                                    className="text-xs text-muted-foreground"
+                                  >
+                                    {new Date(comment.created_at).toLocaleString()}
+                                  </time>
+                                </div>
+                                <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-foreground/80">
+                                  {comment.description}
+                                </p>
+                              </article>
+                            ))}
+                          </div>
+                        )}
+                        <form
+                          className="mt-5"
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            void submitLessonComment();
+                          }}
+                        >
+                          <label className="block text-sm font-medium" htmlFor="lesson-comment">
+                            Add a comment
+                          </label>
+                          <textarea
+                            id="lesson-comment"
+                            value={lessonCommentDraft}
+                            onChange={(event) => setLessonCommentDraft(event.target.value)}
+                            rows={3}
+                            maxLength={3000}
+                            placeholder="Write a comment about this lesson..."
+                            className="mt-2 w-full resize-y rounded-lg border border-border bg-background p-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/20"
+                          />
+                          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+                            <span className="text-xs text-muted-foreground">
+                              {lessonCommentDraft.length}/3000
+                            </span>
+                            <button
+                              type="submit"
+                              disabled={!lessonCommentDraft.trim() || postingLessonComment}
+                              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {postingLessonComment ? "Posting..." : "Post comment"}
+                            </button>
+                          </div>
+                          {lessonCommentPostError && (
+                            <p role="alert" className="mt-3 text-sm text-destructive">
+                              {lessonCommentPostError}
+                            </p>
+                          )}
+                        </form>
+                      </>
+                    )}
                   </section>
                 )}
 
-                {activeTab === "Announcements" && (
-                  <section aria-label="Course announcements">
-                    <h2 className="text-xl font-bold">Announcements</h2>
-                    <article className="mt-5 rounded-xl border border-border bg-secondary/30 p-5">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-primary">
-                        Welcome
-                      </p>
-                      <h3 className="mt-2 text-base font-semibold">Welcome to {course.title}</h3>
-                      <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                        Start with the course content panel and work through each lesson at your own
-                        pace.
-                      </p>
-                    </article>
-                  </section>
-                )}
-
-                {activeTab === "Reviews" && (
+                {activeTab === "Overview" && (
                   <section aria-label="Course ratings">
                     <h2 className="text-xl font-bold">Course rating</h2>
                     <div className="mt-5 flex flex-wrap items-center gap-4 rounded-xl border border-border bg-secondary/30 p-5">

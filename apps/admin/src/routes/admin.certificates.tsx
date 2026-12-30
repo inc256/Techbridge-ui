@@ -37,6 +37,13 @@ import {
   certificateStyles,
   renderCertificateMarkup,
 } from "../../../student/src/lib/certificate-designs";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 export const Route = createFileRoute("/admin/certificates")({
   component: AdminCertificates,
@@ -744,47 +751,67 @@ function AdminCertificates() {
               <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">
                 Student
               </span>
-              <select
-                value={issueForm.user_id}
-                onChange={(event) =>
-                  setIssueForm((current) => ({ ...current, user_id: event.target.value }))
+              <Select
+                value={issueForm.user_id || "none"}
+                onValueChange={(value) =>
+                  setIssueForm((current) => ({
+                    ...current,
+                    user_id: value === "none" ? "" : value,
+                  }))
                 }
                 disabled={loadingOptions}
-                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
               >
-                <option value="">Select a student</option>
-                {users.map((user) => {
-                  const name =
-                    [user.first_name, user.second_name].filter(Boolean).join(" ") ||
-                    user.email ||
-                    "Student";
-                  return (
-                    <option key={user.id} value={user.id}>
-                      {name} ({user.email || "no email"})
-                    </option>
-                  );
-                })}
-              </select>
+                <SelectTrigger
+                  aria-label="Student"
+                  className="h-10 rounded-lg border-gray-300 bg-white text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+                >
+                  <SelectValue placeholder="Select a student" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Select a student</SelectItem>
+                  {users.map((user) => {
+                    const name =
+                      [user.first_name, user.second_name].filter(Boolean).join(" ") ||
+                      user.email ||
+                      "Student";
+                    return (
+                      <SelectItem key={user.id} value={user.id}>
+                        {name} ({user.email || "no email"})
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
             </label>
             <label className="block space-y-1.5">
               <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">
                 Published course
               </span>
-              <select
-                value={issueForm.course_id}
-                onChange={(event) =>
-                  setIssueForm((current) => ({ ...current, course_id: event.target.value }))
+              <Select
+                value={issueForm.course_id || "none"}
+                onValueChange={(value) =>
+                  setIssueForm((current) => ({
+                    ...current,
+                    course_id: value === "none" ? "" : value,
+                  }))
                 }
                 disabled={loadingOptions}
-                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
               >
-                <option value="">Select a course</option>
-                {courses.map((course) => (
-                  <option key={course.id} value={course.id}>
-                    {course.title}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  aria-label="Published course"
+                  className="h-10 rounded-lg border-gray-300 bg-white text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+                >
+                  <SelectValue placeholder="Select a course" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Select a course</SelectItem>
+                  {courses.map((course) => (
+                    <SelectItem key={course.id} value={course.id}>
+                      {course.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             {loadingOptions && (
               <p className="text-xs text-gray-500">Loading students and courses...</p>

@@ -9,6 +9,7 @@ import tsconfigPaths from "vite-tsconfig-paths";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
+  cacheDir: path.resolve(__dirname, "../../node_modules/.vite/tutor"),
   plugins: [
     TanStackRouterVite({ autoCodeSplitting: true }),
     react(),

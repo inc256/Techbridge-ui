@@ -1,12 +1,16 @@
 :root {
   --lms-radius: 14px;
   --lms-shadow: 0 1px 2px rgba(16, 42, 67, 0.04), 0 10px 30px rgba(16, 42, 67, 0.06);
-  --lms-shadow-hover: 0 8px 24px rgba(16, 42, 67, 0.10);
+  --lms-shadow-hover:
+    0 12px 30px rgba(22, 101, 52, 0.16),
+    0 0 0 1px rgba(22, 101, 52, 0.16);
 }
 
 .dark {
   --lms-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
-  --lms-shadow-hover: 0 12px 32px rgba(0, 0, 0, 0.24);
+  --lms-shadow-hover:
+    0 14px 34px rgba(34, 197, 94, 0.18),
+    0 0 0 1px rgba(74, 222, 128, 0.2);
 }
 
 body {
@@ -114,6 +118,8 @@ body {
 
 .student-stat-card,
 .student-course-card,
+.tutor-stat-card,
+.admin-metric-card,
 .portal-card,
 [class*="rounded-xl"][class*="border"][class*="bg-card"] {
   transition:
@@ -122,12 +128,38 @@ body {
     transform 180ms ease;
 }
 
+.student-stat-card:hover,
 .student-course-card:hover,
+.tutor-stat-card:hover,
+.admin-metric-card:hover,
 .portal-card:hover,
-[class*="rounded-xl"][class*="border"][class*="bg-card"]:hover {
-  border-color: color-mix(in srgb, var(--color-primary) 28%, var(--color-border));
+[class~="card-hover"]:hover,
+[class*="rounded-xl"][class*="border"][class*="bg-card"]:hover,
+:is(a, [role="link"])[class*="rounded-xl"][class*="border"]:hover,
+:is(a, [role="link"])[class*="rounded-2xl"][class*="border"]:hover,
+:is(button, [role="button"])[class*="rounded-xl"][class*="border"][class*="text-left"]:hover,
+:is(button, [role="button"])[class*="rounded-2xl"][class*="border"][class*="text-left"]:hover {
+  border-color: color-mix(in srgb, #166534 42%, var(--color-border));
   box-shadow: var(--lms-shadow-hover);
   transform: translateY(-2px);
+}
+
+:is(a, [role="link"])[class*="rounded-xl"][class*="border"],
+:is(a, [role="link"])[class*="rounded-2xl"][class*="border"],
+:is(button, [role="button"])[class*="rounded-xl"][class*="border"][class*="text-left"],
+:is(button, [role="button"])[class*="rounded-2xl"][class*="border"][class*="text-left"] {
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease;
+}
+
+:is(a, [role="link"])[class*="rounded-xl"][class*="border"]:focus-visible,
+:is(a, [role="link"])[class*="rounded-2xl"][class*="border"]:focus-visible,
+:is(button, [role="button"])[class*="rounded-xl"][class*="border"][class*="text-left"]:focus-visible,
+:is(button, [role="button"])[class*="rounded-2xl"][class*="border"][class*="text-left"]:focus-visible {
+  outline: 2px solid #166534;
+  outline-offset: 3px;
 }
 
 .student-dashboard-tabs,

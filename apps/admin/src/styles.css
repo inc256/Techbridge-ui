@@ -1,4 +1,5 @@
 @import "tailwindcss" source(none);
+@import "../../emerald-ui.css";
 @source "../src";
 @source "../../student/src/components/course-study-interface.tsx";
 @source "../../student/src/components/course-page-skeletons.tsx";

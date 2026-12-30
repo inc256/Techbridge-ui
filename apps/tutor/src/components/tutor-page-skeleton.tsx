@@ -63,7 +63,8 @@ export function TutorPageSkeleton({
     | "analytics"
     | "assignments"
     | "quizzes"
-    | "messages";
+    | "messages"
+    | "payouts";
 }) {
   if (variant === "builder") {
     return (
@@ -135,10 +136,18 @@ export function TutorPageSkeleton({
         aria-busy="true"
         aria-label="Loading courses"
       >
-        <header className="rounded-xl border border-border bg-card p-5 sm:p-7">
-          <Skeleton className="h-7 w-48" />
-          <Skeleton className="mt-3 h-4 w-72 max-w-full" />
+        <header className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-5 sm:p-7">
+          <div className="space-y-3">
+            <Skeleton className="h-7 w-48" />
+            <Skeleton className="h-4 w-72 max-w-full" />
+          </div>
+          <Skeleton className="h-10 w-36 rounded-lg" />
         </header>
+        <div className="flex flex-wrap gap-2 border-b border-border pb-3">
+          {[0, 1, 2].map((item) => (
+            <Skeleton key={item} className="h-9 w-24 rounded-full" />
+          ))}
+        </div>
         {[0, 1, 2].map((item) => (
           <div
             key={item}
@@ -346,8 +355,67 @@ export function TutorPageSkeleton({
     );
   }
 
+  if (variant === "payouts") {
+    return (
+      <div
+        className="tutor-page-skeleton mx-auto w-full max-w-[1200px] space-y-6 px-1 pb-24 sm:px-2 lg:pb-8"
+        aria-busy="true"
+        aria-label="Loading payout settings"
+      >
+        <header className="rounded-2xl border border-border bg-card p-5 sm:p-7">
+          <Skeleton className="h-7 w-48" />
+          <Skeleton className="mt-3 h-4 w-80 max-w-full" />
+        </header>
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <section className="space-y-6 rounded-2xl border border-border bg-card p-5 sm:p-7">
+            <div className="space-y-2">
+              <Skeleton className="h-6 w-44" />
+              <Skeleton className="h-4 w-full max-w-xl" />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {[0, 1, 2].map((item) => (
+                <div key={item} className="space-y-3 rounded-xl border border-border p-4">
+                  <Skeleton className="h-9 w-9 rounded-lg" />
+                  <Skeleton className="h-4 w-28" />
+                  <Skeleton className="h-3 w-full" />
+                </div>
+              ))}
+            </div>
+            <Skeleton className="h-px w-full" />
+            <div className="space-y-2">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-11 w-full rounded-lg" />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Skeleton className="h-4 w-52 max-w-full" />
+              <Skeleton className="h-10 w-32 rounded-lg" />
+            </div>
+          </section>
+          <aside className="space-y-4">
+            {[0, 1].map((item) => (
+              <section
+                key={item}
+                className="space-y-3 rounded-2xl border border-border bg-card p-5"
+              >
+                <Skeleton className="h-5 w-36" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-[82%]" />
+                {item === 0 && <Skeleton className="h-8 w-28 rounded-full" />}
+              </section>
+            ))}
+          </aside>
+        </div>
+      </div>
+    );
+  }
+
   const isCertificates = variant === "certificates";
   const isStudents = variant === "students";
+  const tableGridClass = isCertificates
+    ? "grid-cols-2 sm:grid-cols-4 lg:grid-cols-5"
+    : "grid-cols-2 sm:grid-cols-4";
+  const certificateColumns = ["Certificate", "Course", "Student", "Issued", "Status"];
+  const studentColumns = ["Student", "Course", "Progress", "Status"];
 
   return (
     <div
@@ -366,7 +434,7 @@ export function TutorPageSkeleton({
           <Skeleton className="h-6 w-36" />
           <Skeleton className="h-4 w-64 max-w-[70%]" />
         </div>
-        {isStudents && <Skeleton className="h-10 w-16 rounded-lg" />}
+        {(isStudents || isCertificates) && <Skeleton className="h-10 w-36 rounded-lg" />}
       </div>
       <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 md:flex-row md:items-center">
         <Skeleton className="h-12 flex-1 rounded-lg" />
@@ -376,21 +444,22 @@ export function TutorPageSkeleton({
         </div>
       </div>
       <section className="overflow-hidden rounded-xl border border-border bg-card">
-        <div className="grid grid-cols-[1.4fr_2fr_1.5fr_1fr] gap-6 border-b border-border px-6 py-[18px]">
-          {[0, 1, 2, 3].map((item) => (
-            <Skeleton key={item} className="h-4 w-[70%]" />
+        <div className={`grid ${tableGridClass} gap-4 border-b border-border px-6 py-[18px]`}>
+          {(isCertificates ? certificateColumns : studentColumns).map((column) => (
+            <Skeleton key={column} className="h-4 w-[70%]" />
           ))}
         </div>
         {[0, 1, 2, 3, 4].map((item) => (
           <div
             key={item}
-            className="grid grid-cols-[1.4fr_2fr_1.5fr_1fr] items-center gap-6 border-b border-border px-6 py-5 last:border-b-0"
+            className={`grid ${tableGridClass} items-center gap-4 border-b border-border px-6 py-5 last:border-b-0`}
           >
             {isCertificates ? (
               <>
                 <Skeleton className="h-4 w-24" />
                 <Skeleton className="h-4 w-[70%]" />
                 <Skeleton className="h-4 w-[60%]" />
+                <Skeleton className="h-4 w-16" />
                 <Skeleton className="h-5 w-16 rounded" />
               </>
             ) : (

@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from "react";
-import { Monitor, Moon, Sun } from "lucide-react";
+import { EmeraldThemeSelect } from "../../../emerald-ui";
 
 type ThemeMode = "light" | "dark" | "system";
 
@@ -8,11 +8,14 @@ const ThemeContext = createContext<{
   setTheme: (theme: ThemeMode) => void;
 } | null>(null);
 
-const THEME_STORAGE_KEY = "bridge-skills-theme";
+const THEME_STORAGE_KEY = "emerald-ui-theme";
+const LEGACY_THEME_STORAGE_KEY = "bridge-skills-theme";
 
 function getStoredTheme(): ThemeMode {
   const storedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
-  return storedTheme === "light" || storedTheme === "dark" ? storedTheme : "system";
+  if (storedTheme === "light" || storedTheme === "dark" || storedTheme === "system") return storedTheme;
+  const legacyTheme = window.localStorage.getItem(LEGACY_THEME_STORAGE_KEY);
+  return legacyTheme === "light" || legacyTheme === "dark" || legacyTheme === "system" ? legacyTheme : "system";
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -22,8 +25,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const colorScheme = window.matchMedia("(prefers-color-scheme: dark)");
     const applyTheme = () => {
       const isDark = theme === "dark" || (theme === "system" && colorScheme.matches);
+      const resolvedTheme = isDark ? "dark" : "light";
       document.documentElement.classList.toggle("dark", isDark);
-      document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+      document.documentElement.dataset.theme = resolvedTheme;
+      document.documentElement.style.colorScheme = resolvedTheme;
     };
 
     applyTheme();
@@ -42,37 +47,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 export function ThemeSelect() {
   const context = useContext(ThemeContext);
   if (!context) throw new Error("ThemeSelect must be rendered inside ThemeProvider");
-  const options = [
-    { value: "system", label: "System", Icon: Monitor },
-    { value: "light", label: "Light", Icon: Sun },
-    { value: "dark", label: "Dark", Icon: Moon },
-  ] as const;
-
-  return (
-    <div
-      className="inline-flex items-center gap-1 rounded-lg border border-border bg-background p-1"
-      role="group"
-      aria-label="Color theme"
-    >
-      {options.map(({ value, label, Icon }) => (
-        <button
-          key={value}
-          type="button"
-          aria-label={`${label} theme`}
-          aria-pressed={context.theme === value}
-          title={`${label} theme`}
-          onClick={() => context.setTheme(value)}
-          className={`grid h-8 w-8 place-items-center rounded-md transition-colors ${
-            context.theme === value
-              ? "bg-primary text-primary-foreground shadow-sm"
-              : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-          }`}
-        >
-          <Icon className="h-4 w-4" aria-hidden="true" />
-        </button>
-      ))}
-    </div>
-  );
+  return <EmeraldThemeSelect theme={context.theme} onChange={context.setTheme} />;
 }
 
 export function ThemeSettings() {

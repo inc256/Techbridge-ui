@@ -7,6 +7,7 @@ import {
   Bold,
   Braces,
   Eraser,
+  FileText,
   Heading2,
   Heading3,
   Italic,
@@ -35,7 +36,17 @@ function sanitizeHtml(html: string) {
       return;
     }
     [...node.attributes].forEach((attribute) => {
-      if (node.tagName !== "A" || attribute.name !== "href") node.removeAttribute(attribute.name);
+      const isPageBreak = node.tagName === "DIV" && node.getAttribute("data-lesson-page-break") === "true";
+      const isPageBreakAttribute =
+        isPageBreak &&
+        ((attribute.name === "data-lesson-page-break" && attribute.value === "true") ||
+          (attribute.name === "contenteditable" && attribute.value === "false"));
+      if (
+        !isPageBreakAttribute &&
+        (node.tagName !== "A" || attribute.name !== "href")
+      ) {
+        node.removeAttribute(attribute.name);
+      }
     });
     if (node.tagName === "A") {
       const href = node.getAttribute("href") ?? "";
@@ -54,10 +65,12 @@ export function RichTextEditor({
   value,
   onChange,
   label,
+  disabled = false,
 }: {
   value: string;
   onChange: (html: string) => void;
   label: string;
+  disabled?: boolean;
 }) {
   const editorRef = useRef<HTMLDivElement>(null);
   const savedRangeRef = useRef<Range | null>(null);
@@ -71,8 +84,18 @@ export function RichTextEditor({
     latestValueRef.current = value;
   }, [value]);
 
+  useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
+
   const syncWordCount = () => {
-    const text = editorRef.current?.innerText.trim() ?? "";
+    const editor = editorRef.current;
+    if (!editor) return;
+    const countableContent = editor.cloneNode(true) as HTMLDivElement;
+    countableContent.querySelectorAll('[data-lesson-page-break="true"]').forEach((node) => {
+      node.remove();
+    });
+    const text = countableContent.innerText.trim();
     setWordCount(text ? text.split(/\s+/).length : 0);
   };
 
@@ -112,7 +135,7 @@ export function RichTextEditor({
 
   const runCommand = (command: string, commandValue?: string) => {
     const editor = editorRef.current;
-    if (!editor) return;
+    if (!editor || disabled) return;
     editor.focus();
     const selection = window.getSelection();
     if (savedRangeRef.current && selection) {
@@ -126,6 +149,7 @@ export function RichTextEditor({
   };
 
   const addLink = () => {
+    if (disabled) return;
     const href = window.prompt("Enter link URL (https://, mailto:, or #):", "https://");
     if (!href) return;
     const normalizedHref =
@@ -133,6 +157,24 @@ export function RichTextEditor({
         ? href
         : `https://${href}`;
     runCommand("createLink", normalizedHref);
+  };
+
+  const insertPageBreak = () => {
+    const editor = editorRef.current;
+    if (!editor || disabled) return;
+    editor.focus();
+    const selection = window.getSelection();
+    if (savedRangeRef.current && selection) {
+      selection.removeAllRanges();
+      selection.addRange(savedRangeRef.current);
+    }
+    document.execCommand(
+      "insertHTML",
+      false,
+      '<div data-lesson-page-break="true" contenteditable="false">Slide break</div>',
+    );
+    onChange(sanitizeHtml(editor.innerHTML));
+    syncWordCount();
   };
 
   const toolButton = (
@@ -143,6 +185,7 @@ export function RichTextEditor({
   ) => (
     <button
       type="button"
+      disabled={disabled}
       title={title}
       aria-label={title}
       aria-pressed={activeCommands.has(command)}
@@ -164,6 +207,7 @@ export function RichTextEditor({
     <>
       <button
         type="button"
+        disabled={disabled}
         onClick={() => setOpen(true)}
         className="flex min-h-11 w-full items-center justify-between rounded-lg border border-[#e5e7eb] bg-white px-4 py-3 text-left text-sm text-[#1f2937] shadow-sm hover:border-[#00a86b]/60 dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
       >
@@ -216,7 +260,7 @@ export function RichTextEditor({
               </div>
               <span className="mx-1 h-6 w-px bg-[#e2e8f0] dark:bg-[#2b4a3a]" />
               <div className="flex items-center gap-1">
-                <button type="button" title="Insert link" aria-label="Insert link" onMouseDown={(event) => event.preventDefault()} onClick={addLink} className="grid h-9 w-9 place-items-center rounded-[0.65rem] text-[#475569] hover:bg-[#e3f5ec] hover:text-[#00a86b] dark:text-[#cbd5d1] dark:hover:bg-[#1e3328]"><Link className="h-4 w-4" /></button>
+                <button type="button" disabled={disabled} title="Insert link" aria-label="Insert link" onMouseDown={(event) => event.preventDefault()} onClick={addLink} className="grid h-9 w-9 place-items-center rounded-[0.65rem] text-[#475569] hover:bg-[#e3f5ec] hover:text-[#00a86b] disabled:opacity-50 dark:text-[#cbd5d1] dark:hover:bg-[#1e3328]"><Link className="h-4 w-4" /></button>
                 {toolButton("justifyLeft", "Align left", <AlignLeft className="h-4 w-4" />)}
                 {toolButton("justifyCenter", "Align center", <AlignCenter className="h-4 w-4" />)}
                 {toolButton("justifyRight", "Align right", <AlignRight className="h-4 w-4" />)}
@@ -224,15 +268,29 @@ export function RichTextEditor({
               <span className="mx-1 h-6 w-px bg-[#e2e8f0] dark:bg-[#2b4a3a]" />
               <div className="flex items-center gap-1">
                 {toolButton("formatBlock", "Code block", <Braces className="h-4 w-4" />, "pre")}
-                <button type="button" title="Clear formatting" aria-label="Clear formatting" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand("removeFormat")} className="grid h-9 w-9 place-items-center rounded-[0.65rem] text-[#475569] hover:bg-[#edf4fa] hover:text-[#00a86b] dark:text-[#cbd5d1]"><Eraser className="h-4 w-4" /></button>
+                <button type="button" disabled={disabled} title="Clear formatting" aria-label="Clear formatting" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand("removeFormat")} className="grid h-9 w-9 place-items-center rounded-[0.65rem] text-[#475569] hover:bg-[#edf4fa] hover:text-[#00a86b] disabled:opacity-50 dark:text-[#cbd5d1]"><Eraser className="h-4 w-4" /></button>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  title="Insert new slide"
+                  aria-label="Insert new slide"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={insertPageBreak}
+                  className="grid h-9 w-9 place-items-center rounded-[0.65rem] text-[#475569] hover:bg-[#e3f5ec] hover:text-[#008a55] dark:text-[#cbd5d1] dark:hover:bg-[#1e3328]"
+                >
+                  <FileText className="h-4 w-4" />
+                </button>
               </div>
             </div>
             <div
               ref={editorRef}
+              className={`lesson-rich-text-editor overflow-y-auto px-5 py-4 outline-none prose prose-sm max-w-none dark:prose-invert ${
+                expanded ? "h-[calc(100%-112px)] min-h-[320px]" : "h-[360px]"
+              } [&:empty]:before:pointer-events-none [&:empty]:before:text-[#94a3b8] [&:empty]:before:italic [&:empty]:before:content-[attr(data-placeholder)] [&_h2]:text-[#0b3d2e] [&_h3]:text-[#1e3a2e] [&_blockquote]:border-l-4 [&_blockquote]:border-[#00a86b] [&_blockquote]:bg-[#f7fbf9] [&_blockquote]:px-5 [&_blockquote]:py-3 [&_blockquote]:italic [&_a]:text-[#008a55] [&_a]:underline [&_pre]:rounded-xl [&_pre]:bg-[#0f1a16] [&_pre]:p-4 [&_pre]:text-[#d6f0e4] [&_code]:rounded [&_code]:bg-[#eef4f8] [&_code]:px-1.5 [&_code]:py-0.5`}
               role="textbox"
               aria-label={label}
               aria-multiline="true"
-              contentEditable
+              contentEditable={!disabled}
               suppressContentEditableWarning
               data-placeholder="Start writing your lesson content..."
               onInput={(event) => {
@@ -247,9 +305,6 @@ export function RichTextEditor({
                 if (editorRef.current) onChange(sanitizeHtml(editorRef.current.innerHTML));
                 syncWordCount();
               }}
-              className={`overflow-y-auto px-5 py-4 outline-none prose prose-sm max-w-none dark:prose-invert ${
-                expanded ? "h-[calc(100%-112px)] min-h-[320px]" : "h-[360px]"
-              } [&:empty]:before:pointer-events-none [&:empty]:before:text-[#94a3b8] [&:empty]:before:italic [&:empty]:before:content-[attr(data-placeholder)] [&_h2]:text-[#0b3d2e] [&_h3]:text-[#1e3a2e] [&_blockquote]:border-l-4 [&_blockquote]:border-[#00a86b] [&_blockquote]:bg-[#f7fbf9] [&_blockquote]:px-5 [&_blockquote]:py-3 [&_blockquote]:italic [&_a]:text-[#008a55] [&_a]:underline [&_pre]:rounded-xl [&_pre]:bg-[#0f1a16] [&_pre]:p-4 [&_pre]:text-[#d6f0e4] [&_code]:rounded [&_code]:bg-[#eef4f8] [&_code]:px-1.5 [&_code]:py-0.5`}
             />
             <div className="flex items-center justify-between border-t border-[#e6edf4] bg-[#f9fcfe] px-5 py-2 text-[0.7rem] uppercase tracking-wide text-[#64748b] dark:border-[#293b30] dark:bg-[#17251d] dark:text-[#7a9a8c]">
               <span>Rich text editor</span>

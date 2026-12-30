@@ -15,6 +15,12 @@ export function PageSkeleton() {
     return <StudentDashboardSkeleton />;
   }
   if (pathname === "/student/explore") return <StudentCoursesSkeleton />;
+  if (/^\/student\/tutor\/[^/]+$/.test(pathname)) {
+    return <StudentPageSkeleton variant="tutor-profile" />;
+  }
+  if (/^\/student\/path\/[^/]+$/.test(pathname)) {
+    return <StudentPageSkeleton variant="path-detail" />;
+  }
   if (/^\/student\/course\/[^/]+$/.test(pathname)) return <StudentCourseDetailsSkeleton />;
   if (/^\/student\/study\/[^/]+$/.test(pathname)) return <StudentCourseStudySkeleton />;
   if (pathname.startsWith("/student/forum/")) {

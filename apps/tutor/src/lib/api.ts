@@ -13,6 +13,7 @@ import {
 import { getSupabaseConfig as getSharedSupabaseConfig } from "../../../supabase-config";
 import type { CertificateTemplateId } from "../../../student/src/lib/certificate-designs";
 import type { CertificateBranding } from "../../../student/src/lib/certificate-designs";
+import type { LessonComment } from "../../../student/src/lib/api";
 import {
   getConfirmationRedirectUrl,
   resendSignupConfirmation,
@@ -786,6 +787,18 @@ async function apiRequest<T>(path: string, init: RequestInit = {}, retried = fal
   return (await response.json()) as T;
 }
 
+export async function submitClientErrorReport(error: Error): Promise<void> {
+  await apiRequest("/errors/", {
+    method: "POST",
+    body: JSON.stringify({
+      application: "tutor",
+      message: error.message,
+      stack: error.stack ?? "",
+      pathname: window.location.pathname,
+    }),
+  });
+}
+
 export async function login(email: string, password: string, keepSignedIn = true) {
   const cleanEmail = email.trim();
   if (!cleanEmail || !password) {
@@ -1039,6 +1052,33 @@ export async function completeTutorLearnerLesson(lessonId: string) {
   return apiRequest<unknown>(`/lessons/${encodeURIComponent(lessonId)}/complete/`, {
     method: "POST",
   });
+}
+
+export async function getTutorLessonComments(lessonId: string): Promise<LessonComment[]> {
+  const payload = await apiRequest<{ results?: LessonComment[] }>(
+    `/lessons/${encodeURIComponent(lessonId)}/comments/`,
+  );
+  if (!Array.isArray(payload?.results)) {
+    throw new Error("The API returned an invalid lesson comments response.");
+  }
+  return payload.results;
+}
+
+export async function postTutorLessonComment(
+  lessonId: string,
+  description: string,
+): Promise<LessonComment> {
+  const payload = await apiRequest<{ comment?: LessonComment }>(
+    `/lessons/${encodeURIComponent(lessonId)}/comments/`,
+    {
+      method: "POST",
+      body: JSON.stringify({ description }),
+    },
+  );
+  if (!payload?.comment) {
+    throw new Error("The API did not return the saved lesson comment.");
+  }
+  return payload.comment;
 }
 
 export async function getTutorLessonQuizzes(lessonId: string) {

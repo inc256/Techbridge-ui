@@ -40,6 +40,12 @@ interface UserProfile {
   updated_at: string;
   full_name?: string;
   avatar?: string | null;
+  second_name?: string;
+  socials?: {
+    website?: string | null;
+    linkedin?: string | null;
+    twitter?: string | null;
+  };
 }
 
 interface PlatformConfig {
@@ -288,11 +294,29 @@ function AdminSettings() {
     e.preventDefault();
     setSaving(true);
     try {
-      const data = await apiRequest<UserProfile>('/auth/me/', {
+      const { profile } = await apiRequest<{ profile: UserProfile }>('/me/', {
         method: 'PATCH',
         body: JSON.stringify(form)
       });
-      setUser(data);
+      const updatedProfile: UserProfile = {
+        ...profile,
+        last_name: profile.last_name || profile.second_name || '',
+        website: profile.website ?? profile.socials?.website ?? '',
+        linkedin: profile.linkedin ?? profile.socials?.linkedin ?? '',
+        twitter: profile.twitter ?? profile.socials?.twitter ?? '',
+      };
+      setUser(updatedProfile);
+      setForm((current) => ({
+        ...current,
+        first_name: updatedProfile.first_name || '',
+        last_name: updatedProfile.last_name || '',
+        bio: updatedProfile.bio || '',
+        headline: updatedProfile.headline || '',
+        phone: updatedProfile.phone || '',
+        website: updatedProfile.website || '',
+        linkedin: updatedProfile.linkedin || '',
+        twitter: updatedProfile.twitter || '',
+      }));
       showToast('Profile updated successfully! ✅');
     } catch {
       showToast('Failed to save profile', false);

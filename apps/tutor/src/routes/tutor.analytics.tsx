@@ -5,6 +5,12 @@ import { CourseThumb } from "@/components/course-thumb";
 import { TutorPageSkeleton } from "@/components/tutor-page-skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { getCourses, getTutorAnalytics, type Course } from "@/lib/api";
+import {
+  EmeraldCard,
+  ProgressBar,
+  SkillMasteryRing,
+  WeeklyBarsChart,
+} from "../../../emerald-ui";
 
 export const Route = createFileRoute("/tutor/analytics")({
   component: Analytics,
@@ -67,23 +73,33 @@ function Analytics() {
       )}
 
       <section className="grid gap-4 sm:grid-cols-3">
-        <article className="rounded-xl border border-border bg-card p-5 shadow-sm">
+        <EmeraldCard className="p-5">
           <p className="text-sm text-muted-foreground">Courses managed</p>
           <p className="mt-2 text-3xl font-semibold">{managedCourseCount}</p>
-        </article>
-        <article className="rounded-xl border border-border bg-card p-5 shadow-sm">
+        </EmeraldCard>
+        <EmeraldCard className="p-5">
           <p className="text-sm text-muted-foreground">Students enrolled</p>
           <p className="mt-2 text-3xl font-semibold">{studentsEnrolled}</p>
-        </article>
-        <article className="rounded-xl border border-border bg-card p-5 shadow-sm">
+        </EmeraldCard>
+        <EmeraldCard className="p-5">
           <p className="text-sm text-muted-foreground">Average lesson progress</p>
-          <p className="mt-2 text-3xl font-semibold">
-            {courseMetrics.length
-              ? `${Math.round(courseMetrics.reduce((sum: number, metric: any) => sum + Number(metric.average_progress_percent ?? 0), 0) / courseMetrics.length)}%`
-              : "0%"}
-          </p>
-        </article>
+          {(() => {
+            const average = courseMetrics.length
+              ? Math.round(courseMetrics.reduce((sum: number, metric: any) => sum + Number(metric.average_progress_percent ?? 0), 0) / courseMetrics.length)
+              : 0;
+            return <SkillMasteryRing value={average} label="Average progress" />;
+          })()}
+        </EmeraldCard>
       </section>
+      {courseMetrics.length > 0 && (
+        <EmeraldCard className="p-5">
+          <h2 className="mb-4 font-semibold">Course performance</h2>
+          <WeeklyBarsChart
+            values={courseMetrics.map((metric: any) => Number(metric.average_progress_percent ?? 0))}
+            labels={courseMetrics.map((metric: any, index: number) => String(metric.course?.title ?? `Course ${index + 1}`).slice(0, 12))}
+          />
+        </EmeraldCard>
+      )}
 
       <section className="overflow-hidden rounded-xl border border-border bg-card">
         <h2 className="border-b border-border px-5 py-4 font-semibold">Course performance</h2>
@@ -125,6 +141,11 @@ function Analytics() {
                 <span className="rounded-md bg-secondary px-2 py-1 text-xs">
                   {Number.isFinite(progress) ? `${Math.round(progress)}% progress` : "—"}
                 </span>
+                <div className="w-full">
+                  <ProgressBar
+                    value={Number.isFinite(progress) ? Math.max(0, Math.min(100, progress)) : 0}
+                  />
+                </div>
               </Link>
             );
           })

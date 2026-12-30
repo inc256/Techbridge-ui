@@ -1,5 +1,5 @@
 // apps/student/src/routes/student.my-learning.tsx
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { StudentPageSkeleton } from "@/components/student-page-skeleton";
 import { useEffect, useState } from "react";
 import {
@@ -15,7 +15,8 @@ import {
 } from "lucide-react";
 import { getLocalWishlistCourses, getMyEnrollments } from "@/lib/api";
 import type { Course } from "@/lib/api";
-import { CourseThumb } from "@/components/course-thumb";
+import { EmeraldCourseCard } from "../../../emerald-ui";
+import { resolveCourseThumbnail } from "@/components/course-thumb";
 
 export const Route = createFileRoute("/student/my-learning")({
   component: MyLearning,
@@ -239,129 +240,43 @@ function CourseCard({
   course: Course & { enrollmentStatus?: string };
   tab: string;
 }) {
+  const navigate = useNavigate();
   const progress = course.progress;
   const isCompleted = course.enrollmentStatus?.toLowerCase() === "completed" || progress === 100;
   const isInProgress = progress != null && progress > 0 && progress < 100;
-
-  const getLevelColor = (level?: string) => {
-    const colors: Record<string, string> = {
-      beginner: "bg-emerald-50 text-emerald-600",
-      intermediate: "bg-amber-50 text-amber-600",
-      advanced: "bg-red-50 text-red-600",
-    };
-    return colors[level?.toLowerCase() ?? ""] || "bg-gray-50 text-gray-600";
-  };
-
-  const getStatusBadge = () => {
-    if (tab === "wishlist") {
-      return { text: "Saved", className: "bg-red-50 text-red-600" };
-    }
-    if (isCompleted) {
-      return { text: "Completed", className: "bg-emerald-50 text-emerald-600" };
-    }
-    if (isInProgress) {
-      return { text: "In Progress", className: "bg-blue-50 text-blue-600" };
-    }
-    return { text: "Enrolled", className: "bg-gray-50 text-gray-600" };
-  };
-
-  const status = getStatusBadge();
-
+  const status = tab === "wishlist"
+    ? "Saved"
+    : isCompleted
+      ? "Completed"
+      : isInProgress
+        ? "In Progress"
+        : "Enrolled";
+  const parsedDays = Number.parseInt(course.duration, 10);
+  const bannerVariant = /excel|spreadsheet|analytics/i.test(`${course.category} ${course.title}`)
+    ? "excel"
+    : /prompt|ai|engineering/i.test(`${course.category} ${course.title}`)
+      ? "prompt"
+      : "word";
+  const isFree = String(course.price).toLowerCase() === "free" || course.price === "$0";
   return (
-    <Link
-      to="/student/course/$slug"
-      params={{ slug: course.slug }}
-      className="group bg-white rounded-xl sm:rounded-2xl border border-gray-200 overflow-hidden hover:shadow-lg transition-all hover:-translate-y-0.5 active:scale-[0.98] touch-manipulation"
-    >
-      {/* Course Image */}
-      <div className="relative h-32 sm:h-36 md:h-40 overflow-hidden">
-        <CourseThumb
-          variant={course.image}
-          color={course.color}
-          thumbnail={course.thumbnail}
-          title={course.title}
-          className="h-full"
-        />
-        {tab !== "wishlist" && progress != null && (
-          <div className="absolute bottom-0 left-0 right-0 h-1 bg-black/20">
-            <div
-              className="h-full bg-white transition-all duration-1000"
-              style={{ width: `${Math.min(progress, 100)}%` }}
-            />
-          </div>
-        )}
-        {tab === "wishlist" && (
-          <div className="absolute top-2 right-2 bg-white/20 backdrop-blur-sm rounded-full p-1.5">
-            <Heart className="h-4 w-4 text-white fill-white" />
-          </div>
-        )}
-      </div>
-
-      {/* Course Info */}
-      <div className="p-3 sm:p-4">
-        <div className="flex items-start justify-between gap-2">
-          <h4 className="font-semibold text-gray-900 truncate text-sm sm:text-base flex-1">
-            {course.title}
-          </h4>
-          <span
-            className={`text-[10px] sm:text-xs font-medium px-1.5 sm:px-2 py-0.5 rounded-full ${getLevelColor(course.level)}`}
-          >
-            {course.level || "Beginner"}
-          </span>
-        </div>
-
-        <p className="text-[10px] sm:text-xs text-gray-500 mt-0.5 truncate">
-          {course.instructor || "Instructor"} · {course.category || "Course"}
-        </p>
-
-        {tab !== "wishlist" && (
-          <div className="mt-2 sm:mt-3">
-            <div className="flex items-center justify-between text-[10px] sm:text-xs text-gray-500 mb-0.5">
-              <span>Progress</span>
-              <span className="font-semibold text-gray-700">
-                {progress == null ? "Unavailable" : `${Math.round(progress)}%`}
-              </span>
-            </div>
-            {progress != null && (
-              <div className="h-1.5 sm:h-2 overflow-hidden rounded-full bg-gray-200">
-                <div
-                  className={`h-full rounded-full transition-all duration-1000 ${
-                    isCompleted ? "bg-emerald-500" : "bg-blue-600"
-                  }`}
-                  style={{ width: `${Math.min(progress, 100)}%` }}
-                />
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3 mt-2 sm:mt-3 text-[10px] sm:text-xs text-gray-500">
-          <span className="flex items-center gap-0.5 sm:gap-1">
-            <Users className="h-3 w-3" />
-            {course.students > 0 ? course.students.toLocaleString() : "—"}
-          </span>
-          <span className="flex items-center gap-0.5 sm:gap-1">
-            <Star className="h-3 w-3 text-amber-400 fill-current" />
-            {course.rating > 0 ? course.rating.toFixed(1) : "—"}
-          </span>
-          <span className="flex items-center gap-0.5 sm:gap-1">
-            <Clock className="h-3 w-3" />
-            {course.duration || "—"}
-          </span>
-        </div>
-
-        <div className="flex items-center justify-between mt-3 pt-2 sm:pt-3 border-t border-gray-100">
-          <span
-            className={`text-[10px] sm:text-xs font-medium px-2 py-0.5 rounded-full ${status.className}`}
-          >
-            {status.text}
-          </span>
-          <span className="text-xs sm:text-sm font-semibold text-gray-900">
-            {course.price || "Free"}
-          </span>
-        </div>
-      </div>
-    </Link>
+    <EmeraldCourseCard
+      title={course.title}
+      author={course.instructor || "Instructor"}
+      category={course.category || "Course"}
+      track={course.level || ""}
+      thumbnail={resolveCourseThumbnail(course.thumbnail)}
+      bannerVariant={bannerVariant}
+      level={course.level || ""}
+      lessonsCount={course.modules}
+      durationDays={Number.isFinite(parsedDays) ? parsedDays : 30}
+      learnersCount={course.students}
+      price={course.price || "Free"}
+      isFree={isFree}
+      status={status}
+      progress={tab === "wishlist" ? undefined : progress}
+      continueLabel={tab === "wishlist" ? "View saved course" : isCompleted ? "Review" : "Continue"}
+      onView={() => navigate({ to: "/student/course/$slug", params: { slug: course.slug } })}
+    />
   );
 }
 

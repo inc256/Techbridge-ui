@@ -16,6 +16,7 @@ import {
   fetchWithTimeout,
   redirectToPortalAuth,
 } from "../../../auth-resilience";
+import { resolveCourseThumbnail } from "@/components/course-thumb";
 
 // api.ts - Admin portal API client (enhanced, auth-safe version)
 
@@ -89,6 +90,7 @@ export type CourseDetail = {
   status: "published" | "draft" | "archived";
   is_published: boolean;
   image: string;
+  thumbnail?: string | null;
   color: string;
   certificate: boolean;
   created_at: string;
@@ -995,6 +997,75 @@ export async function getAdminPendingWork(
   );
 }
 
+export type AdminClientErrorReport = {
+  id: string;
+  user_id: string;
+  application: "student" | "tutor" | "admin";
+  message: string;
+  stack: string | null;
+  pathname: string;
+  status: "new" | "triaged" | "resolved";
+  created_at: string;
+};
+
+export async function submitClientErrorReport(error: Error): Promise<void> {
+  await apiRequest("/errors/", {
+    method: "POST",
+    body: JSON.stringify({
+      application: "admin",
+      message: error.message,
+      stack: error.stack ?? "",
+      pathname: window.location.pathname,
+    }),
+  });
+}
+
+export async function getAdminClientErrorReports(): Promise<{
+  results: AdminClientErrorReport[];
+}> {
+  return apiRequest("/admin/error-reports/");
+}
+
+export async function updateAdminClientErrorReportStatus(
+  reportId: string,
+  status: AdminClientErrorReport["status"],
+): Promise<{ report: AdminClientErrorReport }> {
+  return apiRequest(`/admin/error-reports/${encodeURIComponent(reportId)}/`, {
+    method: "PATCH",
+    body: JSON.stringify({ status }),
+  });
+}
+
+export type AdminAuditLog = {
+  id: string;
+  actor_id: string | null;
+  actor_name: string;
+  actor_email: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  old_data: Record<string, unknown> | null;
+  new_data: Record<string, unknown> | null;
+  created_at: string;
+};
+
+export type AdminAuditLogPage = {
+  total: number;
+  limit: number;
+  offset: number;
+  results: AdminAuditLog[];
+};
+
+export async function getAdminAuditLogs(
+  limit = 50,
+  offset = 0,
+  entityType?: string,
+): Promise<AdminAuditLogPage> {
+  const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  if (entityType) query.set("entity_type", entityType);
+  return apiRequest<AdminAuditLogPage>(`/admin/audit-logs/?${query.toString()}`);
+}
+
 export async function getAdminXpSettings(): Promise<{ results: AdminXpSetting[] }> {
   return apiRequest<{ results: AdminXpSetting[] }>("/xp/settings/");
 }
@@ -1263,6 +1334,11 @@ export async function getCoursesWithPagination(pageSize: number = 5, page: numbe
           status: item?.status || (item?.is_published ? "published" : "draft"),
           is_published: item?.is_published || item?.status === "published",
           image: item?.image || "network",
+          thumbnail: resolveCourseThumbnail(
+            typeof (item?.thumbnail_url ?? item?.thumbnail ?? item?.cover_image) === "string"
+              ? item?.thumbnail_url ?? item?.thumbnail ?? item?.cover_image
+              : null,
+          ),
           color: item?.color || "#1F6E5C",
           certificate: item?.certificate || false,
           created_at: item?.created_at || "",
@@ -1300,6 +1376,11 @@ export async function getCourses() {
       certificate: item?.certificate || false,
       price: item?.price || "Free",
       image: item?.image || "network",
+      thumbnail: resolveCourseThumbnail(
+        typeof (item?.thumbnail_url ?? item?.thumbnail ?? item?.cover_image) === "string"
+          ? item?.thumbnail_url ?? item?.thumbnail ?? item?.cover_image
+          : null,
+      ),
       color: item?.color || "#1F6E5C",
       description: item?.description || "",
       progress: item?.progress || 0,

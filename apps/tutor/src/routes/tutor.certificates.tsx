@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { AlertCircle, ChevronDown, Palette, Search } from "lucide-react";
+import { AlertCircle, Palette, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
   getCertificateBranding,
@@ -9,6 +9,13 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { TutorPageSkeleton } from "@/components/tutor-page-skeleton";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   certificateStyles,
   emptyCertificateBranding,
@@ -261,34 +268,40 @@ function TutorCertificates() {
         </label>
 
         <div className="flex w-full gap-4 md:w-auto">
-          <label className="relative flex-1 md:w-[180px] md:flex-none">
-            <select
-              value={courseFilter}
-              onChange={(event) => setCourseFilter(event.target.value)}
-              className="h-[48px] w-full appearance-none rounded-lg border border-[#d1d5db] bg-[#f3f4f6] pl-5 pr-10 text-base font-semibold text-[#6b7280] outline-none dark:border-[#34493a] dark:bg-[#24352a] dark:text-[#d1d5db]"
-            >
-              <option value="all">All Courses</option>
-              {courses.map((course) => (
-                <option key={course.id} value={course.id}>
-                  {course.title}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#1f2937] dark:text-[#d1d5db]" />
+          <label className="min-w-0 flex-1 md:w-[180px] md:flex-none">
+            <Select value={courseFilter} onValueChange={setCourseFilter}>
+              <SelectTrigger
+                aria-label="Filter by course"
+                className="h-[48px] rounded-lg border-[#d1d5db] bg-[#f3f4f6] pl-5 text-base font-semibold text-[#6b7280] dark:border-[#34493a] dark:bg-[#24352a] dark:text-[#d1d5db]"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Courses</SelectItem>
+                {courses.map((course) => (
+                  <SelectItem key={course.id} value={course.id}>
+                    {course.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
 
-          <label className="relative flex-1 md:w-[180px] md:flex-none">
-            <select
-              value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
-              className="h-[48px] w-full appearance-none rounded-lg border border-[#d1d5db] bg-[#f3f4f6] pl-5 pr-10 text-base font-semibold text-[#6b7280] outline-none dark:border-[#34493a] dark:bg-[#24352a] dark:text-[#d1d5db]"
-            >
-              <option value="all">All Statuses</option>
-              <option value="valid">Valid</option>
-              <option value="revoked">Revoked</option>
-              <option value="unknown">Unknown</option>
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#1f2937] dark:text-[#d1d5db]" />
+          <label className="min-w-0 flex-1 md:w-[180px] md:flex-none">
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger
+                aria-label="Filter by certificate status"
+                className="h-[48px] rounded-lg border-[#d1d5db] bg-[#f3f4f6] pl-5 text-base font-semibold text-[#6b7280] dark:border-[#34493a] dark:bg-[#24352a] dark:text-[#d1d5db]"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Statuses</SelectItem>
+                <SelectItem value="valid">Valid</SelectItem>
+                <SelectItem value="revoked">Revoked</SelectItem>
+                <SelectItem value="unknown">Unknown</SelectItem>
+              </SelectContent>
+            </Select>
           </label>
         </div>
       </section>
@@ -355,18 +368,27 @@ function TutorCertificates() {
             <div className="mt-4 space-y-5">
               <label className="block space-y-1.5">
                 <span className="text-sm font-medium text-foreground">Course</span>
-                <select
-                  value={selectedCourseId}
-                  onChange={(event) => selectConfigurationCourse(event.target.value)}
-                  className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+                <Select
+                  value={selectedCourseId || "none"}
+                  onValueChange={(value) =>
+                    selectConfigurationCourse(value === "none" ? "" : value)
+                  }
                 >
-                  <option value="">Select a course</option>
-                  {courses.map((course) => (
-                    <option key={course.id} value={course.id}>
-                      {course.title}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger
+                    aria-label="Course"
+                    className="h-11 rounded-lg border-border bg-background text-sm text-foreground"
+                  >
+                    <SelectValue placeholder="Select a course" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Select a course</SelectItem>
+                    {courses.map((course) => (
+                      <SelectItem key={course.id} value={course.id}>
+                        {course.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <label className="flex items-start gap-3 rounded-lg border border-border p-3">
                 <input
