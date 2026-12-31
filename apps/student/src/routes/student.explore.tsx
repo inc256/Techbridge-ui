@@ -690,12 +690,13 @@ function CourseCard({
     <EmeraldCourseCard
       title={course.title}
       author={course.instructor && !/^(Instructor|Tutor)$/i.test(course.instructor) ? course.instructor : "Tutor"}
+      description={course.summary || course.description}
       category={course.category || "Course"}
       track={course.level || ""}
       thumbnail={resolveCourseThumbnail(course.thumbnail)}
       bannerVariant={bannerVariant}
       level={course.level || ""}
-      lessonsCount={lessonCount ?? course.modules}
+      lessonsCount={lessonCount ?? course.lessons}
       durationDays={Number.isFinite(parsedDays) ? parsedDays : 30}
       learnersCount={studentCount ?? course.students}
       price={course.price}

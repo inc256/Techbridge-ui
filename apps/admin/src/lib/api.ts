@@ -37,8 +37,10 @@ export type Course = {
   thumbnail?: string | null;
   color: string;
   description: string;
+  summary?: string;
   progress?: number;
   modules: number;
+  lessons?: number;
 };
 
 export type Tutor = {
@@ -1424,8 +1426,19 @@ export async function getCourses() {
       ),
       color: item?.color || "#1F6E5C",
       description: item?.description || "",
+      summary: item?.summary || "",
       progress: item?.progress || 0,
-      modules: Number(item?.modules || item?.total_lessons || 0),
+      modules:
+        Number(item?.total_modules ?? item?.module_count ?? item?.modules_count) ||
+        (Array.isArray(item?.modules) ? item.modules.length : 0),
+      lessons:
+        Number(
+          item?.total_lessons ??
+            item?.lesson_count ??
+            item?.lessons_count ??
+            item?.number_of_lessons ??
+            (Array.isArray(item?.lessons) ? item.lessons.length : item?.lessons),
+        ) || 0,
     }));
   } catch (error) {
     console.error("Error fetching courses:", error);

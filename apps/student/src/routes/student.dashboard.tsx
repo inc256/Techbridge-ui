@@ -24,6 +24,7 @@ import { WeeklyCoursePlan } from "@/components/weekly-course-plan";
 import { logDashboardTiming } from "../../../api-timing";
 import {
   getCourses,
+  getCourseCatalogStats,
   getMyEnrollments,
   getSavedLiveCourses,
   getStudentAnalytics,
@@ -64,6 +65,7 @@ function Dashboard() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [courseStatsError, setCourseStatsError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [resolvedProgress, setResolvedProgress] = useState<Record<string, number>>({});
   const name = user?.first_name ?? user?.full_name?.split(" ")[0] ?? "Learner";
@@ -74,6 +76,7 @@ function Dashboard() {
       const startedAt = performance.now();
       setLoading(true);
       setError(null);
+      setCourseStatsError(false);
       try {
         const [availableCourses, enrollmentList, analytics] = await Promise.all([
           getCourses(),
@@ -92,6 +95,41 @@ function Dashboard() {
             courseProgress.set(course.id, record.completion_percent);
           }
         }
+        let failedCourseStats = false;
+        const coursesWithStats = await Promise.all(
+          availableCourses.map(async (course) => {
+            if (course.lessons > 0) return course;
+            try {
+              const stats = await getCourseCatalogStats(course.id);
+              const lessonCount = Math.max(course.lessons, stats.lessonCount);
+              return {
+                ...course,
+                lessons: lessonCount,
+                duration: course.duration || stats.duration,
+                raw: { ...course.raw, total_lessons: lessonCount },
+              };
+            } catch (cause) {
+              failedCourseStats = true;
+              console.error(`Could not load lesson details for course ${course.id}:`, cause);
+              return course;
+            }
+          }),
+        );
+        const coursesById = new Map(coursesWithStats.map((course) => [course.id, course]));
+        const enrollmentsWithStats = enrollmentList.map((enrollment) => {
+          const course = enrollment.course && coursesById.get(enrollment.course.id);
+          if (!course || !enrollment.course) return enrollment;
+          const lessonCount = Math.max(enrollment.course.lessons, course.lessons);
+          return {
+            ...enrollment,
+            course: {
+              ...enrollment.course,
+              lessons: lessonCount,
+              duration: enrollment.course.duration || course.duration,
+              raw: { ...enrollment.course.raw, total_lessons: lessonCount },
+            },
+          };
+        });
         const progressEntries = enrollmentList.map((enrollment) => {
           if (!enrollment.course) return [enrollment.id, null] as const;
           if (enrollment.status.toLowerCase() === "expired") {
@@ -107,8 +145,9 @@ function Dashboard() {
           return [enrollment.id, courseProgress.get(enrollment.course.id) ?? 0] as const;
         });
         if (!active) return;
-        setCourses(availableCourses);
-        setEnrollments(enrollmentList);
+        setCourses(coursesWithStats);
+        setEnrollments(enrollmentsWithStats);
+        setCourseStatsError(failedCourseStats);
         setResolvedProgress(
           Object.fromEntries(
             progressEntries
@@ -325,6 +364,14 @@ function Dashboard() {
         role="tabpanel"
         aria-labelledby={`student-tab-${activeTab}`}
       >
+        {courseStatsError && (
+          <p className="student-course-stats-error" role="alert">
+            Some course lesson counts could not be loaded.{" "}
+            <button type="button" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
+              Try again
+            </button>
+          </p>
+        )}
         {displayedCourses.length === 0 ? (
           <div className="student-empty-courses">
             {activeTab === "saved" ? (
@@ -366,12 +413,13 @@ function Dashboard() {
                 key={course.id}
                 title={course.title}
                 author={course.instructor || "Tutor"}
+                description={course.summary || course.description}
                 category={course.category || "Course"}
                 track={course.level || ""}
                 thumbnail={resolveCourseThumbnail(course.thumbnail)}
                 bannerVariant={bannerVariant}
                 level={course.level || ""}
-                lessonsCount={course.modules}
+                lessonsCount={course.lessons}
                 durationDays={Number.isFinite(parsedDays) ? parsedDays : 30}
                 learnersCount={course.students}
                 price={course.price}
@@ -636,7 +684,7 @@ function Dashboard() {
               Explore all courses <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="student-recommended-course-grid grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {recommendedCourses.length === 0 ? (
               <div className="col-span-full rounded-xl border border-dashed border-border p-6 text-center">
                 <BookOpen className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden="true" />
@@ -657,6 +705,7 @@ function Dashboard() {
                   key={course.id}
                   title={course.title}
                   author={course.instructor || "Tutor"}
+                  description={course.summary || course.description}
                   category={course.category || "Course"}
                   track={course.level || ""}
                   thumbnail={resolveCourseThumbnail(course.thumbnail)}
@@ -666,7 +715,7 @@ function Dashboard() {
                       ? "prompt"
                       : "word"}
                   level={course.level || ""}
-                  lessonsCount={course.modules}
+                  lessonsCount={course.lessons}
                   durationDays={Number.parseInt(course.duration, 10) || 30}
                   learnersCount={course.students}
                   price={course.price}

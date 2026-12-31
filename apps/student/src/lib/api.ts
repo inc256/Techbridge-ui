@@ -58,6 +58,61 @@ export function resolveCourseMedia(value: unknown, folder: "audio" | "pdf" | "pp
   return `${SUPABASE_MEDIA_URL}/courses/${folder}/${encodeURIComponent(decodedFilename)}`;
 }
 
+export function resolveTutorAvatar(value: unknown): string | null {
+  const record =
+    typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
+  const avatar = (
+    typeof value === "string"
+      ? value
+      : String(record?.url ?? record?.path ?? record?.file ?? record?.name ?? "")
+  ).trim();
+  if (!avatar) return null;
+  if (/^(?:blob:|data:image\/)/i.test(avatar)) return avatar;
+  if (/^https?:\/\//i.test(avatar)) {
+    const legacyStoragePath = avatar.match(
+      /^https?:\/\/[^/]+\/storage\/v1\/s3\/(?:Profile_Images|profile-images)\/(.+)$/i,
+    );
+    if (!legacyStoragePath) return avatar;
+    try {
+      const { url } = getSupabaseConfig();
+      return `${url}/storage/v1/object/public/Profile_Images/${legacyStoragePath[1]}`;
+    } catch (error) {
+      console.error("Could not resolve tutor profile photo URL:", error);
+      return null;
+    }
+  }
+  if (/^\/?(?:media|api\/)/i.test(avatar)) {
+    const origin = API_BASE.startsWith("/")
+      ? typeof window === "undefined"
+        ? ""
+        : window.location.origin
+      : new URL(API_BASE).origin;
+    return `${origin}/${avatar.replace(/^\/+/, "")}`;
+  }
+
+  const imagePath = avatar
+    .replace(/^\/+/, "")
+    .replace(/^storage\/v1\/object\/public\/Profile_Images\//i, "")
+    .replace(/^Profile_Images\//i, "");
+  const encodedPath = imagePath.split("/").map(encodeURIComponent).join("/");
+  if (!encodedPath) return null;
+  try {
+    const { url } = getSupabaseConfig();
+    return `${url}/storage/v1/object/public/Profile_Images/${encodedPath}`;
+  } catch (error) {
+    console.error("Could not resolve tutor profile photo URL:", error);
+    return null;
+  }
+}
+
+function firstTutorAvatarValue(...values: unknown[]) {
+  return values.find((value) =>
+    typeof value === "string"
+      ? Boolean(value.trim())
+      : typeof value === "object" && value !== null,
+  );
+}
+
 type ApiEnvelope<T> = {
   count?: number;
   next?: string | null;
@@ -165,6 +220,7 @@ export type Course = {
   thumbnail?: string | null;
   color: string;
   description: string;
+  summary?: string;
   progress?: number;
   modules: number;
   lessons: number;
@@ -797,6 +853,13 @@ function normalizeCourseList(value: unknown): string[] | undefined {
     .filter(Boolean);
 }
 
+function countEmbeddedLessons(modules: unknown[]) {
+  return modules.reduce<number>((count, module) => {
+    if (typeof module !== "object" || module === null || !("lessons" in module)) return count;
+    return count + (Array.isArray(module.lessons) ? module.lessons.length : 0);
+  }, 0);
+}
+
 function normalizeCourse(item: any): Course {
   const categoryRelation = Array.isArray(item?.categories)
     ? item.categories[0]
@@ -809,6 +872,10 @@ function normalizeCourse(item: any): Course {
     "General";
   const instructorRecord =
     typeof item?.instructor === "object" && item.instructor !== null ? item.instructor : {};
+  const instructorProfile =
+    typeof instructorRecord?.profile === "object" && instructorRecord.profile !== null
+      ? instructorRecord.profile
+      : {};
   const instructorNameParts = [
     item?.instructor_first_name ?? instructorRecord?.first_name,
     item?.instructor_second_name ?? instructorRecord?.second_name ?? instructorRecord?.last_name,
@@ -834,14 +901,23 @@ function normalizeCourse(item: any): Course {
     : Array.isArray(item?.sections)
       ? item.sections
       : [];
-  const lessons =
-    Number(
-      item?.total_lessons ??
-        item?.lesson_count ??
-        item?.lessons_count ??
-        item?.number_of_lessons ??
-        (Array.isArray(item?.lessons) ? item.lessons.length : 0),
-    ) || 0;
+  const embeddedLessonCount = Array.isArray(item?.lessons)
+    ? item.lessons.length
+    : countEmbeddedLessons(rawModules);
+  const reportedLessonValue =
+    item?.total_lessons ??
+    item?.lesson_count ??
+    item?.lessons_count ??
+    item?.number_of_lessons ??
+    item?.lessons;
+  const reportedLessonCount = Array.isArray(reportedLessonValue)
+    ? 0
+    : Number(reportedLessonValue);
+  const lessons = Math.max(
+    0,
+    Number.isFinite(reportedLessonCount) ? reportedLessonCount : 0,
+    embeddedLessonCount,
+  );
   const moduleCount =
     Number(
       item?.total_modules ??
@@ -939,18 +1015,26 @@ function normalizeCourse(item: any): Course {
       null,
     color: deriveColor(category ?? ""),
     description: String(item?.description ?? "").trim() || String(item?.subtitle ?? "").trim(),
+    summary: String(item?.summary ?? "").trim() || undefined,
     modules: Math.max(0, moduleCount),
     lessons,
     language: String(item?.language ?? item?.course_language ?? "English").trim() || "English",
     subtitles: Number(item?.subtitle_count ?? item?.subtitles ?? 0) || undefined,
     instructorBio:
       instructorRecord?.bio ?? item?.instructor_bio ?? item?.instructor_description ?? undefined,
-    instructorAvatar:
-      instructorRecord?.avatar ??
-      instructorRecord?.avatar_url ??
-      instructorRecord?.profile_picture ??
-      item?.instructor_avatar ??
-      null,
+    instructorAvatar: resolveTutorAvatar(
+      firstTutorAvatarValue(
+        instructorRecord?.avatar,
+        instructorRecord?.avatar_url,
+        instructorRecord?.profile_picture,
+        instructorRecord?.profile_image,
+        instructorProfile?.avatar,
+        instructorProfile?.avatar_url,
+        instructorProfile?.profile_picture,
+        item?.instructor_avatar,
+        item?.instructor_avatar_url,
+      ),
+    ),
     learningOutcomes: normalizeCourseList(item?.learning_outcomes ?? item?.outcomes),
     requirements: normalizeCourseList(item?.requirements),
     introVideoUrl: introVideoUrl ? String(introVideoUrl) : undefined,
@@ -1095,6 +1179,7 @@ function shouldInvalidateEnrollmentsCache(method: string, path: string): boolean
   const normalizedPath = path.split("?", 1)[0].replace(/\/+$/, "/");
   return (
     normalizedPath === "/enrollments/" ||
+    /^\/enrollments\/[^/]+\/withdraw\/$/.test(normalizedPath) ||
     /^\/enrollments\/[^/]+\/tasks\/[^/]+\/$/.test(normalizedPath) ||
     /^\/lessons\/[^/]+\/complete\/$/.test(normalizedPath) ||
     /^\/quizzes\/[^/]+\/attempts\/$/.test(normalizedPath) ||
@@ -1111,6 +1196,42 @@ function invalidateMyEnrollmentsCache(): void {
   enrollmentsPayloadRequests.delete(userId);
 }
 
+function getCourseLearnerCounts(enrollmentPayload: unknown): Map<string, number> {
+  const enrollmentRecords = Array.isArray(enrollmentPayload)
+    ? enrollmentPayload
+    : ((enrollmentPayload as any)?.results ??
+      (enrollmentPayload as any)?.enrollments ??
+      (enrollmentPayload as any)?.data ??
+      []);
+  const learnerIdsByCourse = new Map<string, Set<string>>();
+  for (const enrollment of enrollmentRecords as any[]) {
+    if (enrollment?.withdrawn_at) continue;
+    const course = enrollment?.course;
+    const courseId = String(
+      enrollment?.course_id ??
+        (typeof course === "object" ? course?.id : "") ??
+        enrollment?.enrolled_course_id ??
+        "",
+    );
+    if (!courseId) continue;
+    const status = String(enrollment?.status ?? "active").toLowerCase();
+    if (["expired", "cancelled", "dropped", "withdrawn"].includes(status)) continue;
+    const user = enrollment?.user;
+    const learnerId = String(
+      enrollment?.user_id ??
+        (typeof user === "object" ? user?.id : "") ??
+        enrollment?.student_id ??
+        "",
+    );
+    if (!learnerId) continue;
+    if (!learnerIdsByCourse.has(courseId)) learnerIdsByCourse.set(courseId, new Set());
+    learnerIdsByCourse.get(courseId)!.add(learnerId);
+  }
+  return new Map(
+    [...learnerIdsByCourse].map(([courseId, learnerIds]) => [courseId, learnerIds.size]),
+  );
+}
+
 export function getCourses(query?: string | URLSearchParams): Promise<Course[]> {
   const queryString = query ? `?${String(query).replace(/^\?/, "")}` : "";
   return (async () => {
@@ -1119,38 +1240,12 @@ export function getCourses(query?: string | URLSearchParams): Promise<Course[]> 
       apiRequest<ApiEnvelope<any> | any>(`/enrollments/`).catch(() => null),
     ]);
     const list = Array.isArray(payload) ? payload : (payload?.results ?? []);
-    const enrollmentRecords = Array.isArray(enrollmentPayload)
-      ? enrollmentPayload
-      : ((enrollmentPayload as any)?.results ??
-        (enrollmentPayload as any)?.enrollments ??
-        (enrollmentPayload as any)?.data ??
-        []);
-    const learnerIdsByCourse = new Map<string, Set<string>>();
-    for (const enrollment of enrollmentRecords as any[]) {
-      const course = enrollment?.course;
-      const courseId = String(
-        enrollment?.course_id ??
-          (typeof course === "object" ? course?.id : "") ??
-          enrollment?.enrolled_course_id ??
-          "",
-      );
-      if (!courseId) continue;
-      const status = String(enrollment?.status ?? "active").toLowerCase();
-      if (["expired", "cancelled", "dropped"].includes(status)) continue;
-      const user = enrollment?.user;
-      const learnerId = String(
-        enrollment?.user_id ??
-          (typeof user === "object" ? user?.id : "") ??
-          enrollment?.student_id ??
-          "",
-      );
-      if (!learnerId) continue;
-      if (!learnerIdsByCourse.has(courseId)) learnerIdsByCourse.set(courseId, new Set());
-      learnerIdsByCourse.get(courseId)!.add(learnerId);
-    }
-    return (list as any[]).map((item) => {
+    const learnerCountsByCourse = getCourseLearnerCounts(enrollmentPayload);
+    return (list as any[])
+      .filter((item) => String(item?.status ?? "").toLowerCase() !== "withdrawn")
+      .map((item) => {
       const course = normalizeCourse(item);
-      const count = learnerIdsByCourse.get(course.id)?.size;
+      const count = learnerCountsByCourse.get(course.id);
       return count !== undefined ? { ...course, students: count } : course;
     });
   })();
@@ -1186,14 +1281,19 @@ export function getCategories(): Promise<CourseCategory[]> {
       })
       .finally(() => {
         categoriesRequest = null;
-      });
+        });
   }
   return categoriesRequest;
 }
 
 export async function getCourse(courseId: string): Promise<Course> {
-  const payload = await apiRequest<any>(`/courses/${encodeURIComponent(courseId)}/`);
-  return normalizeCourse(payload?.course ?? payload);
+  const [payload, enrollmentPayload] = await Promise.all([
+    apiRequest<any>(`/courses/${encodeURIComponent(courseId)}/`),
+    apiRequest<any>("/enrollments/").catch(() => null),
+  ]);
+  const course = normalizeCourse(payload?.course ?? payload);
+  const learnerCount = getCourseLearnerCounts(enrollmentPayload).get(course.id);
+  return learnerCount === undefined ? course : { ...course, students: learnerCount };
 }
 
 export async function getCourseInstructor(courseId: string): Promise<CourseInstructor> {
@@ -1204,9 +1304,32 @@ export async function getCourseInstructor(courseId: string): Promise<CourseInstr
     throw new Error("The API did not return instructor details for this course.");
   }
   const instructor = payload.instructor;
+  const instructorRecord = instructor as CourseInstructor & Record<string, unknown>;
+  const profile =
+    typeof instructorRecord.profile === "object" && instructorRecord.profile !== null
+      ? (instructorRecord.profile as Record<string, unknown>)
+      : {};
+  const user =
+    typeof instructorRecord.user === "object" && instructorRecord.user !== null
+      ? (instructorRecord.user as Record<string, unknown>)
+      : {};
+  const avatar = resolveTutorAvatar(
+    firstTutorAvatarValue(
+      instructor.avatar,
+      instructor.avatar_url,
+      instructor.profile_picture,
+      instructorRecord.profile_image,
+      profile.avatar,
+      profile.avatar_url,
+      profile.profile_picture,
+      user.avatar,
+      user.avatar_url,
+      user.profile_picture,
+    ),
+  );
   return {
     ...instructor,
-    avatar: instructor.avatar ?? instructor.avatar_url ?? instructor.profile_picture ?? null,
+    avatar,
   };
 }
 
@@ -1263,7 +1386,12 @@ export async function getMyEnrollments(availableCourses?: Course[] | Promise<Cou
     availableCourses ? Promise.resolve(availableCourses) : getCourses(),
   ]);
   const list = Array.isArray(payload) ? payload : (payload?.results ?? []);
-  return (list as any[]).map((item) => {
+  return (list as any[])
+    .filter((item) => {
+      const status = String(item?.status ?? "").trim().toLowerCase();
+      return status !== "withdrawn" && !item?.withdrawn_at;
+    })
+    .map((item) => {
     const rawCourse =
       item?.course ?? item?.course_detail ?? item?.course_data ?? item?.enrolled_course;
     const courseData = rawCourse && typeof rawCourse === "object" ? rawCourse : null;
@@ -1312,7 +1440,7 @@ export async function getMyEnrollments(availableCourses?: Course[] | Promise<Cou
         ? item.completed_task_ids.map(String)
         : [],
     } satisfies StudentEnrollment;
-  });
+    });
 }
 
 function getEnrollmentPayload(): Promise<ApiEnvelope<any> | any> {
@@ -1860,10 +1988,15 @@ export async function getCourseModules(courseId: string) {
   return Promise.all(
     modules.map(async (module: any, index: number) => {
       const moduleId = String(module?.id ?? "");
-      const lessonPayload = moduleId
-        ? await apiRequest<any>(`/modules/${encodeURIComponent(moduleId)}/lessons/`)
-        : { results: [] };
-      const lessons = readApiItems(lessonPayload, "lessons").map(
+      const lessonRecords = Array.isArray(module?.lessons)
+        ? module.lessons
+        : moduleId
+          ? readApiItems(
+              await apiRequest<any>(`/modules/${encodeURIComponent(moduleId)}/lessons/`),
+              "lessons",
+            )
+          : [];
+      const lessons = lessonRecords.map(
         (lesson: any, lessonIndex: number) => {
           const type = String(lesson?.type ?? "Video").toLowerCase();
           const contentUrl = String(lesson?.content_url ?? "");
@@ -2032,6 +2165,13 @@ export async function enrollInCourse(courseSlug: string) {
     method: "POST",
     body: JSON.stringify({ course_id: courseSlug }),
   });
+}
+
+export async function withdrawFromCourse(enrollmentId: string) {
+  return apiRequest<{ enrollment: unknown }>(
+    `/enrollments/${encodeURIComponent(enrollmentId)}/withdraw/`,
+    { method: "POST" },
+  );
 }
 
 // ===================== CERTIFICATE DOWNLOAD =====================

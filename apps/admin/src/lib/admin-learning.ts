@@ -113,7 +113,13 @@ function mapLearningCourse(
     instructor: instructorName || "Course instructor",
     duration: readText(value.duration ?? value.duration_text),
     students: readOptionalNumber(value.total_students ?? value.students),
-    lessons: readOptionalNumber(value.total_lessons ?? value.lessons_count),
+    lessons: readOptionalNumber(
+      value.total_lessons ??
+        value.lesson_count ??
+        value.lessons_count ??
+        value.number_of_lessons ??
+        (Array.isArray(value.lessons) ? value.lessons.length : value.lessons),
+    ),
     price,
     category: readText(
       category.name ?? value.category_name ?? categoryNames.get(readText(value.category_id)),
@@ -169,7 +175,7 @@ export async function getAdminLearningHomeData() {
     const courseId = readText(record.course_id ?? course.id);
     if (!courseId) continue;
     const status = readText(record.status, "active").toLowerCase();
-    if (["expired", "cancelled", "dropped"].includes(status)) continue;
+    if (["expired", "cancelled", "dropped", "withdrawn"].includes(status)) continue;
     const user = asRecord(record.user);
     const learnerId = readText(record.user_id ?? record.student_id ?? user.id);
     if (!learnerId) continue;
@@ -185,6 +191,7 @@ export async function getAdminLearningHomeData() {
       const user = asRecord(record.user);
       return readText(record.user_id ?? user.id) === userId;
     })
+    .filter((record) => readText(record.status).toLowerCase() !== "withdrawn")
     .map(mapEnrollment)
     .filter((enrollment) => enrollment.courseId);
 
@@ -214,6 +221,12 @@ export async function enrollAdminInCourse(courseId: string) {
   if (!Object.keys(asRecord(response.enrollment)).length) {
     throw new Error("The API did not confirm the enrollment.");
   }
+}
+
+export async function withdrawAdminFromCourse(enrollmentId: string) {
+  await apiRequest<unknown>(`/enrollments/${encodeURIComponent(enrollmentId)}/withdraw/`, {
+    method: "POST",
+  });
 }
 
 function readApiItems(payload: unknown, key: string): ApiRecord[] {
@@ -408,10 +421,14 @@ async function getCourseModules(courseId: string, completedLessonIds: Set<string
     modules.map(async (module, moduleIndex) => {
       const moduleId = readText(module.id);
       if (!moduleId) throw new Error(`Course section ${moduleIndex + 1} has no identifier.`);
-      const lessonPayload = await apiRequest<unknown>(
-        `/modules/${encodeURIComponent(moduleId)}/lessons/`,
-      );
-      const lessons = readApiItems(lessonPayload, "lessons");
+      const lessons = Array.isArray(module.lessons)
+        ? module.lessons
+        : readApiItems(
+            await apiRequest<unknown>(
+              `/modules/${encodeURIComponent(moduleId)}/lessons/`,
+            ),
+            "lessons",
+          );
       return {
         ...module,
         id: moduleId,

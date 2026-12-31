@@ -16,12 +16,13 @@ export function CourseCard({ course, href }: { course: Course; href?: string }) 
     <EmeraldCourseCard
       title={course.title}
       author={course.instructor}
+      description={course.summary || course.description}
       category={course.category || course.level}
       track={course.level || ""}
       thumbnail={course.thumbnail}
       bannerVariant={bannerVariant}
       level={course.level}
-      lessonsCount={course.modules}
+      lessonsCount={course.lessons}
       durationDays={Number.isFinite(parsedDays) ? parsedDays : 30}
       learnersCount={course.students}
       price={course.price === "Free" ? "$0" : course.price}

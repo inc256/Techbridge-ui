@@ -13,7 +13,7 @@ import {
   CheckCircle,
   Heart,
 } from "lucide-react";
-import { getLocalWishlistCourses, getMyEnrollments } from "@/lib/api";
+import { getLocalWishlistCourses, getMyEnrollments, withdrawFromCourse } from "@/lib/api";
 import type { Course } from "@/lib/api";
 import { EmeraldCourseCard } from "../../../emerald-ui";
 import { resolveCourseThumbnail } from "@/components/course-thumb";
@@ -24,7 +24,7 @@ export const Route = createFileRoute("/student/my-learning")({
 });
 
 interface Enrollment {
-  id?: string | number;
+  id: string;
   course: Course | null;
   status: string;
   progress?: number;
@@ -43,6 +43,8 @@ function MyLearning() {
   const [tab, setTab] = useState<string>("in-progress");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [withdrawingEnrollmentId, setWithdrawingEnrollmentId] = useState<string | null>(null);
 
   useEffect(() => {
     const loadData = async () => {
@@ -71,6 +73,29 @@ function MyLearning() {
     loadData();
   }, []);
 
+  async function withdraw(enrollment: Enrollment) {
+    if (
+      !enrollment.id ||
+      !window.confirm(
+        `Withdraw from ${enrollment.course?.title ?? "this course"}? You will lose learner access. This does not automatically refund any payment.`,
+      )
+    ) {
+      return;
+    }
+    setWithdrawingEnrollmentId(enrollment.id);
+    setError(null);
+    setNotice(null);
+    try {
+      await withdrawFromCourse(enrollment.id);
+      setEnrollments(await getMyEnrollments());
+      setNotice(`You withdrew from ${enrollment.course?.title ?? "the course"}.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not withdraw from this course.");
+    } finally {
+      setWithdrawingEnrollmentId(null);
+    }
+  }
+
   // Show progress only when the API supplies it.
   const courses = enrollments
     .filter((e) => e.course)
@@ -80,6 +105,7 @@ function MyLearning() {
         e.status?.toLowerCase() === "completed" ? 100 : (e.progress ?? course.progress);
       return {
         ...course,
+        enrollmentId: e.id,
         progress,
         enrollmentStatus: e.status,
         enrolledAt: e.enrolledAt,
@@ -142,6 +168,22 @@ function MyLearning() {
 
   return (
     <div className="space-y-4 sm:space-y-6 lg:space-y-8 p-3 sm:p-4 md:p-6 lg:p-8 max-w-7xl mx-auto">
+      {notice && (
+        <p
+          role="status"
+          className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"
+        >
+          {notice}
+        </p>
+      )}
+      {error && (
+        <p
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
+          {error}
+        </p>
+      )}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
         <div>
@@ -224,7 +266,15 @@ function MyLearning() {
       ) : (
         <div className="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 md:gap-6">
           {displayItems.map((course) => (
-            <CourseCard key={course.id} course={course} tab={tab} />
+            <CourseCard
+              key={course.enrollmentId ?? course.id}
+              course={course}
+              tab={tab}
+              onWithdraw={withdraw}
+              withdrawing={Boolean(
+                course.enrollmentId && withdrawingEnrollmentId === course.enrollmentId,
+              )}
+            />
           ))}
         </div>
       )}
@@ -236,21 +286,26 @@ function MyLearning() {
 function CourseCard({
   course,
   tab,
+  onWithdraw,
+  withdrawing,
 }: {
-  course: Course & { enrollmentStatus?: string };
+  course: Course & { enrollmentStatus?: string; enrollmentId?: string };
   tab: string;
+  onWithdraw: (enrollment: Enrollment) => void;
+  withdrawing: boolean;
 }) {
   const navigate = useNavigate();
   const progress = course.progress;
   const isCompleted = course.enrollmentStatus?.toLowerCase() === "completed" || progress === 100;
   const isInProgress = progress != null && progress > 0 && progress < 100;
-  const status = tab === "wishlist"
-    ? "Saved"
-    : isCompleted
-      ? "Completed"
-      : isInProgress
-        ? "In Progress"
-        : "Enrolled";
+  const status =
+    tab === "wishlist"
+      ? "Saved"
+      : isCompleted
+        ? "Completed"
+        : isInProgress
+          ? "In Progress"
+          : "Enrolled";
   const parsedDays = Number.parseInt(course.duration, 10);
   const bannerVariant = /excel|spreadsheet|analytics/i.test(`${course.category} ${course.title}`)
     ? "excel"
@@ -262,12 +317,13 @@ function CourseCard({
     <EmeraldCourseCard
       title={course.title}
       author={course.instructor || "Instructor"}
+      description={course.summary || course.description}
       category={course.category || "Course"}
       track={course.level || ""}
       thumbnail={resolveCourseThumbnail(course.thumbnail)}
       bannerVariant={bannerVariant}
       level={course.level || ""}
-      lessonsCount={course.modules}
+      lessonsCount={course.lessons}
       durationDays={Number.isFinite(parsedDays) ? parsedDays : 30}
       learnersCount={course.students}
       price={course.price || "Free"}
@@ -276,6 +332,35 @@ function CourseCard({
       progress={tab === "wishlist" ? undefined : progress}
       continueLabel={tab === "wishlist" ? "View saved course" : isCompleted ? "Review" : "Continue"}
       onView={() => navigate({ to: "/student/course/$slug", params: { slug: course.slug } })}
+      footerAction={
+        tab !== "wishlist" && course.enrollmentId ? (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="emerald-course-view"
+              onClick={() =>
+                navigate({ to: "/student/course/$slug", params: { slug: course.slug } })
+              }
+            >
+              {isCompleted ? "Review" : "Continue"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm text-destructive"
+              disabled={withdrawing}
+              onClick={() =>
+                onWithdraw({
+                  id: course.enrollmentId ?? "",
+                  course,
+                  status: course.enrollmentStatus ?? "Active",
+                })
+              }
+            >
+              {withdrawing ? "Withdrawing…" : "Withdraw"}
+            </button>
+          </div>
+        ) : undefined
+      }
     />
   );
 }

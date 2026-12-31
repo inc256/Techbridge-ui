@@ -776,6 +776,17 @@ html[data-theme="light"] .student-top-app-bar .student-mobile-menu-button:hover 
   padding: 40px 50px;
 }
 
+.student-course-stats-error {
+  grid-column: 1 / -1;
+  color: var(--destructive);
+  font-size: 0.875rem;
+}
+
+.student-course-stats-error button {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .student-welcome {
   margin-bottom: 30px;
 }
@@ -1684,6 +1695,22 @@ html[data-theme="light"] .student-top-app-bar .student-mobile-menu-button:hover 
     min-width: 145px;
     padding-right: 12px;
     padding-left: 12px;
+  }
+}
+
+@media (min-width: 701px) and (max-width: 1023px) {
+  .student-dashboard .student-course-list {
+    align-items: stretch;
+  }
+
+  .student-dashboard .student-recommended-course-grid:has(> .emerald-course-card) {
+    grid-template-columns: minmax(0, 1fr);
+    justify-content: stretch;
+  }
+
+  .student-dashboard .student-course-list > .emerald-course-card,
+  .student-dashboard .student-recommended-course-grid > .emerald-course-card {
+    max-width: none;
   }
 }
 

@@ -1,7 +1,26 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { BookOpen, Download, FileText, Pencil, Plus, RefreshCw, Search } from "lucide-react";
+import {
+  BookOpen,
+  CheckCircle2,
+  ClipboardCheck,
+  Download,
+  FileText,
+  Layers3,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Users,
+} from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   createModuleAssignment,
   getAssignmentSubmissionDownloadUrl,
@@ -33,20 +52,28 @@ type ManagedAssignment = {
   courseId: string;
   courseTitle: string;
   moduleTitle: string;
+  lessonTitle: string;
   moduleId: string;
+  lessonId: string;
   totalScore: number | null;
   passMark: number;
   submissions: Submission[];
 };
 
-type TutorModule = { id: string; title: string };
-type ModuleRecord = { id?: string; title?: string };
+type TutorLesson = { id: string; title: string };
+type TutorModule = { id: string; title: string; lessons: TutorLesson[] };
+type ModuleRecord = {
+  id?: string;
+  title?: string;
+  lessons?: Array<{ id?: string; title?: string }>;
+};
 type AssignmentRecord = {
   id?: string;
   title?: string;
   questions?: string;
   total_score?: number | null;
   pass_mark?: number | null;
+  lesson_id?: string | null;
 };
 
 function AssignmentsSkeleton() {
@@ -100,6 +127,7 @@ function TutorAssignments() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [courseId, setCourseId] = useState("");
   const [moduleId, setModuleId] = useState("");
+  const [lessonId, setLessonId] = useState("");
   const [title, setTitle] = useState("");
   const [instructions, setInstructions] = useState("");
   const [totalScore, setTotalScore] = useState("");
@@ -122,6 +150,12 @@ function TutorAssignments() {
           modules: (await getCourseModules(course.id)).map((module: ModuleRecord) => ({
             id: String(module.id),
             title: String(module.title ?? "Module"),
+            lessons: (module.lessons ?? [])
+              .map((lesson, index) => ({
+                id: String(lesson.id ?? ""),
+                title: String(lesson.title ?? `Lesson ${index + 1}`),
+              }))
+              .filter((lesson) => lesson.id),
           })),
         })),
       );
@@ -143,6 +177,9 @@ function TutorAssignments() {
           moduleAssignments.map(async (assignment: AssignmentRecord) => {
             const id = String(assignment.id ?? "");
             const submissions = (await getAssignmentSubmissions(id)) as Submission[];
+            const assignedLessonId = String(
+              assignment.lesson_id ?? module.lessons[module.lessons.length - 1]?.id ?? "",
+            );
             return {
               id,
               title: String(assignment.title ?? "Assignment"),
@@ -151,6 +188,9 @@ function TutorAssignments() {
               courseTitle: course.title,
               moduleTitle: module.title,
               moduleId: module.id,
+              lessonTitle:
+                module.lessons.find((lesson) => lesson.id === assignedLessonId)?.title ?? "",
+              lessonId: assignedLessonId,
               totalScore:
                 assignment.total_score == null ? null : Number(assignment.total_score),
               passMark:
@@ -177,7 +217,7 @@ function TutorAssignments() {
   }, [loadAssignments]);
 
   const selectedModules = modulesByCourse[courseId] ?? [];
-  const editingAssignment = assignments.find((assignment) => assignment.id === editingId);
+  const selectedLessons = selectedModules.find((module) => module.id === moduleId)?.lessons ?? [];
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     if (!normalized) return assignments;
@@ -186,10 +226,48 @@ function TutorAssignments() {
         assignment.title,
         assignment.courseTitle,
         assignment.moduleTitle,
+        assignment.lessonTitle,
         assignment.instructions,
       ].some((value) => value.toLowerCase().includes(normalized)),
     );
   }, [assignments, query]);
+  const groupedAssignments = useMemo(
+    () =>
+      courses.flatMap((course) => {
+        const modules = (modulesByCourse[course.id] ?? [])
+          .map((module) => {
+            const moduleAssignments = filtered.filter(
+              (assignment) => assignment.moduleId === module.id,
+            );
+            const lessons = module.lessons.flatMap((lesson) => {
+              const lessonAssignments = moduleAssignments.filter(
+                (assignment) => assignment.lessonId === lesson.id,
+              );
+              return lessonAssignments.length
+                ? [{ lesson, assignments: lessonAssignments }]
+                : [];
+            });
+            const assignedLessonIds = new Set(module.lessons.map((lesson) => lesson.id));
+            const afterLessons = moduleAssignments.filter(
+              (assignment) => !assignment.lessonId || !assignedLessonIds.has(assignment.lessonId),
+            );
+            return { ...module, lessons, afterLessons };
+          })
+          .filter((module) => module.lessons.length > 0 || module.afterLessons.length > 0);
+        return modules.length ? [{ ...course, modules }] : [];
+      }),
+    [courses, filtered, modulesByCourse],
+  );
+  const orderedAssignments = useMemo(
+    () =>
+      groupedAssignments.flatMap((course) =>
+        course.modules.flatMap((module) => [
+          ...module.lessons.flatMap(({ assignments: lessonAssignments }) => lessonAssignments),
+          ...module.afterLessons,
+        ]),
+      ),
+    [groupedAssignments],
+  );
   const submissionCount = assignments.reduce(
     (count, assignment) => count + assignment.submissions.length,
     0,
@@ -202,6 +280,7 @@ function TutorAssignments() {
 
   function openCreateForm() {
     setEditingId(null);
+    setLessonId(selectedLessons[selectedLessons.length - 1]?.id ?? "");
     setTitle("");
     setInstructions("");
     setTotalScore("");
@@ -213,6 +292,7 @@ function TutorAssignments() {
     setEditingId(assignment.id);
     setCourseId(assignment.courseId);
     setModuleId(assignment.moduleId);
+    setLessonId(assignment.lessonId);
     setTitle(assignment.title);
     setInstructions(assignment.instructions);
     setTotalScore(assignment.totalScore == null ? "" : String(assignment.totalScore));
@@ -225,6 +305,10 @@ function TutorAssignments() {
     event.preventDefault();
     if (!editingId && (!courseId || !moduleId)) {
       setError("Choose a course and module before creating an assignment.");
+      return;
+    }
+    if (editingId && (!courseId || !moduleId)) {
+      setError("Choose a course and module before saving the assignment.");
       return;
     }
     if (
@@ -252,9 +336,10 @@ function TutorAssignments() {
         questions: instructions.trim(),
         total_score: totalScore ? Number(totalScore) : null,
         pass_mark: Number(passMark),
+        lesson_id: lessonId || null,
       };
       if (editingId) {
-        await updateAssignment(editingId, data);
+        await updateAssignment(editingId, { ...data, module_id: moduleId });
       } else {
         await createModuleAssignment(moduleId, data);
       }
@@ -343,91 +428,133 @@ function TutorAssignments() {
   if (loading) return <AssignmentsSkeleton />;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+    <div className="mx-auto w-full max-w-[1200px] space-y-6 px-1 pb-24 sm:px-2 lg:pb-8">
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900 sm:text-3xl">Assignments</h2>
-          <p className="mt-1 text-sm text-gray-500">
-            Add assignments to any course module and review learner uploads.
+          <p className="text-sm font-semibold text-primary">Teaching workspace</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#1a4d2e] dark:text-[#a7d8ae]">
+            Assignments
+          </h1>
+          <p className="mt-2 text-sm text-[#6b7280] dark:text-[#a6b8aa]">
+            Organize coursework by course and lesson, then review and grade learner submissions.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => void loadAssignments()}
-            className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            className="inline-flex items-center gap-2 rounded-full border border-[#e5e7eb] bg-white px-4 py-2.5 text-sm font-semibold text-[#374151] shadow-sm transition hover:border-primary/40 hover:bg-primary/[0.03] dark:border-[#293b30] dark:bg-[#111b16] dark:text-[#d1d5db]"
           >
             <RefreshCw className="h-4 w-4" /> Refresh
           </button>
           <button
             type="button"
             onClick={openCreateForm}
-            className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+            className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-md transition hover:bg-primary-dark"
           >
             <Plus className="h-4 w-4" /> Create assignment
           </button>
         </div>
       </header>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-gray-200 bg-white p-4">
-          <p className="text-2xl font-bold text-gray-900">{assignments.length}</p>
-          <p className="text-sm text-gray-500">Assignments</p>
-        </div>
-        <div className="rounded-xl border border-gray-200 bg-white p-4">
-          <p className="text-2xl font-bold text-blue-600">{submissionCount}</p>
-          <p className="text-sm text-gray-500">Learner uploads</p>
-        </div>
-        <div className="rounded-xl border border-gray-200 bg-white p-4">
-          <p className="text-2xl font-bold text-amber-600">{pendingCount}</p>
-          <p className="text-sm text-gray-500">Awaiting marks</p>
-        </div>
-      </div>
-
-      {showCreateForm && (
-        <form onSubmit={(event) => void handleSave(event)} className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
-          <h3 className="text-lg font-semibold text-gray-900">
-            {editingId ? "Edit assignment" : "New assignment"}
-          </h3>
-          {editingId ? (
-            <p className="text-sm text-gray-500">
-              {editingAssignment?.courseTitle} · {editingAssignment?.moduleTitle}
-            </p>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="text-sm font-medium text-gray-700">
-                Course
-                <select
-                  value={courseId}
-                  onChange={(event) => {
-                    const nextCourseId = event.currentTarget.value;
-                    setCourseId(nextCourseId);
-                    setModuleId(modulesByCourse[nextCourseId]?.[0]?.id ?? "");
-                  }}
-                  required
-                  className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2"
-                >
-                  {courses.map((course) => (
-                    <option key={course.id} value={course.id}>{course.title}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="text-sm font-medium text-gray-700">
-                Course module
-                <select
-                  value={moduleId}
-                  onChange={(event) => setModuleId(event.currentTarget.value)}
-                  required
-                  disabled={!selectedModules.length}
-                  className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 disabled:bg-gray-100"
-                >
-                  {selectedModules.map((module) => (
-                    <option key={module.id} value={module.id}>{module.title}</option>
-                  ))}
-                </select>
-              </label>
+      <section aria-label="Assignment overview" className="grid gap-3 sm:grid-cols-3">
+        {[
+          { label: "Assignments", value: assignments.length, icon: ClipboardCheck, tone: "text-primary" },
+          { label: "Learner submissions", value: submissionCount, icon: Users, tone: "text-blue-600 dark:text-blue-400" },
+          { label: "Awaiting marks", value: pendingCount, icon: CheckCircle2, tone: "text-amber-600 dark:text-amber-400" },
+        ].map(({ label, value, icon: Icon, tone }) => (
+          <article
+            key={label}
+            className="rounded-2xl border border-[#e5e7eb] bg-white p-5 shadow-sm dark:border-[#293b30] dark:bg-[#111b16]"
+          >
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-sm font-medium text-[#6b7280] dark:text-[#a6b8aa]">{label}</p>
+                <p className="mt-2 text-3xl font-semibold tracking-tight text-[#111827] dark:text-white">
+                  {value}
+                </p>
+              </div>
+              <span className={`rounded-xl bg-primary/10 p-3 ${tone}`}>
+                <Icon className="h-5 w-5" aria-hidden="true" />
+              </span>
             </div>
-          )}
+          </article>
+        ))}
+      </section>
+
+      <Dialog
+        open={showCreateForm}
+        onOpenChange={(open) => {
+          setShowCreateForm(open);
+          if (!open) setEditingId(null);
+        }}
+      >
+        <DialogContent className="max-h-[92vh] max-w-3xl overflow-y-auto rounded-2xl border border-[#e5e7eb] bg-white p-0 shadow-2xl dark:border-[#293b30] dark:bg-[#111b16]">
+          <div className="border-b border-[#e5e7eb] bg-primary/[0.04] px-5 py-5 sm:px-7 dark:border-[#293b30] dark:bg-primary/[0.06]">
+            <DialogHeader>
+              <DialogTitle className="text-xl font-semibold text-[#1a4d2e] dark:text-[#a7d8ae]">
+                {editingId ? "Edit assignment" : "Create assignment"}
+              </DialogTitle>
+              <DialogDescription className="mt-1 text-sm text-[#6b7280] dark:text-[#a6b8aa]">
+                Choose where it belongs, set the grading details, and give learners clear instructions.
+              </DialogDescription>
+            </DialogHeader>
+          </div>
+        <form onSubmit={(event) => void handleSave(event)} className="space-y-5 px-5 py-5 sm:px-7">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <label className="text-sm font-medium text-gray-700">
+              Course
+              <select
+                value={courseId}
+                onChange={(event) => {
+                  const nextCourseId = event.currentTarget.value;
+                  const nextModule = modulesByCourse[nextCourseId]?.[0];
+                  setCourseId(nextCourseId);
+                  setModuleId(nextModule?.id ?? "");
+                  setLessonId(nextModule?.lessons.at(-1)?.id ?? "");
+                }}
+                required
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#d1d5db] bg-white px-3 text-sm text-[#111827] outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 disabled:opacity-50 dark:border-[#293b30] dark:bg-[#0d1711] dark:text-white"
+              >
+                {courses.map((course) => (
+                  <option key={course.id} value={course.id}>{course.title}</option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm font-medium text-gray-700">
+              Course module
+              <select
+                value={moduleId}
+                onChange={(event) => {
+                  const nextModuleId = event.currentTarget.value;
+                  const nextModule = selectedModules.find((module) => module.id === nextModuleId);
+                  setModuleId(nextModuleId);
+                  setLessonId(nextModule?.lessons.at(-1)?.id ?? "");
+                }}
+                required
+                disabled={!selectedModules.length}
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#d1d5db] bg-white px-3 text-sm text-[#111827] outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 disabled:opacity-50 dark:border-[#293b30] dark:bg-[#0d1711] dark:text-white"
+              >
+                {selectedModules.map((module) => (
+                  <option key={module.id} value={module.id}>{module.title}</option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm font-medium text-gray-700">
+              Lesson
+              <select
+                value={lessonId}
+                onChange={(event) => setLessonId(event.currentTarget.value)}
+                disabled={!selectedLessons.length}
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#d1d5db] bg-white px-3 text-sm text-[#111827] outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 disabled:opacity-50 dark:border-[#293b30] dark:bg-[#0d1711] dark:text-white"
+              >
+                <option value="">After the last lesson</option>
+                {selectedLessons.map((lesson) => (
+                  <option key={lesson.id} value={lesson.id}>{lesson.title}</option>
+                ))}
+              </select>
+            </label>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="text-sm font-medium text-gray-700">
               Maximum marks
@@ -438,7 +565,7 @@ function TutorAssignments() {
                 value={totalScore}
                 onChange={(event) => setTotalScore(event.currentTarget.value)}
                 required={!editingId}
-                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#d1d5db] bg-white px-3 text-sm text-[#111827] outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-[#293b30] dark:bg-[#0d1711] dark:text-white"
               />
             </label>
             <label className="text-sm font-medium text-gray-700">
@@ -451,9 +578,9 @@ function TutorAssignments() {
                 value={passMark}
                 onChange={(event) => setPassMark(event.currentTarget.value)}
                 required
-                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#d1d5db] bg-white px-3 text-sm text-[#111827] outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-[#293b30] dark:bg-[#0d1711] dark:text-white"
               />
-              <span className="mt-1 block text-xs text-gray-500">
+              <span className="mt-1 block text-xs text-[#6b7280] dark:text-[#a6b8aa]">
                 Learners need at least {passMark || 50}% to pass.
               </span>
             </label>
@@ -465,7 +592,7 @@ function TutorAssignments() {
               onChange={(event) => setTitle(event.currentTarget.value)}
               required
               maxLength={200}
-              className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+              className="mt-1.5 h-11 w-full rounded-xl border border-[#d1d5db] bg-white px-3 text-sm text-[#111827] outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-[#293b30] dark:bg-[#0d1711] dark:text-white"
             />
           </label>
           <label className="block text-sm font-medium text-gray-700">
@@ -475,41 +602,47 @@ function TutorAssignments() {
               onChange={(event) => setInstructions(event.currentTarget.value)}
               required
               rows={4}
-              className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+              className="mt-1.5 w-full rounded-xl border border-[#d1d5db] bg-white px-3 py-2.5 text-sm text-[#111827] outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-[#293b30] dark:bg-[#0d1711] dark:text-white"
             />
           </label>
-          <div className="flex justify-end gap-2">
+          {error && (
+            <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/30 dark:text-red-300">
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end gap-2 border-t border-[#e5e7eb] pt-4 dark:border-[#293b30]">
             <button
               type="button"
               onClick={() => {
                 setShowCreateForm(false);
                 setEditingId(null);
               }}
-              className="rounded-lg border px-4 py-2 text-sm"
+              className="rounded-full border border-[#d1d5db] px-4 py-2.5 text-sm font-semibold text-[#374151] transition hover:bg-[#f9fafb] dark:border-[#293b30] dark:text-[#d1d5db] dark:hover:bg-[#17251d]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving || (!editingId && (!courses.length || !selectedModules.length))}
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60"
+              className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-primary/90 disabled:opacity-60"
             >
               {saving ? "Saving..." : editingId ? "Save changes" : "Create assignment"}
             </button>
           </div>
         </form>
-      )}
+        </DialogContent>
+      </Dialog>
 
-      <div className="relative rounded-xl border border-gray-200 bg-white p-3">
+      <div className="relative rounded-2xl border border-[#e5e7eb] bg-white p-3 shadow-sm dark:border-[#293b30] dark:bg-[#111b16]">
         <Search className="absolute left-6 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search assignments or courses..."
-          className="w-full rounded-lg bg-gray-50 py-2.5 pl-10 pr-4 text-sm outline-none focus:ring-2 focus:ring-blue-200"
+          placeholder="Search assignments, courses, lessons..."
+          className="h-11 w-full rounded-xl border border-[#e5e7eb] bg-[#f9fafb] pl-10 pr-4 text-sm text-[#111827] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-[#293b30] dark:bg-[#0d1711] dark:text-white"
         />
       </div>
-      {error && (
+      {error && !showCreateForm && (
         <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           {error}
         </div>
@@ -522,51 +655,71 @@ function TutorAssignments() {
         </div>
       ) : (
         <div className="space-y-4">
-          {filtered.map((assignment) => {
+          {orderedAssignments.map((assignment, index) => {
             const expanded = expandedId === assignment.id;
+            const previous = orderedAssignments[index - 1];
             return (
-              <article key={assignment.id} className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+              <div key={assignment.id}>
+              {(!previous || previous.courseId !== assignment.courseId) && (
+                <h3 className="mb-3 mt-5 flex items-center gap-2 text-base font-semibold text-[#1a4d2e] first:mt-0 dark:text-[#a7d8ae]">
+                  <BookOpen className="h-4 w-4 text-primary" aria-hidden="true" />
+                  {assignment.courseTitle}
+                </h3>
+              )}
+              {(!previous || previous.moduleId !== assignment.moduleId) && (
+                <h4 className="mb-2 ml-1 flex items-center gap-2 text-sm font-semibold text-[#4b5563] dark:text-[#c7d4ca]">
+                  <Layers3 className="h-4 w-4 text-primary" aria-hidden="true" />
+                  {assignment.moduleTitle}
+                </h4>
+              )}
+              {(!previous || previous.lessonId !== assignment.lessonId) && assignment.lessonTitle && (
+                <p className="mb-2 ml-7 text-xs font-semibold uppercase tracking-wide text-[#6b7280] dark:text-[#a6b8aa]">
+                  {assignment.lessonTitle}
+                </p>
+              )}
+              <article className="mb-3 overflow-hidden rounded-2xl border border-[#e5e7eb] bg-white shadow-sm transition hover:border-primary/30 dark:border-[#293b30] dark:bg-[#111b16]">
                 <div className="flex flex-wrap items-start justify-between gap-4 p-5">
                   <div className="min-w-0">
-                    <h3 className="font-semibold text-gray-900">{assignment.title}</h3>
-                    <p className="mt-1 flex items-center gap-1 text-sm text-gray-500">
-                      <BookOpen className="h-3.5 w-3.5" />
-                      {assignment.courseTitle} · {assignment.moduleTitle}
+                    <h3 className="font-semibold text-[#111827] dark:text-white">{assignment.title}</h3>
+                    <p className="mt-1 flex items-center gap-1 text-sm text-[#6b7280] dark:text-[#a6b8aa]">
+                      <BookOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                      {assignment.moduleTitle}
+                      {assignment.lessonTitle && ` · ${assignment.lessonTitle}`}
                     </p>
-                    <p className="mt-3 whitespace-pre-wrap text-sm text-gray-600">{assignment.instructions}</p>
-                    <p className="mt-2 text-xs text-gray-500">
+                    <p className="mt-3 line-clamp-2 whitespace-pre-wrap text-sm text-[#4b5563] dark:text-[#c7d4ca]">{assignment.instructions}</p>
+                    <p className="mt-2 text-xs text-[#6b7280] dark:text-[#a6b8aa]">
                       {assignment.totalScore == null ? "Marks not capped" : `${assignment.totalScore} marks`} · {assignment.passMark}% pass mark · {assignment.submissions.length} submissions
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => editAssignment(assignment)}
-                    className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                    className="inline-flex items-center gap-2 rounded-lg border border-[#e5e7eb] px-3 py-2 text-sm font-medium text-[#374151] transition hover:bg-[#f9fafb] dark:border-[#293b30] dark:text-[#d1d5db] dark:hover:bg-[#17251d]"
                   >
                     <Pencil className="h-4 w-4" /> Edit
                   </button>
                   <button
                     type="button"
                     onClick={() => setExpandedId(expanded ? null : assignment.id)}
-                    className="rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                    className="rounded-lg bg-primary/10 px-3 py-2 text-sm font-semibold text-primary transition hover:bg-primary/15"
                   >
                     {expanded ? "Hide submissions" : "Review submissions"}
                   </button>
                 </div>
                 {expanded && (
-                  <div className="space-y-3 border-t border-gray-100 bg-gray-50 p-4">
+                  <div className="space-y-3 border-t border-[#e5e7eb] bg-[#f9fafb] p-4 dark:border-[#293b30] dark:bg-[#0d1711]">
                     {assignment.submissions.length === 0 ? (
-                      <p className="py-4 text-center text-sm text-gray-500">No learner submissions yet.</p>
+                      <p className="py-4 text-center text-sm text-[#6b7280] dark:text-[#a6b8aa]">No learner submissions yet.</p>
                     ) : assignment.submissions.map((submission) => (
-                      <div key={submission.id} className="grid gap-3 rounded-lg border border-gray-200 bg-white p-4 sm:grid-cols-[1fr_auto]">
+                      <div key={submission.id} className="grid gap-3 rounded-xl border border-[#e5e7eb] bg-white p-4 dark:border-[#293b30] dark:bg-[#111b16] sm:grid-cols-[1fr_auto]">
                         <div>
-                          <p className="font-medium text-gray-900">{submission.user_name ?? "Learner"}</p>
-                          <p className="mt-1 text-xs text-gray-500">
+                          <p className="font-medium text-[#111827] dark:text-white">{submission.user_name ?? "Learner"}</p>
+                          <p className="mt-1 text-xs text-[#6b7280] dark:text-[#a6b8aa]">
                             Submitted {submission.created_at ? new Date(submission.created_at).toLocaleString() : ""}
                             {submission.score == null ? " · Awaiting marks" : ` · Marked ${submission.score}${assignment.totalScore == null ? "" : ` / ${assignment.totalScore}`}`}
                           </p>
                           <div className="mt-3 flex flex-wrap items-end gap-2">
-                            <label className="text-xs font-medium text-gray-600">
+                            <label className="text-xs font-medium text-[#4b5563] dark:text-[#c7d4ca]">
                               Score
                               <input
                                 type="number"
@@ -578,17 +731,17 @@ function TutorAssignments() {
                                   const value = event.currentTarget.value;
                                   setScores((current) => ({ ...current, [submission.id]: value }));
                                 }}
-                                className="mt-1 block w-28 rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+                                className="mt-1 block w-28 rounded-lg border border-[#d1d5db] bg-white px-3 py-2 text-sm text-[#111827] outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-[#293b30] dark:bg-[#0d1711] dark:text-white"
                               />
                             </label>
-                            <span className="pb-2 text-xs text-gray-500">
+                            <span className="pb-2 text-xs text-[#6b7280] dark:text-[#a6b8aa]">
                               Admin-configured XP: {submission.xp_value ?? 0}
                             </span>
                             <button
                               type="button"
                               disabled={gradingId === submission.id}
                               onClick={() => void gradeSubmission(assignment, submission)}
-                              className="rounded-md bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-60"
+                              className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60"
                             >
                               {gradingId === submission.id ? "Saving..." : "Save marks"}
                             </button>
@@ -598,7 +751,7 @@ function TutorAssignments() {
                           type="button"
                           disabled={openingId === submission.id}
                           onClick={() => void openSubmission(submission.id)}
-                          className="inline-flex h-fit items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+                          className="inline-flex h-fit items-center gap-2 rounded-lg border border-[#e5e7eb] px-3 py-2 text-sm font-medium text-[#374151] transition hover:bg-[#f9fafb] disabled:opacity-60 dark:border-[#293b30] dark:text-[#d1d5db] dark:hover:bg-[#17251d]"
                         >
                           <Download className="h-4 w-4" />
                           {openingId === submission.id ? "Opening..." : "Open file"}
@@ -608,6 +761,7 @@ function TutorAssignments() {
                   </div>
                 )}
               </article>
+              </div>
             );
           })}
         </div>

@@ -10,6 +10,7 @@ import {
   enrollAdminInCourse,
   getAdminLearningHomeData,
   getAdminLearningProgressByCourse,
+  withdrawAdminFromCourse,
   type AdminLearnerEnrollment,
   type AdminLearningCourse,
 } from "@/lib/admin-learning";
@@ -118,6 +119,25 @@ function AdminLearning() {
     }
   }
 
+  async function withdraw(enrollment: AdminLearnerEnrollment) {
+    setError(null);
+    setNotice(null);
+    try {
+      await withdrawAdminFromCourse(enrollment.id);
+      const [data, progress] = await Promise.all([
+        getAdminLearningHomeData(),
+        getAdminLearningProgressByCourse(),
+      ]);
+      setCourses(data.courses);
+      setEnrollments(data.enrollments);
+      setUserId(data.userId);
+      setProgressByCourse(progress);
+      setNotice(`You withdrew from ${enrollment.courseTitle}.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not withdraw from this course.");
+    }
+  }
+
   if (loading) return <TutorLearningSkeleton variant="catalog" />;
 
   return (
@@ -129,6 +149,7 @@ function AdminLearning() {
       notice={notice}
       enrollingCourseId={enrollingCourseId}
       onEnroll={(course) => void enroll(course)}
+      onWithdraw={withdraw}
       renderDetailsLink={(course, label) => (
         <Link
           to="/admin/learning/course/$slug"

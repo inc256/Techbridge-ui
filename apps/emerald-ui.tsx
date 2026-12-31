@@ -1,5 +1,6 @@
 import { Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Clock3, LogOut, Monitor, Moon, Play, Sun, Users } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 export type ThemeMode = "light" | "dark" | "system";
 export const EMERALD_THEME_KEY = "emerald-ui-theme";
@@ -112,24 +113,36 @@ export function EmeraldErrorReporter({
 
   useEffect(() => {
     const handleError = (event: ErrorEvent) => {
-      const error = event.error instanceof Error
-        ? event.error
-        : new Error(event.message || "An unexpected application error occurred.");
+      const error =
+        event.error instanceof Error
+          ? event.error
+          : new Error(event.message || "An unexpected application error occurred.");
       setPendingError((current) => current ?? error);
       setIsOpen(true);
     };
     const handleRejection = (event: PromiseRejectionEvent) => {
-      const error = event.reason instanceof Error
-        ? event.reason
-        : new Error(String(event.reason ?? "An unhandled promise rejection occurred."));
+      const error =
+        event.reason instanceof Error
+          ? event.reason
+          : new Error(String(event.reason ?? "An unhandled promise rejection occurred."));
+      setPendingError((current) => current ?? error);
+      setIsOpen(true);
+    };
+    const handleApiError = (event: Event) => {
+      const error =
+        event instanceof CustomEvent && event.detail instanceof Error
+          ? event.detail
+          : new Error("An API request failed.");
       setPendingError((current) => current ?? error);
       setIsOpen(true);
     };
     window.addEventListener("error", handleError);
     window.addEventListener("unhandledrejection", handleRejection);
+    window.addEventListener("techbridge-api-error", handleApiError);
     return () => {
       window.removeEventListener("error", handleError);
       window.removeEventListener("unhandledrejection", handleRejection);
+      window.removeEventListener("techbridge-api-error", handleApiError);
     };
   }, []);
 
@@ -160,83 +173,85 @@ export function EmeraldErrorReporter({
 
   return (
     <>
-      {isOpen && (
-        <div className="fixed inset-0 z-[200] grid place-items-center bg-black/55 p-4" role="presentation">
-          <section
-            className="w-full max-w-md rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-2xl"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="emerald-error-title"
-            aria-describedby="emerald-error-description"
-          >
-            <h2 id="emerald-error-title" className="text-lg font-semibold">
-              {sent ? "Report sent" : pendingError ? "Something went wrong" : "Report a problem"}
-            </h2>
-            <p id="emerald-error-description" className="mt-2 text-sm text-muted-foreground">
-              {sent
-                ? "Thank you. The development team can review this report."
-                : `Your ${application} app report includes the page path${pendingError ? " and technical error details" : ""}. Do not include passwords or other sensitive information.`}
-            </p>
-            {!sent && pendingError && (
-              <details className="mt-3 rounded-lg bg-muted p-3 text-xs">
-                <summary className="cursor-pointer font-medium">Error details</summary>
-                <pre className="mt-2 max-h-28 overflow-auto whitespace-pre-wrap break-words">
-                  {pendingError.message}
-                </pre>
-              </details>
-            )}
-            {!sent && !pendingError && (
-              <label className="mt-4 block text-sm font-medium">
-                What happened?
-                <textarea
-                  className="mt-2 min-h-28 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-normal text-foreground"
-                  value={manualMessage}
-                  onChange={(event) => setManualMessage(event.target.value)}
-                  placeholder="Describe what you were doing and what went wrong."
-                  maxLength={2000}
-                  autoFocus
-                />
-              </label>
-            )}
-            {failure && (
-              <p className="mt-3 text-sm text-destructive" role="alert">
-                {failure}
+      {isOpen && typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] grid place-items-center bg-black/55 p-4" role="presentation">
+            <section
+              className="w-full max-w-md rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-2xl"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="emerald-error-title"
+              aria-describedby="emerald-error-description"
+            >
+              <h2 id="emerald-error-title" className="text-lg font-semibold">
+                {sent ? "Report sent" : pendingError ? "Something went wrong" : "Report a problem"}
+              </h2>
+              <p id="emerald-error-description" className="mt-2 text-sm text-muted-foreground">
+                {sent
+                  ? "Thank you. The development team can review this report."
+                  : `Your ${application} app report includes the page path${pendingError ? " and technical error details" : ""}. Do not include passwords or other sensitive information.`}
               </p>
-            )}
-            <div className="mt-5 flex justify-end gap-2">
-              {!sent && (
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={close}
-                  disabled={sending}
-                >
-                  Cancel
-                </button>
+              {!sent && pendingError && (
+                <details className="mt-3 rounded-lg bg-muted p-3 text-xs">
+                  <summary className="cursor-pointer font-medium">Error details</summary>
+                  <pre className="mt-2 max-h-28 overflow-auto whitespace-pre-wrap break-words">
+                    {pendingError.message}
+                  </pre>
+                </details>
               )}
-              {sent ? (
-                <>
-                  <a href={`/${application}/dashboard`} className="btn btn-secondary btn-sm">
-                    Back to Home
-                  </a>
-                  <button type="button" className="btn btn-primary btn-sm" onClick={close}>
-                    Close
+              {!sent && !pendingError && (
+                <label className="mt-4 block text-sm font-medium">
+                  What happened?
+                  <textarea
+                    className="mt-2 min-h-28 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-normal text-foreground"
+                    value={manualMessage}
+                    onChange={(event) => setManualMessage(event.target.value)}
+                    placeholder="Describe what you were doing and what went wrong."
+                    maxLength={2000}
+                    autoFocus
+                  />
+                </label>
+              )}
+              {failure && (
+                <p className="mt-3 text-sm text-destructive" role="alert">
+                  {failure}
+                </p>
+              )}
+              <div className="mt-5 flex justify-end gap-2">
+                {!sent && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={close}
+                    disabled={sending}
+                  >
+                    Cancel
                   </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => void send()}
-                  disabled={sending || (!pendingError && !manualMessage.trim())}
-                >
-                  {sending ? "Sending…" : "Send report"}
-                </button>
-              )}
-            </div>
-          </section>
-        </div>
-      )}
+                )}
+                {sent ? (
+                  <>
+                    <a href={`/${application}/dashboard`} className="btn btn-secondary btn-sm">
+                      Back to Home
+                    </a>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={close}>
+                      Close
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => void send()}
+                    disabled={sending || (!pendingError && !manualMessage.trim())}
+                  >
+                    {sending ? "Sending…" : "Send report"}
+                  </button>
+                )}
+              </div>
+            </section>
+          </div>,
+          document.body,
+        )}
     </>
   );
 }
@@ -805,6 +820,7 @@ export type EmeraldCourseCardProps = {
   lessonsCount: number;
   durationDays: number;
   durationLabel?: string;
+  description?: string;
   learnersCount: number;
   price: string;
   isFree: boolean;
@@ -830,6 +846,7 @@ export function EmeraldCourseCard({
   lessonsCount,
   durationDays,
   durationLabel,
+  description,
   learnersCount,
   price,
   isFree,
@@ -924,6 +941,9 @@ export function EmeraldCourseCard({
           {levelLabel && <span className="emerald-course-track">{levelLabel}</span>}
         </div>
         <p className="emerald-course-author">By {author}</p>
+        {description?.trim() && (
+          <p className="emerald-course-summary">{description.trim()}</p>
+        )}
         {detailText && <p className="emerald-course-author">{detailText}</p>}
         {status && !status.toLowerCase().startsWith("enrolled") && (
           <span className="badge badge-accent badge-pill mt-1 self-start">

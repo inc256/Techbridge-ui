@@ -44,6 +44,7 @@ export type Course = {
   thumbnail?: string | null;
   color: string;
   description: string;
+  summary?: string;
   language?: string;
   modules: number;
   lessons: number;
@@ -670,7 +671,12 @@ async function refreshTokenInternal(): Promise<boolean> {
   }
 }
 
-async function apiRequest<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
+async function apiRequest<T>(
+  path: string,
+  init: RequestInit = {},
+  retried = false,
+  transientRetry = 0,
+): Promise<T> {
   const headers = new Headers(init.headers);
   const method = (init.method ?? "GET").toUpperCase();
   const publicRequest = isPublicApiRequest(method, path);
@@ -717,12 +723,29 @@ async function apiRequest<T>(path: string, init: RequestInit = {}, retried = fal
     });
   } catch (error) {
     logTiming("network-error");
+    if (method === "GET" && transientRetry === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      return apiRequest<T>(path, init, retried, transientRetry + 1);
+    }
     console.error(`API connection failed for ${method} ${path}:`, error);
+    const reportError = new Error(
+      `${method} ${path.split("?")[0]} failed to connect: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("techbridge-api-error", { detail: reportError }));
+    }
     throw new Error(getUserFacingConnectionErrorMessage());
   }
   logTiming(response.status);
 
   if (!response.ok) {
+    if (method === "GET" && transientRetry === 0 && [502, 503, 504].includes(response.status)) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      return apiRequest<T>(path, init, retried, transientRetry + 1);
+    }
+
     if (response.status === 401 && !retried) {
       const refreshed = await refreshToken();
       if (refreshed) {
@@ -784,6 +807,16 @@ async function apiRequest<T>(path: string, init: RequestInit = {}, retried = fal
     }
     const httpError = new Error(message) as Error & { status?: number };
     httpError.status = response.status;
+    if (response.status >= 500 && typeof window !== "undefined") {
+      const reportDetail = /^\s*(?:<|\{|\[)/.test(detail)
+        ? "The server returned a non-JSON error response."
+        : detail;
+      const reportError = new Error(
+        `${method} ${path.split("?")[0]} failed with HTTP ${response.status}: ${reportDetail.slice(0, 1000)}`,
+      );
+      reportError.name = "ApiRequestError";
+      window.dispatchEvent(new CustomEvent("techbridge-api-error", { detail: reportError }));
+    }
     throw httpError;
   }
 
@@ -865,9 +898,38 @@ export async function logout() {
   writeSession(null);
 }
 
+function countEmbeddedLessons(modules: unknown[]) {
+  return modules.reduce<number>((count, module) => {
+    if (typeof module !== "object" || module === null || !("lessons" in module)) return count;
+    return count + (Array.isArray(module.lessons) ? module.lessons.length : 0);
+  }, 0);
+}
+
 function normalizeCourses(payload: any): ApiCourse[] {
   const list = Array.isArray(payload) ? payload : (payload?.results ?? []);
   return list.map((item: any) => {
+    const rawModules = Array.isArray(item?.modules)
+      ? item.modules
+      : Array.isArray(item?.sections)
+        ? item.sections
+        : [];
+    const embeddedLessonCount = Array.isArray(item?.lessons)
+      ? item.lessons.length
+      : countEmbeddedLessons(rawModules);
+    const reportedLessonValue =
+      item?.total_lessons ??
+      item?.lesson_count ??
+      item?.lessons_count ??
+      item?.number_of_lessons ??
+      item?.lessons;
+    const reportedLessonCount = Array.isArray(reportedLessonValue)
+      ? 0
+      : Number(reportedLessonValue);
+    const lessons = Math.max(
+      0,
+      Number.isFinite(reportedLessonCount) ? reportedLessonCount : 0,
+      embeddedLessonCount,
+    );
     const category =
       item?.category?.name ??
       item?.category_name ??
@@ -905,8 +967,9 @@ function normalizeCourses(payload: any): ApiCourse[] {
         ) || null,
       color: "#15803D",
       description: String(item?.description ?? item?.summary ?? "").trim(),
-      modules: 0,
-      lessons: 0,
+      summary: String(item?.summary ?? "").trim() || undefined,
+      modules: Number(item?.total_modules ?? item?.module_count ?? item?.modules_count) || rawModules.length,
+      lessons,
       raw: item,
     };
   });
@@ -1003,6 +1066,7 @@ export async function getTutorLearningEnrollments(): Promise<TutorLearningEnroll
   const payload = await apiRequest<unknown>("/enrollments/");
   const records = getApiRecords(payload, "results");
   return records
+    .filter((record) => String(record.status ?? "").toLowerCase() !== "withdrawn")
     .filter((record) => {
       const user = asApiRecord(record.user);
       return String(record.user_id ?? user.id ?? "") === tutorId;
@@ -1041,6 +1105,13 @@ export async function enrollAsTutorLearner(courseId: string) {
     method: "POST",
     body: JSON.stringify({ course_id: courseId }),
   });
+}
+
+export async function withdrawTutorFromCourse(enrollmentId: string) {
+  return apiRequest<{ enrollment: unknown }>(
+    `/enrollments/${encodeURIComponent(enrollmentId)}/withdraw/`,
+    { method: "POST" },
+  );
 }
 
 export async function getTutorLessonProgress(): Promise<string[]> {
@@ -1622,6 +1693,7 @@ export async function createModuleAssignment(
     questions: string;
     total_score?: number | null;
     pass_mark?: number;
+    lesson_id?: string | null;
   },
 ) {
   return apiRequest<any>(`/modules/${encodeURIComponent(moduleId)}/assignments/`, {
@@ -1637,6 +1709,8 @@ export async function updateAssignment(
     questions?: string;
     total_score?: number | null;
     pass_mark?: number;
+    module_id?: string;
+    lesson_id?: string | null;
   },
 ) {
   return apiRequest<unknown>(`/assignments/${encodeURIComponent(assignmentId)}/`, {
@@ -1846,12 +1920,15 @@ export async function getCourseModules(courseId: string) {
   return Promise.all(
     moduleItems.map(async (module: any, index: number) => {
       const moduleId = String(module?.id ?? "");
-      const lessonPayload = await apiRequest<any>(
-        `/modules/${encodeURIComponent(moduleId)}/lessons/`,
-      );
-      const lessonItems = Array.isArray(lessonPayload)
-        ? lessonPayload
-        : (lessonPayload?.results ?? lessonPayload?.lessons ?? []);
+      let lessonItems = module?.lessons;
+      if (!Array.isArray(lessonItems)) {
+        const lessonPayload = await apiRequest<any>(
+          `/modules/${encodeURIComponent(moduleId)}/lessons/`,
+        );
+        lessonItems = Array.isArray(lessonPayload)
+          ? lessonPayload
+          : (lessonPayload?.results ?? lessonPayload?.lessons ?? []);
+      }
       return {
         ...module,
         id: moduleId,

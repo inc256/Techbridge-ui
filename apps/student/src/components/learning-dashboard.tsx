@@ -18,6 +18,7 @@ export type LearningDashboardCourse = {
   thumbnail?: string | null;
   color: string;
   description: string;
+  summary?: string;
   rating: number;
   createdAt?: string;
 };
@@ -39,6 +40,7 @@ type LearningDashboardProps = {
   error?: string | null;
   notice?: string | null;
   enrollingCourseId?: string | null;
+  onWithdraw?: (enrollment: LearningDashboardEnrollment) => Promise<void>;
   onEnroll: (course: LearningDashboardCourse) => void;
   renderDetailsLink: (course: LearningDashboardCourse, label: string) => ReactNode;
   renderStudyLink: (course: LearningDashboardCourse, label: string, className: string) => ReactNode;
@@ -57,6 +59,7 @@ export function LearningDashboard({
   error,
   notice,
   enrollingCourseId,
+  onWithdraw,
   onEnroll,
   renderDetailsLink,
   renderStudyLink,
@@ -67,6 +70,7 @@ export function LearningDashboard({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [priceFilter, setPriceFilter] = useState<"all" | "free" | "paid">("all");
   const [sortBy, setSortBy] = useState<"popular" | "rating" | "newest">("popular");
+  const [withdrawingEnrollmentId, setWithdrawingEnrollmentId] = useState<string | null>(null);
   const [bookmarkedSlugs, setBookmarkedSlugs] = useState(
     () => new Set(getLocalWishlistCourses().map((course) => course.slug)),
   );
@@ -92,6 +96,7 @@ export function LearningDashboard({
     thumbnail: course.thumbnail,
     color: course.color,
     description: course.description,
+    summary: course.summary,
     modules: 0,
     lessons: course.lessons ?? 0,
   });
@@ -108,6 +113,22 @@ export function LearningDashboard({
     enrollment,
     course: courses.find((course) => course.id === enrollment.courseId),
   }));
+  async function withdraw(enrollment: LearningDashboardEnrollment) {
+    if (
+      !onWithdraw ||
+      !window.confirm(
+        `Withdraw from ${enrollment.courseTitle}? You will lose learner access. This does not automatically refund any payment.`,
+      )
+    ) {
+      return;
+    }
+    setWithdrawingEnrollmentId(enrollment.id);
+    try {
+      await onWithdraw(enrollment);
+    } finally {
+      setWithdrawingEnrollmentId(null);
+    }
+  }
   const categories = useMemo(
     () => [...new Set(courses.map((course) => course.category).filter(Boolean))].sort(),
     [courses],
@@ -218,6 +239,7 @@ export function LearningDashboard({
                   key={enrollment.id || enrollment.courseId}
                   title={enrolledCourse.title}
                   author={enrolledCourse.instructor || "Course instructor"}
+                  description={enrolledCourse.summary || enrolledCourse.description}
                   category={enrolledCourse.category || "Course"}
                   track={enrolledCourse.level}
                   thumbnail={enrolledCourse.thumbnail}
@@ -238,15 +260,27 @@ export function LearningDashboard({
                   progress={progress}
                   continueLabel={status === "completed" ? "Review course" : "Resume Learning"}
                   footerAction={
-                    status !== "expired" && courseSlug
-                      ? renderStudyLink(
-                          enrolledCourse,
-                          status === "completed" ? "Review course" : "Resume Learning",
-                          "emerald-course-view",
-                        )
-                      : courseSlug
-                        ? renderDetailsLink(enrolledCourse, "View course")
-                        : undefined
+                    <div className="flex items-center gap-2">
+                      {status !== "expired" && courseSlug
+                        ? renderStudyLink(
+                            enrolledCourse,
+                            status === "completed" ? "Review course" : "Resume Learning",
+                            "emerald-course-view",
+                          )
+                        : courseSlug
+                          ? renderDetailsLink(enrolledCourse, "View course")
+                          : undefined}
+                      {onWithdraw && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm text-destructive"
+                          disabled={withdrawingEnrollmentId === enrollment.id}
+                          onClick={() => void withdraw(enrollment)}
+                        >
+                          {withdrawingEnrollmentId === enrollment.id ? "Withdrawing…" : "Withdraw"}
+                        </button>
+                      )}
+                    </div>
                   }
                 />
               );
@@ -377,6 +411,7 @@ export function LearningDashboard({
                   key={course.id}
                   title={course.title}
                   author={course.instructor || "Course instructor"}
+                  description={course.summary || course.description}
                   category={course.category || "Course"}
                   track={course.level || ""}
                   thumbnail={course.thumbnail}
@@ -393,7 +428,7 @@ export function LearningDashboard({
                     course.price.trim() === "$0"
                   }
                   bookmarked={isBookmarked(course)}
-                  onBookmark={() => toggleBookmark(course)}
+                  onBookmark={enrollment ? undefined : () => toggleBookmark(course)}
                   status={
                     status === "completed"
                       ? "Completed"

@@ -1,9 +1,8 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import {
-  getCourseRating,
-  getCourses,
   getCourse,
+  getCourseRating,
   getCourseModules,
   getAssignmentSubmissions,
   getLessonProgress,
@@ -30,14 +29,24 @@ import { StudentCourseStudySkeleton } from "../components/course-page-skeletons"
 export const Route = createFileRoute("/student/study/$slug")({
   pendingComponent: StudentCourseStudySkeleton,
   loader: async ({ params }) => {
-    const courses = await getCourses();
-    const listedCourse = courses.find((course) => course.slug === params.slug);
-    if (!listedCourse) throw notFound();
-    const [course, modules, progressRecords, ratingSummary] = await Promise.all([
-      getCourse(listedCourse.id),
-      getCourseModules(listedCourse.id),
+    let course: Course;
+    try {
+      course = await getCourse(params.slug);
+    } catch (error) {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "status" in error &&
+        error.status === 404
+      ) {
+        throw notFound();
+      }
+      throw error;
+    }
+    const [modules, progressRecords, ratingSummary] = await Promise.all([
+      getCourseModules(course.id),
       getLessonProgress(),
-      getCourseRating(listedCourse.id),
+      getCourseRating(course.id),
     ]);
     const completedLessonIds = new Set(
       progressRecords

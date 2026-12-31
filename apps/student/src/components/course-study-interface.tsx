@@ -470,8 +470,12 @@ export function StudyInterface({
     selectedCourseQuiz?.lessonId === currentLessonId ? selectedCourseQuiz.id : null;
   const courseContentItems = useMemo<CourseStudyContentItem[]>(
     () =>
-      orderedModules.flatMap((module) => [
-        ...module.lessons.flatMap((lesson: any) => {
+      orderedModules.flatMap((module) => {
+        const moduleId = String(module.id ?? "");
+        const moduleAssignments = courseAssignments.filter(
+          (assignment) => assignment.moduleId === moduleId,
+        );
+        const lessons = module.lessons.flatMap((lesson: any) => {
           const lessonId = String(lesson.id ?? "");
           return [
             {
@@ -484,12 +488,20 @@ export function StudyInterface({
               lessonId,
               quiz,
             })),
+            ...moduleAssignments.filter((assignment) => assignment.lessonId === lessonId),
           ];
-        }),
-        ...courseAssignments
-          .filter((assignment) => assignment.moduleId === String(module.id ?? ""))
-          .map((assignment) => assignment),
-      ]),
+        });
+        return [
+          ...lessons,
+          ...moduleAssignments.filter(
+            (assignment) =>
+              !assignment.lessonId ||
+              !module.lessons.some(
+                (lesson: any) => String(lesson.id ?? "") === assignment.lessonId,
+              ),
+          ),
+        ];
+      }),
     [orderedModules, quizzesByLesson, courseAssignments],
   );
   const currentContentIndex = courseContentItems.findIndex((item) =>
@@ -563,9 +575,11 @@ export function StudyInterface({
                   kind: "assignment" as const,
                   id,
                   moduleId,
-                  lessonId: module.lessons?.length
-                    ? String(module.lessons[module.lessons.length - 1]?.id ?? "")
-                    : undefined,
+                  lessonId:
+                    String(assignment.lesson_id ?? "") ||
+                    (module.lessons?.length
+                      ? String(module.lessons[module.lessons.length - 1]?.id ?? "")
+                      : undefined),
                   title: String(assignment.title ?? assignment.name ?? "Assignment"),
                   description: String(assignment.questions ?? assignment.description ?? ""),
                   score: score !== null && Number.isFinite(score) ? score : null,

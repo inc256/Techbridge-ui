@@ -1,9 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { ArrowLeft, Globe } from "lucide-react";
 import { resolveCourseThumbnail } from "@/components/course-thumb";
 import { StudentPageSkeleton } from "@/components/student-page-skeleton";
-import { getCourseInstructor, getCourses, type Course, type CourseInstructor } from "@/lib/api";
+import {
+  getCourseCatalogStats,
+  getCourseInstructor,
+  getCourses,
+  resolveTutorAvatar,
+  type Course,
+  type CourseInstructor,
+} from "@/lib/api";
 import { EmeraldCourseCard } from "../../../emerald-ui";
 
 export const Route = createFileRoute("/student/tutor/$tutorId")({
@@ -20,14 +27,32 @@ export const Route = createFileRoute("/student/tutor/$tutorId")({
       );
     });
     if (!tutorCourses.length) throw notFound();
+    const tutorCoursesWithStats = await Promise.all(
+      tutorCourses.map(async (course) => {
+        if (course.lessons > 0) return course;
+        try {
+          const stats = await getCourseCatalogStats(course.id);
+          const lessonCount = Math.max(course.lessons, stats.lessonCount);
+          return {
+            ...course,
+            lessons: lessonCount,
+            duration: course.duration || stats.duration,
+            raw: { ...course.raw, total_lessons: lessonCount },
+          };
+        } catch (cause) {
+          console.error(`Could not load lesson details for course ${course.id}:`, cause);
+          return course;
+        }
+      }),
+    );
 
     let instructor: CourseInstructor;
     try {
-      instructor = await getCourseInstructor(tutorCourses[0].id);
+      instructor = await getCourseInstructor(tutorCoursesWithStats[0].id);
     } catch {
       throw notFound();
     }
-    return { instructor, tutorCourses };
+    return { instructor, tutorCourses: tutorCoursesWithStats };
   },
   component: TutorChannel,
   pendingComponent: () => <StudentPageSkeleton variant="tutor-profile" />,
@@ -47,9 +72,25 @@ function TutorChannel() {
   const name =
     instructor.full_name?.trim() ||
     instructor.name?.trim() ||
-    [instructor.first_name, instructor.second_name].filter(Boolean).join(" ") ||
+    [instructor.first_name, instructor.second_name]
+      .filter((part): part is string => typeof part === "string" && Boolean(part.trim()))
+      .join(" ") ||
     "Tutor";
-  const avatar = instructor.avatar ?? instructor.avatar_url ?? instructor.profile_picture ?? null;
+  const instructorRecord = instructor as CourseInstructor & Record<string, unknown>;
+  const profile =
+    typeof instructorRecord.profile === "object" && instructorRecord.profile !== null
+      ? (instructorRecord.profile as Record<string, unknown>)
+      : {};
+  const avatar = resolveTutorAvatar(
+    instructor.avatar ??
+      instructor.avatar_url ??
+      instructor.profile_picture ??
+      instructorRecord.profile_image ??
+      profile.avatar ??
+      profile.avatar_url ??
+      profile.profile_picture,
+  );
+  useEffect(() => setAvatarLoadFailed(false), [avatar]);
   const socialLinks = Object.entries(instructor.socials ?? {}).flatMap(([platform, value]) => {
     if (typeof value !== "string" || !value.trim()) return [];
     try {
@@ -175,6 +216,7 @@ function TutorChannel() {
                 key={course.id}
                 title={course.title}
                 author={course.instructor || name}
+                description={course.summary || course.description}
                 category={course.category || "Course"}
                 track={course.level || ""}
                 thumbnail={resolveCourseThumbnail(course.thumbnail)}

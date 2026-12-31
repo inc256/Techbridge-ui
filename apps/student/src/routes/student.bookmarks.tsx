@@ -198,6 +198,7 @@ function Bookmarks() {
                 key={item.id}
                 title={course.title}
                 author={course.instructor || "Instructor"}
+                description={course.summary || course.description}
                 category={course.category || "Course"}
                 track={course.level || ""}
                 thumbnail={resolveCourseThumbnail(course.thumbnail)}

@@ -1,7 +1,25 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { BookOpen, CheckCircle, Clock, HelpCircle, Plus, RefreshCw, Search } from "lucide-react";
+import {
+  BookOpen,
+  CheckCircle,
+  ClipboardList,
+  Clock,
+  HelpCircle,
+  Layers3,
+  Plus,
+  RefreshCw,
+  Search,
+  Users,
+} from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   createTutorQuiz,
   createTutorQuizQuestion,
@@ -29,6 +47,9 @@ type QuizAttempt = {
 
 type TutorQuiz = {
   id: string;
+  courseId: string;
+  moduleId: string;
+  lessonId: string;
   title: string;
   objectives: string;
   courseTitle: string;
@@ -161,6 +182,9 @@ function TutorQuizzes() {
                   ]);
                   return {
                     id: quiz.id,
+                    courseId: course.id,
+                    moduleId: module.id,
+                    lessonId: lesson.id,
                     title: quiz.title,
                     objectives: quiz.objectives,
                     courseTitle: course.title,
@@ -206,6 +230,22 @@ function TutorQuizzes() {
           .includes(normalized),
     );
   }, [quizzes, query]);
+  const orderedQuizzes = useMemo(
+    () =>
+      courses.flatMap((course) =>
+        (modulesByCourse[course.id] ?? []).flatMap((module) =>
+          module.lessons.flatMap((lesson) =>
+            filtered.filter(
+              (quiz) =>
+                quiz.courseId === course.id &&
+                quiz.moduleId === module.id &&
+                quiz.lessonId === lesson.id,
+            ),
+          ),
+        ),
+      ),
+    [courses, filtered, modulesByCourse],
+  );
   const attempts = quizzes.reduce((count, quiz) => count + quiz.attempts.length, 0);
   const scoredAttempts = quizzes.flatMap((quiz) =>
     quiz.attempts
@@ -301,60 +341,71 @@ function TutorQuizzes() {
   if (loading) return <QuizzesSkeleton />;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+    <div className="mx-auto w-full max-w-[1200px] space-y-6 px-1 pb-24 sm:px-2 lg:pb-8">
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900 sm:text-3xl">Quizzes</h2>
-          <p className="mt-1 text-sm text-gray-500">
-            Create timed multiple-choice quizzes at a lesson in any of your courses.
+          <p className="text-sm font-semibold text-primary">Teaching workspace</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#1a4d2e] dark:text-[#a7d8ae]">
+            Quizzes
+          </h1>
+          <p className="mt-2 text-sm text-[#6b7280] dark:text-[#a6b8aa]">
+            Build lesson-level assessments and follow learner results across your courses.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => void loadQuizzes()}
-            className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            className="inline-flex items-center gap-2 rounded-full border border-[#e5e7eb] bg-white px-4 py-2.5 text-sm font-semibold text-[#374151] shadow-sm transition hover:border-primary/40 hover:bg-primary/[0.03] dark:border-[#293b30] dark:bg-[#111b16] dark:text-[#d1d5db]"
           >
             <RefreshCw className="h-4 w-4" /> Refresh
           </button>
           <button
             type="button"
             onClick={() => setShowCreateForm((open) => !open)}
-            className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+            className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-md transition hover:bg-primary-dark"
           >
             <Plus className="h-4 w-4" /> Create quiz
           </button>
         </div>
       </header>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-gray-200 bg-white p-4">
-          <p className="text-2xl font-bold text-gray-900">{quizzes.length}</p>
-          <p className="text-sm text-gray-500">Quizzes</p>
-        </div>
-        <div className="rounded-xl border border-gray-200 bg-white p-4">
-          <p className="text-2xl font-bold text-blue-600">{attempts}</p>
-          <p className="text-sm text-gray-500">Attempts</p>
-        </div>
-        <div className="rounded-xl border border-gray-200 bg-white p-4">
-          <p className="text-2xl font-bold text-emerald-600">
-            {quizzes.reduce((count, quiz) => count + quiz.questionCount, 0)}
-          </p>
-          <p className="text-sm text-gray-500">Questions</p>
-        </div>
-        <div className="rounded-xl border border-gray-200 bg-white p-4">
-          <p className="text-2xl font-bold text-amber-600">
-            {averageScore == null ? "—" : `${averageScore}%`}
-          </p>
-          <p className="text-sm text-gray-500">Average result</p>
-        </div>
-      </div>
+      <section aria-label="Quiz overview" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          { label: "Quizzes", value: quizzes.length, icon: HelpCircle, tone: "text-primary" },
+          { label: "Learner attempts", value: attempts, icon: Users, tone: "text-blue-600 dark:text-blue-400" },
+          { label: "Questions", value: quizzes.reduce((count, quiz) => count + quiz.questionCount, 0), icon: ClipboardList, tone: "text-emerald-600 dark:text-emerald-400" },
+          { label: "Average result", value: averageScore == null ? "—" : `${averageScore}%`, icon: CheckCircle, tone: "text-amber-600 dark:text-amber-400" },
+        ].map(({ label, value, icon: Icon, tone }) => (
+          <article key={label} className="rounded-2xl border border-[#e5e7eb] bg-white p-5 shadow-sm dark:border-[#293b30] dark:bg-[#111b16]">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-sm font-medium text-[#6b7280] dark:text-[#a6b8aa]">{label}</p>
+                <p className="mt-2 text-3xl font-semibold tracking-tight text-[#111827] dark:text-white">{value}</p>
+              </div>
+              <span className={`rounded-xl bg-primary/10 p-3 ${tone}`}>
+                <Icon className="h-5 w-5" aria-hidden="true" />
+              </span>
+            </div>
+          </article>
+        ))}
+      </section>
 
-      {showCreateForm && (
-        <form onSubmit={(event) => void handleCreate(event)} className="space-y-5 rounded-xl border border-gray-200 bg-white p-5">
-          <h3 className="text-lg font-semibold text-gray-900">New timed quiz</h3>
+      <Dialog open={showCreateForm} onOpenChange={setShowCreateForm}>
+        <DialogContent className="max-h-[92vh] max-w-4xl overflow-y-auto rounded-2xl border border-[#e5e7eb] bg-white p-0 shadow-2xl dark:border-[#293b30] dark:bg-[#111b16]">
+          <div className="border-b border-[#e5e7eb] bg-primary/[0.04] px-5 py-5 sm:px-7 dark:border-[#293b30] dark:bg-primary/[0.06]">
+            <DialogHeader>
+              <DialogTitle className="text-xl font-semibold text-[#1a4d2e] dark:text-[#a7d8ae]">
+                Create timed quiz
+              </DialogTitle>
+              <DialogDescription className="mt-1 text-sm text-[#6b7280] dark:text-[#a6b8aa]">
+                Choose a lesson, configure the time limit, and build the quiz questions.
+              </DialogDescription>
+            </DialogHeader>
+          </div>
+        <form onSubmit={(event) => void handleCreate(event)} className="space-y-5 px-5 py-5 sm:px-7">
           <div className="grid gap-4 sm:grid-cols-3">
-            <label className="text-sm font-medium text-gray-700">
+            <label className="text-sm font-medium text-[#374151] dark:text-[#d1d5db]">
               Course
               <select
                 value={courseId}
@@ -366,12 +417,12 @@ function TutorQuizzes() {
                   setLessonId(nextModules[0]?.lessons[0]?.id ?? "");
                 }}
                 required
-                className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2"
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#d1d5db] bg-white px-3 text-sm text-[#111827] outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-[#293b30] dark:bg-[#0d1711] dark:text-white"
               >
                 {courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}
               </select>
             </label>
-            <label className="text-sm font-medium text-gray-700">
+            <label className="text-sm font-medium text-[#374151] dark:text-[#d1d5db]">
               Module
               <select
                 value={moduleId}
@@ -383,36 +434,36 @@ function TutorQuizzes() {
                 }}
                 required
                 disabled={!selectedModules.length}
-                className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 disabled:bg-gray-100"
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#d1d5db] bg-white px-3 text-sm text-[#111827] outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 disabled:opacity-50 dark:border-[#293b30] dark:bg-[#0d1711] dark:text-white"
               >
                 {selectedModules.map((module) => <option key={module.id} value={module.id}>{module.title}</option>)}
               </select>
             </label>
-            <label className="text-sm font-medium text-gray-700">
+            <label className="text-sm font-medium text-[#374151] dark:text-[#d1d5db]">
               Add after lesson
               <select
                 value={lessonId}
                 onChange={(event) => setLessonId(event.currentTarget.value)}
                 required
                 disabled={!selectedLessons.length}
-                className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 disabled:bg-gray-100"
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#d1d5db] bg-white px-3 text-sm text-[#111827] outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 disabled:opacity-50 dark:border-[#293b30] dark:bg-[#0d1711] dark:text-white"
               >
                 {selectedLessons.map((lesson) => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
               </select>
             </label>
           </div>
           <div className="grid gap-4 sm:grid-cols-3">
-            <label className="text-sm font-medium text-gray-700 sm:col-span-1">
+            <label className="text-sm font-medium text-[#374151] dark:text-[#d1d5db] sm:col-span-1">
               Quiz title
               <input
                 value={title}
                 onChange={(event) => setTitle(event.currentTarget.value)}
                 required
                 maxLength={200}
-                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#d1d5db] bg-white px-3 text-sm text-[#111827] outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-[#293b30] dark:bg-[#0d1711] dark:text-white"
               />
             </label>
-            <label className="text-sm font-medium text-gray-700">
+            <label className="text-sm font-medium text-[#374151] dark:text-[#d1d5db]">
               Time limit (minutes)
               <input
                 type="number"
@@ -422,10 +473,10 @@ function TutorQuizzes() {
                 value={durationMinutes}
                 onChange={(event) => setDurationMinutes(event.currentTarget.value)}
                 required
-                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#d1d5db] bg-white px-3 text-sm text-[#111827] outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-[#293b30] dark:bg-[#0d1711] dark:text-white"
               />
             </label>
-            <label className="text-sm font-medium text-gray-700">
+            <label className="text-sm font-medium text-[#374151] dark:text-[#d1d5db]">
               XP reward on pass
               <input
                 type="number"
@@ -433,25 +484,25 @@ function TutorQuizzes() {
                 step="1"
                 value={xpValue}
                 onChange={(event) => setXpValue(event.currentTarget.value)}
-                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#d1d5db] bg-white px-3 text-sm text-[#111827] outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-[#293b30] dark:bg-[#0d1711] dark:text-white"
               />
             </label>
           </div>
-          <label className="block text-sm font-medium text-gray-700">
+          <label className="block text-sm font-medium text-[#374151] dark:text-[#d1d5db]">
             Objectives / instructions (optional)
             <textarea
               value={objectives}
               onChange={(event) => setObjectives(event.currentTarget.value)}
               rows={2}
-              className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+              className="mt-1.5 w-full rounded-xl border border-[#d1d5db] bg-white px-3 py-2.5 text-sm text-[#111827] outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-[#293b30] dark:bg-[#0d1711] dark:text-white"
             />
           </label>
 
           <div className="space-y-4">
             {draftQuestions.map((question, questionIndex) => (
-              <section key={questionIndex} className="space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-4">
+              <section key={questionIndex} className="space-y-3 rounded-xl border border-[#e5e7eb] bg-[#f9fafb] p-4 dark:border-[#293b30] dark:bg-[#0d1711]">
                 <div className="flex items-center justify-between gap-3">
-                  <h4 className="font-semibold text-gray-800">Question {questionIndex + 1}</h4>
+                  <h4 className="font-semibold text-[#374151] dark:text-[#d1d5db]">Question {questionIndex + 1}</h4>
                   {draftQuestions.length > 1 && (
                     <button
                       type="button"
@@ -467,7 +518,7 @@ function TutorQuizzes() {
                   onChange={(event) => updateQuestion(questionIndex, { question: event.currentTarget.value })}
                   placeholder="Question prompt"
                   required
-                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2"
+                  className="h-11 w-full rounded-xl border border-[#d1d5db] bg-white px-3 text-sm text-[#111827] outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
                 />
                 <div className="grid gap-2 sm:grid-cols-2">
                   {question.answers.map((answer, answerIndex) => (
@@ -489,99 +540,142 @@ function TutorQuizzes() {
                         }}
                         placeholder={`Choice ${answerIndex + 1}`}
                         required={answerIndex < 2}
-                        className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2"
+                        className="h-11 w-full rounded-xl border border-[#d1d5db] bg-white px-3 text-sm text-[#111827] outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
                       />
                     </label>
                   ))}
                 </div>
-                <p className="text-xs text-gray-500">Select the radio button beside the correct choice.</p>
+                <p className="text-xs text-[#6b7280] dark:text-[#a6b8aa]">Select the radio button beside the correct choice.</p>
               </section>
             ))}
             <button
               type="button"
               onClick={() => setDraftQuestions((current) => [...current, emptyQuestion()])}
-              className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-white"
+              className="inline-flex items-center gap-2 rounded-full border border-[#d1d5db] px-4 py-2 text-sm font-semibold text-[#374151] transition hover:bg-white dark:border-[#293b30] dark:text-[#d1d5db] dark:hover:bg-[#17251d]"
             >
               <Plus className="h-4 w-4" /> Add question
             </button>
           </div>
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setShowCreateForm(false)} className="rounded-lg border px-4 py-2 text-sm">
+          {error && (
+            <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/30 dark:text-red-300">
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end gap-2 border-t border-[#e5e7eb] pt-4 dark:border-[#293b30]">
+            <button type="button" onClick={() => setShowCreateForm(false)} className="rounded-full border border-[#d1d5db] px-4 py-2.5 text-sm font-semibold text-[#374151] transition hover:bg-[#f9fafb] dark:border-[#293b30] dark:text-[#d1d5db] dark:hover:bg-[#17251d]">
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving || !courses.length || !selectedLessons.length}
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60"
+              className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-primary/90 disabled:opacity-60"
             >
               {saving ? "Creating quiz..." : "Create quiz"}
             </button>
           </div>
         </form>
-      )}
+        </DialogContent>
+      </Dialog>
 
-      <div className="relative rounded-xl border border-gray-200 bg-white p-3">
-        <Search className="absolute left-6 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-        <input
-          value={query}
-          onChange={(event) => setQuery(event.currentTarget.value)}
-          placeholder="Search quizzes or courses..."
-          className="w-full rounded-lg bg-gray-50 py-2.5 pl-10 pr-4 text-sm outline-none focus:ring-2 focus:ring-blue-200"
-        />
-      </div>
-      {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
-      {filtered.length === 0 ? (
-        <div className="rounded-xl border border-gray-200 bg-white p-12 text-center">
-          <HelpCircle className="mx-auto mb-3 h-12 w-12 text-gray-300" />
-          <p className="font-medium text-gray-700">No quizzes found</p>
-          <p className="mt-1 text-sm text-gray-400">Create a timed quiz and choose its lesson in the course.</p>
+      {error && !showCreateForm && (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
+          {error}
         </div>
+      )}
+      <section className="space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-lg font-semibold text-[#111827] dark:text-white">Course quizzes</h2>
+            <p className="mt-1 text-sm text-[#6b7280] dark:text-[#a6b8aa]">
+              {orderedQuizzes.length} {orderedQuizzes.length === 1 ? "quiz" : "quizzes"} organized by course and lesson
+            </p>
+          </div>
+          <label className="relative block w-full sm:max-w-sm">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9ca3af]" aria-hidden="true" />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.currentTarget.value)}
+              placeholder="Search quizzes, courses, lessons..."
+              className="h-11 w-full rounded-xl border border-[#e5e7eb] bg-white pl-10 pr-4 text-sm text-[#111827] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-[#293b30] dark:bg-[#111b16] dark:text-white"
+            />
+          </label>
+        </div>
+        {orderedQuizzes.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[#d1d5db] bg-white px-6 py-14 text-center dark:border-[#293b30] dark:bg-[#111b16]">
+            <HelpCircle className="mx-auto mb-3 h-10 w-10 text-[#9ca3af]" aria-hidden="true" />
+            <p className="font-semibold text-[#374151] dark:text-[#d1d5db]">
+              {query ? "No quizzes match your search" : "No quizzes yet"}
+            </p>
+            <p className="mt-1 text-sm text-[#6b7280] dark:text-[#a6b8aa]">
+              {query ? "Try another search term." : "Create a timed quiz for a course lesson."}
+            </p>
+          </div>
       ) : (
-        <div className="space-y-3">
-          {filtered.map((quiz) => {
+          <div className="space-y-3">
+          {orderedQuizzes.map((quiz, index) => {
             const expanded = expandedId === quiz.id;
+            const previous = orderedQuizzes[index - 1];
             return (
-              <article key={quiz.id} className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+              <div key={quiz.id}>
+              {(!previous || previous.courseId !== quiz.courseId) && (
+                <h3 className="mb-3 mt-5 flex items-center gap-2 text-base font-semibold text-[#1a4d2e] first:mt-0 dark:text-[#a7d8ae]">
+                  <BookOpen className="h-4 w-4 text-primary" aria-hidden="true" />
+                  {quiz.courseTitle}
+                </h3>
+              )}
+              {(!previous || previous.moduleId !== quiz.moduleId) && (
+                <h4 className="mb-2 ml-1 flex items-center gap-2 text-sm font-semibold text-[#4b5563] dark:text-[#c7d4ca]">
+                  <Layers3 className="h-4 w-4 text-primary" aria-hidden="true" />
+                  {quiz.moduleTitle}
+                </h4>
+              )}
+              {(!previous || previous.lessonId !== quiz.lessonId) && (
+                <p className="mb-2 ml-7 text-xs font-semibold uppercase tracking-wide text-[#6b7280] dark:text-[#a6b8aa]">
+                  {quiz.lessonTitle}
+                </p>
+              )}
+              <article className="mb-3 overflow-hidden rounded-2xl border border-[#e5e7eb] bg-white shadow-sm transition hover:border-primary/30 dark:border-[#293b30] dark:bg-[#111b16]">
                 <button
                   type="button"
                   onClick={() => setExpandedId(expanded ? null : quiz.id)}
-                  className="flex w-full items-center justify-between gap-4 p-4 text-left hover:bg-gray-50"
+                  className="flex w-full items-center justify-between gap-4 p-4 text-left transition hover:bg-[#f9fafb] dark:hover:bg-[#17251d]"
                 >
                   <div className="flex min-w-0 items-start gap-3">
-                    <div className="rounded-lg bg-blue-50 p-2 text-blue-600"><HelpCircle className="h-5 w-5" /></div>
+                    <div className="rounded-xl bg-primary/10 p-2.5 text-primary"><HelpCircle className="h-5 w-5" aria-hidden="true" /></div>
                     <div className="min-w-0">
-                      <h3 className="truncate font-semibold text-gray-900">{quiz.title}</h3>
-                      <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-gray-500">
-                        <BookOpen className="h-3.5 w-3.5" />
-                        {quiz.courseTitle} · {quiz.moduleTitle} · {quiz.lessonTitle}
-                      </p>
-                      <p className="mt-1 text-xs text-gray-500">
+                      <h3 className="truncate font-semibold text-[#111827] dark:text-white">{quiz.title}</h3>
+                      <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-[#6b7280] dark:text-[#a6b8aa]">
+                        <HelpCircle className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                         {quiz.questionCount} questions · {quiz.durationMinutes} minutes · {quiz.attempts.length} attempts
                       </p>
                     </div>
                   </div>
-                  <span className="shrink-0 text-xs font-medium text-blue-700">{expanded ? "Hide results" : "View results"}</span>
+                  <span className="shrink-0 rounded-lg bg-primary/10 px-3 py-2 text-xs font-semibold text-primary">
+                    {expanded ? "Hide results" : "View results"}
+                  </span>
                 </button>
                 {expanded && (
-                  <div className="space-y-3 border-t border-gray-100 bg-gray-50 p-4">
-                    <p className="text-sm text-gray-600">{quiz.objectives}</p>
+                  <div className="space-y-3 border-t border-[#e5e7eb] bg-[#f9fafb] p-4 dark:border-[#293b30] dark:bg-[#0d1711]">
+                    {quiz.objectives && (
+                      <p className="text-sm text-[#4b5563] dark:text-[#c7d4ca]">{quiz.objectives}</p>
+                    )}
                     {quiz.attempts.length === 0 ? (
-                      <p className="py-3 text-center text-sm text-gray-500">No learner attempts yet.</p>
+                      <p className="py-3 text-center text-sm text-[#6b7280] dark:text-[#a6b8aa]">No learner attempts yet.</p>
                     ) : quiz.attempts.map((attempt) => {
                       const total = Number(attempt.total_qns);
                       const score = Number(attempt.score);
                       const percent = total > 0 ? Math.round((score / total) * 100) : 0;
                       return (
-                        <div key={attempt.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white p-3">
+                        <div key={attempt.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e5e7eb] bg-white p-4 dark:border-[#293b30] dark:bg-[#111b16]">
                           <div>
-                            <p className="font-medium text-gray-900">{attempt.user_name ?? "Learner"}</p>
-                            <p className="mt-1 flex items-center gap-2 text-xs text-gray-500">
+                            <p className="font-medium text-[#111827] dark:text-white">{attempt.user_name ?? "Learner"}</p>
+                            <p className="mt-1 flex items-center gap-2 text-xs text-[#6b7280] dark:text-[#a6b8aa]">
                               <Clock className="h-3.5 w-3.5" />
                               {attempt.taken_at ? new Date(attempt.taken_at).toLocaleString() : "Attempt"}
                             </p>
                           </div>
                           <div className="flex items-center gap-2 text-sm">
-                            <span className="font-semibold text-gray-900">{score}/{total} ({percent}%)</span>
+                            <span className="font-semibold text-[#111827] dark:text-white">{score}/{total} ({percent}%)</span>
                             <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${attempt.is_passed ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
                               <CheckCircle className="h-3.5 w-3.5" /> {attempt.is_passed ? "Passed" : "Not passed"}
                             </span>
@@ -592,10 +686,12 @@ function TutorQuizzes() {
                   </div>
                 )}
               </article>
+              </div>
             );
           })}
         </div>
       )}
+      </section>
     </div>
   );
 }

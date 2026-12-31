@@ -13,13 +13,13 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { CourseThumb } from "./course-thumb";
-import { jsPDF } from "jspdf";
 import { EmeraldModal } from "../../../emerald-ui";
 import {
   getPaymentStatus,
   initiatePayment,
   getLocalWishlistCourses,
   toggleLocalWishlist,
+  resolveTutorAvatar,
   type Course,
   type CourseInstructor,
   type CourseRatingSummary,
@@ -74,6 +74,7 @@ export type CourseDetailsViewApi = {
   ) => Promise<CourseRatingSummary>;
   isEnrolled: (courseId: string) => Promise<boolean>;
   enroll: (courseId: string) => Promise<void>;
+  withdraw: (courseId: string) => Promise<void>;
 };
 
 export function CourseDetailsView({
@@ -107,6 +108,7 @@ export function CourseDetailsView({
   const [instructor, setInstructor] = useState<CourseInstructor | null>(initialInstructor);
   const [instructorError, setInstructorError] = useState<string | null>(initialInstructorError);
   const [loadingInstructor, setLoadingInstructor] = useState(false);
+  const [tutorAvatarLoadFailed, setTutorAvatarLoadFailed] = useState(false);
   const [ratingSummary, setRatingSummary] = useState<CourseRatingSummary | null>(
     initialRatingSummary,
   );
@@ -122,6 +124,9 @@ export function CourseDetailsView({
   const [enrolling, setEnrolling] = useState(false);
   const [enrollmentError, setEnrollmentError] = useState<string | null>(null);
   const [enrollmentMessage, setEnrollmentMessage] = useState<string | null>(null);
+  const [withdrawDialogOpen, setWithdrawDialogOpen] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawError, setWithdrawError] = useState<string | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "card">("mobile_money");
   const [phoneNumber, setPhoneNumber] = useState("");
@@ -151,6 +156,8 @@ export function CourseDetailsView({
     setRatingSaved(false);
     setRatingDialogOpen(false);
     setIsBookmarked(getLocalWishlistCourses().some((item) => item.slug === course.slug));
+    setWithdrawDialogOpen(false);
+    setWithdrawError(null);
   }, [
     course.id,
     initialModules,
@@ -274,7 +281,8 @@ export function CourseDetailsView({
     }
   }
 
-  function downloadSyllabus() {
+  async function downloadSyllabus() {
+    const { jsPDF } = await import("jspdf");
     const pdf = new jsPDF({ unit: "mm", format: "a4" });
     const pageWidth = pdf.internal.pageSize.getWidth();
     const pageHeight = pdf.internal.pageSize.getHeight();
@@ -321,7 +329,9 @@ export function CourseDetailsView({
 
     text(course.description || "Course syllabus", 10, { color: [79, 92, 86] });
     section("Course details");
-    courseDetails.forEach(({ l, v }) => text(`${l}: ${v}`, 10));
+    courseDetails
+      .filter(({ l }) => l !== "Students")
+      .forEach(({ l, v }) => text(`${l}: ${v}`, 10));
     if (course.learningOutcomes?.length) {
       section("Learning outcomes");
       course.learningOutcomes.forEach((outcome) => text(outcome, 10, { indent: 3 }));
@@ -379,6 +389,35 @@ export function CourseDetailsView({
       );
     } finally {
       setEnrolling(false);
+    }
+  }
+
+  async function confirmWithdrawal() {
+    if (withdrawing) return;
+    setWithdrawing(true);
+    setWithdrawError(null);
+    setEnrollmentError(null);
+    setEnrollmentMessage(null);
+    try {
+      await api.withdraw(course.id);
+      setEnrolled(false);
+      setWithdrawDialogOpen(false);
+      setSelectedRating(0);
+      setRatingNote("");
+      setRatingSaved(false);
+      setEnrollmentMessage(
+        "You withdrew from this course. Your course progress, rating, and contributions have been removed; discussion forum chats are kept.",
+      );
+      try {
+        setRatingSummary(await api.getCourseRating(course.id));
+      } catch (cause) {
+        console.error("Could not refresh ratings after course withdrawal:", cause);
+        setRatingError("Your withdrawal is complete, but course ratings could not be refreshed.");
+      }
+    } catch (cause) {
+      setWithdrawError(cause instanceof Error ? cause.message : "Could not withdraw from this course.");
+    } finally {
+      setWithdrawing(false);
     }
   }
 
@@ -442,6 +481,10 @@ export function CourseDetailsView({
   ].filter(Boolean) as Array<{ l: string; v: string }>;
 
   const rawInstructor = (raw.instructor ?? raw.tutor) as Record<string, unknown> | undefined;
+  const rawInstructorProfile =
+    typeof rawInstructor?.profile === "object" && rawInstructor.profile !== null
+      ? (rawInstructor.profile as Record<string, unknown>)
+      : {};
   const profileName =
     instructor?.full_name?.trim() ||
     instructor?.name?.trim() ||
@@ -467,20 +510,28 @@ export function CourseDetailsView({
     ]
       .find((value): value is string => typeof value === "string" && value.trim().length > 0)
       ?.trim() ?? "";
-  const instructorAvatar =
+  const instructorAvatar = resolveTutorAvatar(
     [
       instructor?.avatar,
       instructor?.avatar_url,
       instructor?.profile_picture,
-      typeof rawInstructor?.avatar === "string" ? rawInstructor.avatar : undefined,
-      typeof rawInstructor?.avatar_url === "string" ? rawInstructor.avatar_url : undefined,
-      typeof rawInstructor?.profile_picture === "string"
-        ? rawInstructor.profile_picture
-        : undefined,
+      (instructor as (CourseInstructor & Record<string, unknown>) | null)?.profile_image,
+      rawInstructor?.avatar,
+      rawInstructor?.avatar_url,
+      rawInstructor?.profile_picture,
+      rawInstructor?.profile_image,
+      rawInstructorProfile.avatar,
+      rawInstructorProfile.avatar_url,
+      rawInstructorProfile.profile_picture,
       course.instructorAvatar,
     ]
-      .find((value): value is string => typeof value === "string" && value.trim().length > 0)
-      ?.trim() ?? null;
+      .find((value) =>
+        typeof value === "string"
+          ? Boolean(value.trim())
+          : typeof value === "object" && value !== null,
+      ),
+  );
+  useEffect(() => setTutorAvatarLoadFailed(false), [instructorAvatar]);
   const instructorCountry = instructor?.country?.trim() || "";
   const rawInstructorWebsite =
     typeof instructor?.socials?.website === "string" ? instructor.socials.website.trim() : "";
@@ -812,10 +863,11 @@ export function CourseDetailsView({
                 const instructorCard = (
                   <div className="flex items-center gap-3">
                     <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full bg-primary/10 text-sm font-semibold text-primary ring-2 ring-primary/10">
-                      {instructorAvatar ? (
+                      {instructorAvatar && !tutorAvatarLoadFailed ? (
                         <img
                           src={instructorAvatar}
                           alt={instructorName || "Tutor"}
+                          onError={() => setTutorAvatarLoadFailed(true)}
                           className="h-full w-full object-cover"
                         />
                       ) : (
@@ -897,7 +949,19 @@ export function CourseDetailsView({
               <div className="text-xs text-muted-foreground">{accessLabel}</div>
             ) : null}
             {enrolled ? (
-              studyLink
+              <>
+                {studyLink}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWithdrawError(null);
+                    setWithdrawDialogOpen(true);
+                  }}
+                  className="mt-2 flex w-full items-center justify-center rounded-[14px] border border-destructive/30 px-4 py-3 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/5"
+                >
+                  Withdraw from course
+                </button>
+              </>
             ) : (
               <button
                 type="button"
@@ -1038,6 +1102,43 @@ export function CourseDetailsView({
         >
           {savingRating ? "Saving..." : "Save rating"}
         </button>
+      </EmeraldModal>
+      <EmeraldModal
+        open={withdrawDialogOpen}
+        title="Withdraw from this course?"
+        onClose={() => {
+          if (withdrawing) return;
+          setWithdrawDialogOpen(false);
+          setWithdrawError(null);
+        }}
+      >
+        <p className="text-sm leading-6 text-muted-foreground">
+          This will permanently delete your progress, course rating, and other contributions for
+          this course. Discussion forum chats will be kept. This action cannot be undone.
+        </p>
+        {withdrawError && (
+          <p role="alert" className="mt-3 text-sm text-destructive">
+            {withdrawError}
+          </p>
+        )}
+        <div className="mt-5 flex justify-end gap-3">
+          <button
+            type="button"
+            onClick={() => setWithdrawDialogOpen(false)}
+            disabled={withdrawing}
+            className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-secondary disabled:opacity-60"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => void confirmWithdrawal()}
+            disabled={withdrawing}
+            className="rounded-lg bg-destructive px-4 py-2 text-sm font-semibold text-destructive-foreground hover:opacity-90 disabled:cursor-wait disabled:opacity-60"
+          >
+            {withdrawing ? "Withdrawing..." : "Withdraw and delete data"}
+          </button>
+        </div>
       </EmeraldModal>
       {checkoutOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

@@ -5,9 +5,9 @@ import {
   getCourse,
   getCourseModules,
   getCourseRating,
-  getCourses,
   getCourseInstructor,
   getMyEnrollments,
+  withdrawFromCourse,
   submitCourseRating,
   type CourseInstructor,
   type CourseRatingSummary,
@@ -25,9 +25,7 @@ type CourseModule = CourseDetailsViewModule;
 export const Route = createFileRoute("/student/course/$slug")({
   pendingComponent: StudentCourseDetailsSkeleton,
   loader: async ({ params }) => {
-    const [course, courses] = await Promise.all([getCourse(params.slug), getCourses()]);
-    const listedCourse = courses.find((item) => item.slug === params.slug);
-    if (listedCourse) course.students = listedCourse.students;
+    const course = await getCourse(params.slug);
     const [modulesResult, instructorResult, ratingResult] = await Promise.allSettled([
       getCourseModules(course.id),
       getCourseInstructor(course.id),
@@ -86,9 +84,28 @@ const studentCourseDetailsApi: CourseDetailsViewApi = {
   getCourseRating,
   submitCourseRating,
   isEnrolled: async (courseId) =>
-    (await getMyEnrollments()).some((enrollment) => enrollment.course?.id === courseId),
+    (await getMyEnrollments()).some(
+      (enrollment) =>
+        String(enrollment.course?.id ?? "") === courseId &&
+        !["expired", "cancelled", "dropped", "withdrawn"].includes(
+          String(enrollment.status).toLowerCase(),
+        ),
+    ),
   enroll: async (courseId) => {
     await enrollInCourse(courseId);
+  },
+  withdraw: async (courseId) => {
+    const enrollment = (await getMyEnrollments()).find(
+      (candidate) =>
+        String(candidate.course?.id ?? "") === courseId &&
+        !["expired", "cancelled", "dropped", "withdrawn"].includes(
+          String(candidate.status).toLowerCase(),
+        ),
+    );
+    if (!enrollment?.id) {
+      throw new Error("No active enrollment was found. Refresh the course page and try again.");
+    }
+    await withdrawFromCourse(enrollment.id);
   },
 };
 

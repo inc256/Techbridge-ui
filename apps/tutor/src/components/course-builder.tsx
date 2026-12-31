@@ -8,7 +8,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   createCourse,
   createTutorLesson,
@@ -32,7 +32,6 @@ import {
 } from "../lib/api";
 import { TutorPageSkeleton } from "./tutor-page-skeleton";
 import { RichTextEditor } from "./rich-text-editor";
-import { PptEditor } from "./ppt-editor";
 import {
   Select,
   SelectContent,
@@ -48,6 +47,10 @@ import {
   renderCertificateMarkup,
   type CertificateTemplateId,
 } from "../../../student/src/lib/certificate-designs";
+
+const PptEditor = lazy(() =>
+  import("./ppt-editor").then(({ PptEditor }) => ({ default: PptEditor })),
+);
 
 export type CourseBuilderApi = {
   createCourse: typeof createCourse;
@@ -438,6 +441,7 @@ export function CourseBuilder({
     moduleClientId: string;
     lessonClientId: string;
   } | null>(null);
+  const [pptEditorLoaded, setPptEditorLoaded] = useState(false);
   const [pptUploadError, setPptUploadError] = useState<string | null>(null);
   const originalModulesRef = useRef<CurriculumModule[]>([]);
   const originalCourseDetailsRef = useRef<string | null>(null);
@@ -2005,12 +2009,13 @@ export function CourseBuilder({
                                           {lesson.type === "PPT" && (
                                         <button
                                           type="button"
-                                          onClick={() =>
+                                          onClick={() => {
+                                            setPptEditorLoaded(true);
                                             setPptEditorTarget({
                                               moduleClientId: module.clientId,
                                               lessonClientId: lesson.clientId,
-                                            })
-                                          }
+                                            });
+                                          }}
                                           className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800 sm:col-span-2"
                                         >
                                           Create presentation (editor)
@@ -2731,14 +2736,18 @@ export function CourseBuilder({
           </div>
         </aside>
       </div>
-      <PptEditor
-        open={Boolean(pptEditorTarget)}
-        onClose={() => setPptEditorTarget(null)}
-        onSave={async (file) => {
-          if (!pptEditorTarget) return;
-          await uploadLessonFile(file, pptEditorTarget, api.uploadPptPresentation, true);
-        }}
-      />
+      {pptEditorLoaded && (
+        <Suspense fallback={<div className="fixed inset-0 z-[100] bg-black/40" aria-busy="true" />}>
+          <PptEditor
+            open={Boolean(pptEditorTarget)}
+            onClose={() => setPptEditorTarget(null)}
+            onSave={async (file) => {
+              if (!pptEditorTarget) return;
+              await uploadLessonFile(file, pptEditorTarget, api.uploadPptPresentation, true);
+            }}
+          />
+        </Suspense>
+      )}
       {pptUploadError && (
         <p role="alert" className="fixed bottom-4 left-1/2 z-[110] -translate-x-1/2 rounded-lg bg-red-600 px-4 py-2 text-sm text-white shadow-xl">
           {pptUploadError}

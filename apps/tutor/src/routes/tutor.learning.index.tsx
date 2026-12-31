@@ -12,6 +12,7 @@ import {
   getCourseCategories,
   getTutorLearningEnrollments,
   getTutorLearningProgressByCourse,
+  withdrawTutorFromCourse,
   type ApiCourse,
   type CourseCategory,
   type TutorLearningEnrollment,
@@ -108,12 +109,7 @@ function TutorLearning() {
             : Number.isFinite(Number(course.raw.total_students ?? course.raw.students))
               ? Number(course.raw.total_students ?? course.raw.students)
               : null,
-        lessons:
-          course.raw.total_lessons == null && course.raw.lessons_count == null
-            ? null
-            : Number.isFinite(Number(course.raw.total_lessons ?? course.raw.lessons_count))
-              ? Number(course.raw.total_lessons ?? course.raw.lessons_count)
-              : null,
+        lessons: course.lessons,
         price: course.price,
         image: course.image,
         thumbnail: course.thumbnail,
@@ -156,6 +152,23 @@ function TutorLearning() {
     }
   }
 
+  async function withdraw(enrollment: TutorLearningEnrollment) {
+    setError(null);
+    setNotice(null);
+    try {
+      await withdrawTutorFromCourse(enrollment.id);
+      const [learnerEnrollments, progress] = await Promise.all([
+        getTutorLearningEnrollments(),
+        getTutorLearningProgressByCourse(),
+      ]);
+      setEnrollments(learnerEnrollments);
+      setProgressByCourse(progress);
+      setNotice(`You withdrew from ${enrollment.courseTitle}.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not withdraw from this course.");
+    }
+  }
+
   if (loading) return <TutorLearningSkeleton variant="catalog" />;
 
   return (
@@ -167,6 +180,7 @@ function TutorLearning() {
       notice={notice}
       enrollingCourseId={enrollingCourseId}
       onEnroll={(course) => void enroll(course)}
+      onWithdraw={withdraw}
       renderDetailsLink={(course, label) => (
         <Link
           to="/tutor/learning/course/$slug"
