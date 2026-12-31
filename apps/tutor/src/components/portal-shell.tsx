@@ -32,6 +32,7 @@ import { useAuth } from "@/lib/auth";
 import { countryFlagUrl } from "../../../countries";
 import { EmeraldAndroidBottomNav } from "../../../emerald-ui";
 import { useMobileNavigation } from "../../../use-mobile-navigation";
+import { AdSenseSlot } from "../../../adsense";
 
 export type NavItem = {
   label: string;
@@ -83,6 +84,7 @@ export function PortalShell({
   } = useMobileNavigation();
   const isStudyPage = /^\/tutor\/learning\/[^/]+$/.test(pathname.replace(/\/$/, ""));
   const isTutorForum = pathname === "/tutor/forum" || pathname.startsWith("/tutor/forum/");
+  const isTutorSettings = /^\/tutor\/settings(?:\/|$)/.test(pathname.replace(/\/$/, ""));
   const [desktopNavCollapsed, setDesktopNavCollapsed] = useState(isStudyPage);
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const headerMenuRef = useRef<HTMLDivElement>(null);
@@ -543,6 +545,12 @@ export function PortalShell({
             <Outlet />
           </main>
         </div>
+        {!isTutorForum && !isTutorSettings && (
+          <AdSenseSlot
+            placement="in-content"
+            className="mx-auto my-6 mb-24 w-full max-w-5xl px-3 sm:px-6 lg:mb-6 lg:px-8"
+          />
+        )}
         <EmeraldAndroidBottomNav
           items={[
             { label: "Home", href: "/tutor/dashboard", icon: <Home /> },

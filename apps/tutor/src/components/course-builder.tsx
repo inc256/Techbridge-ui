@@ -32,6 +32,7 @@ import {
 } from "../lib/api";
 import { TutorPageSkeleton } from "./tutor-page-skeleton";
 import { RichTextEditor } from "./rich-text-editor";
+import { AdSenseSlot } from "../../../adsense";
 import {
   Select,
   SelectContent,
@@ -2734,6 +2735,7 @@ export function CourseBuilder({
               </span>
             </div>
           </div>
+          <AdSenseSlot placement="vertical" className="mt-6 hidden md:block" />
         </aside>
       </div>
       {pptEditorLoaded && (
